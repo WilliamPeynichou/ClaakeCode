@@ -30,7 +30,7 @@
 
 | | |
 |---|---|
-| [Why Claake Code](#why) · [Screenshots](#screenshots) · [What's new in 0.2.8](#whats-new) | [Quick start](#quick-start) · [The four modes](#modes) |
+| [Why Claake Code](#why) · [What Claake Code adds to Sinew](#fork) · [Screenshots](#screenshots) · [Verification status](#whats-new) | [Quick start](#quick-start) · [The four modes](#modes) |
 | [Providers and OAuth](#providers) · [Tools](#tools) · [Sub-agents](#subagents) | [Agent swarm](#swarm) · [Compaction](#compaction) · [Rollback](#rollback) |
 | [Learning and lessons](#learning) · [Run engine and guards](#run-engine) · [Agent bench](#bench) | [Settings integrations](#integrations) · [Architecture](#architecture) · [Build from source](#build) |
 | [Security](#security) · [Community](#community) · [License](#license) | |
@@ -47,6 +47,19 @@ The harness (prompt, tools, loop) is the part you control.
 - **Pluggable providers.** The same agent loop across Anthropic, OpenAI, Google, Kimi, Mistral, xAI and OpenRouter.
 - **Four modes.** Act, Ask (read-only), Goal and Plan, each with its own model and editable prompt.
 - **A real IDE.** Monaco editor and xterm terminal, plus sub-agents and swarms working from one shared task board.
+
+<a id="fork"></a>
+## 🌱 What Claake Code adds to Sinew
+
+Claake Code started as a fork of [Sinew](https://github.com/Paseru/sinew) (0.1.51, MIT). Sinew brought the base: the Tauri shell, the Act / Goal / Plan agent loop, the core tools, sub-agents, the swarm, compaction and rollback. Since the fork, Claake Code has added about 45,000 lines of Rust and TypeScript, mainly:
+
+- **Learning at inference time, measured.** Lessons with evidence and statuses, automatic candidate lessons, and an agent bench that validates a lesson only when it measurably helps (see [Agent bench](#bench)).
+- **RLM chat.** A persistent Python kernel through the Prime agent daemon, recursive sub-calls, Auto Compute, and a local and global agent memory (`prime.rs`, `prime_memory.rs`, `rlm.rs`).
+- **Run engine and guards.** Skill graphs whose steps are checked on disk before the agent may stop (`run_engine.rs`).
+- **Safety.** Per-tool approval, a write sandbox on macOS (`sandbox-exec`) and Linux (`bwrap`), and pending skill updates.
+- **Measurement.** Per-model statistics, a remote model catalog, and an opt-in active benchmark with a budget cap.
+- **Providers.** Mistral and xAI adapters.
+- **Around the IDE.** Database tools, deploy integrations, voice mode with local Whisper, the Claaky companion, and Claake Remote rebuilt as an iPhone web app on Cloudflare Workers, with chat and voice tabs next to the remote control of the agent.
 
 <a id="screenshots"></a>
 ## 🖼️ Screenshots
@@ -71,16 +84,16 @@ The harness (prompt, tools, loop) is the part you control.
 </p>
 
 <a id="whats-new"></a>
-## ✨ What's new in 0.2.8
+## ✅ Verification status
 
 > [!NOTE]
-> These changes ship in version 0.2.8. Each item lists what was and was not verified.
+> What changed in each version is in the [release notes](https://github.com/WilliamPeynichou/ClaakeCode/releases). This table lists the features added since 0.2.8 and says what was and was not verified.
 
 | Area | Change | Status |
 |---|---|---|
 | **Security** | Per-tool approval: an "ask before running" switch per tool (Settings → Tools). On a fresh install `bash` and `python` ask first. | Rust tests pass; the UI was not tried by hand. |
 | | Write sandbox on macOS for `bash`, `python` and command guards. | Tested on macOS, including a `git commit` inside a git worktree. |
-| | Write sandbox on Linux through `bwrap`. | **Experimental, untested**: written, never compiled nor run. |
+| | Write sandbox on Linux through `bwrap`. | **Experimental.** Compiles on Linux and its test (a write outside the workspace is blocked) passes there; not yet tried inside the packaged app. |
 | | `CLAAKE.md` base rules are read from the home folder only (no longer from the opened project), capped at 8,000 characters. | |
 | | Automatic skill-repository updates are held as "pending": you see the changed files and accept or ignore. Manual updates apply directly as before. | |
 | **Agent loop** | `edit_file` is all-or-nothing across files. | |
@@ -90,12 +103,12 @@ The harness (prompt, tools, loop) is the part you control.
 | | Goal mode accepts an optional verification command. | |
 | | Per-project "check after edit" command. | |
 | **Learning** | "Learning and recall" switch, lessons with evidence and statuses, automatic candidate lessons, Lessons screen ([details](#learning)). | |
-| | Agent bench of 20 small Python tasks ([details](#bench)). | Only run with a scripted fake model, never with a real model. |
+| | Agent bench of 20 small Python tasks and a stricter lesson validation ([details](#bench)). | Only run with a scripted fake model, never with a real model. |
 | **RLM / Auto Compute** | The bundle now ships `prime-agent-runtime`, without which the persistent Python kernel could not be installed. | Fix written; the kernel start was **not observed**; needs a new release. |
 | | Auto Compute passes the last 6 tool results and the list of uncommitted files; a button sends the result back to the source chat's composer without sending it. | |
 | **Docs** | The README no longer makes an exclusivity claim for `clean_context` / `todo_list`. | |
 
-**Numbers:** 341 Rust unit tests in the app crate, 44 in the desktop crate, TypeScript check clean.
+**Numbers:** 490 Rust tests across the workspace (358 in the app crate), 21 TypeScript and script tests, TypeScript check clean. All of them run on every pull request ([CI](.github/workflows/ci.yml)).
 
 <a id="quick-start"></a>
 ## 🚀 Quick start
@@ -131,7 +144,7 @@ Both files get a dedicated icon in the file tree.
 |---|---|
 | **Act** | The normal mode: a classic single-turn loop. You prompt, it acts, control comes back to you. |
 | **Ask** | **Read-only.** Only `read`, `glob`, `grep`, `web_search`, `web_fetch` and `clean_context` are allowed; any other tool call is refused, so nothing in your workspace can change. |
-| **Goal** | The agent loops until the task is finished, autonomously. It can take an optional verification command; `update_goal` is refused while that command fails *(upcoming 0.2.8)*. |
+| **Goal** | The agent loops until the task is finished, autonomously. It can take an optional verification command; `update_goal` is refused while that command fails. |
 | **Plan** | A non-stop question / answer session. The agent explores, asks, you answer, repeat. It **never exits the loop on its own**: the plan is written only when you click **"Send and stop questions"**. |
 
 Each mode can have its own model and its own editable prompt in **Settings**.
@@ -211,7 +224,7 @@ Each tool can be **individually disabled** in Settings, from a full-featured set
 | [`team_stop`](#swarm) | Stop one agent or the whole team |
 | [`send_message`](#swarm) | Send a message between agents |
 
-Read-only tools (`read`, `glob`, `grep`, web search/fetch) of one model response run in parallel; tools that need approval never do *(upcoming 0.2.8)*. Approval and sandbox: see [Security](#security).
+Read-only tools (`read`, `glob`, `grep`, web search/fetch) of one model response run in parallel; tools that need approval never do. Approval and sandbox: see [Security](#security).
 
 ### Tool details
 
@@ -360,7 +373,7 @@ Edits existing workspace text files with exact search/replace blocks. The agent 
 
 The tool requires a successful prior `read` and refuses to write if the file changed since that read. Multiple replacements in the same file apply in order, each one seeing the result of the previous; if any fails, nothing is written.
 
-The whole call is all-or-nothing across files too: if one write fails, files already written are restored. *(upcoming 0.2.8)*
+The whole call is all-or-nothing across files too: if one write fails, files already written are restored.
 
 </details>
 
@@ -464,7 +477,7 @@ Why: with several servers (Context7, Linear, Notion, GitHub…) you can end up w
 <details>
 <summary><b><code>skill</code></b>: skills loaded on demand, optional <code>graph.json</code></summary>
 
-Same logic as `load_mcp_tool`, for **skills**. The tool only appears in the system prompt **if at least one skill is discovered** on the machine or in the workspace. Its description carries a compact catalog (one line of description per skill *(upcoming 0.2.8)*):
+Same logic as `load_mcp_tool`, for **skills**. The tool only appears in the system prompt **if at least one skill is discovered** on the machine or in the workspace. Its description carries a compact catalog (one line of description per skill):
 
 ```
 Load one skill by name before using it. Available skills:
@@ -594,7 +607,7 @@ Before confirming, a toggle lets you choose:
 Claake Code then deletes all subsequent user / assistant messages, and optionally restores the files. Under the hood, each turn records a *checkpoint* of the before / after state of the files it touched, which is what makes revert possible at any past point.
 
 <a id="learning"></a>
-## 🎓 Learning and lessons *(upcoming 0.2.8)*
+## 🎓 Learning and lessons
 
 - A **"Learning and recall"** switch, global and per RLM chat.
 - **Lessons carry their evidence** and a status: `candidate`, `validated`, `rejected`. Only `validated` lessons are recalled in every chat (both harnesses); a `candidate` is recalled only in the conversation where it was born.
@@ -605,7 +618,7 @@ Claake Code then deletes all subsequent user / assistant messages, and optionall
 **RLM / Auto Compute:** Auto Compute passes the last 6 tool results and the list of uncommitted files, and a button sends the result back to the source chat's composer without sending it. The bundle now ships `prime-agent-runtime` (required to install the persistent Python kernel); that fix is written but the kernel start was not observed, and it needs a new release.
 
 <a id="run-engine"></a>
-## 🚧 Run engine and guards *(upcoming 0.2.8)*
+## 🚧 Run engine and guards
 
 - A skill can ship a **`graph.json`**: ordered steps, each with a **guard** checked on disk (file exists, file contains, git commit, command). You approve a graph once (by its SHA-256).
 - When the model wants to end its turn, the guard decides; after **5 refusals** you are asked to stop or continue.
@@ -614,9 +627,15 @@ Claake Code then deletes all subsequent user / assistant messages, and optionall
 - **Check after edit:** a per-project command whose errors are shown to the model after a round that edited files.
 
 <a id="bench"></a>
-## 🧪 Agent bench *(upcoming 0.2.8)*
+## 🧪 Agent bench
 
-20 small Python tasks judged by a command. A lesson is validated only if the pass rate with it is not lower than without it (3 runs each).
+20 small Python tasks judged by a command. To validate a lesson, the bench runs the tasks that share its tags 5 times without the lesson and 5 times with it, then up to 3 other tasks (controls) 2 times each way:
+
+- **Validated**: at least 2 more passing runs with the lesson on its tasks, and no loss of 2 runs or more on the controls. A tie never validates.
+- **Rejected**: fewer passing runs with the lesson on its tasks, or 2 runs or more lost on the controls.
+- **Inconclusive**: anything in between. The lesson stays a candidate, recalled only in its own conversation.
+
+A single flipped run is within model noise, hence the margin of 2.
 
 > [!NOTE]
 > The bench has only been run with a scripted fake model, never with a real model.
@@ -646,7 +665,7 @@ Claake Code then deletes all subsequent user / assistant messages, and optionall
 | `crates/claakecode-app` | Agent loop (Act / Ask / Goal / Plan), tool implementations, swarm, MCP, skills, databases, compaction, rollback |
 | `crates/claakecode-{anthropic,openai,google,kimi,mistral,xai,openrouter}` | Provider adapters (auth, wire, streaming) |
 | `claakecode-web/` | Static marketing & download site, deployed on Vercel |
-| `remote/` | Node PWA server to drive a session from your phone |
+| `remote/` | Claake Remote: iPhone web app and Cloudflare Worker relay (see `remote/README.md`) |
 
 <a id="build"></a>
 ## 🔨 Build from source
@@ -666,11 +685,11 @@ The repo is a Cargo workspace (`crates/*` + `src-tauri/`) plus a Vite + React fr
 ## 🔒 Security
 
 > [!NOTE]
-> Per-tool approval and the sandbox are part of the upcoming 0.2.8 (unreleased). Rust tests pass; the approval UI was not tried by hand.
+> Per-tool approval and the sandbox shipped in 0.2.8. Rust tests pass; the approval UI was not tried by hand.
 
 - **Per-tool approval.** Each tool has an "Ask before running" switch in Settings → Tools; on a fresh install `bash` and `python` ask first. You can approve once or for the rest of the turn. Sub-agents and swarm teammates ask through the same prompt.
 - **Write sandbox (macOS).** `bash`, `python` and command guards can only write inside the workspace, the temp folders and a few caches (`~/.cargo`, `~/.npm`, `~/.cache`, `~/Library/Caches`). Reads and network are not restricted. Switch in Settings → Tools. Tested on macOS, including a `git commit` inside a git worktree.
-- **Write sandbox (Linux, `bwrap`).** *Experimental, untested*: written, never compiled nor run.
+- **Write sandbox (Linux, `bwrap`).** *Experimental*: compiles and its isolation test passes on Linux; not yet tried inside the packaged app.
 - **Base rules.** `CLAAKE.md` is read from the home folder only, not from the opened project, capped at 8,000 characters.
 - **Skill updates.** Automatic skill-repository updates are held as "pending" until you accept or ignore them.
 - **Databases.** Per-source read-only flag, explicit confirmation for destructive writes / DDL, credentials never returned to the model.

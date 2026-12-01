@@ -444,15 +444,74 @@ fn rate(results: &[bool]) -> f64 {
     results.iter().filter(|passed| **passed).count() as f64 / results.len() as f64
 }
 
-/// Lot D5: `validated` only when the lesson does not lower the pass rate and something passes.
-pub fn promotion_verdict(without: &[bool], with: &[bool]) -> (&'static str, f64, f64) {
-    let (score_without, score_with) = (rate(without), rate(with));
-    let status = if score_with >= score_without && score_with > 0.0 {
-        "validated"
+/// Extra passing runs the lesson must bring (or may cost, on control tasks) before the verdict
+/// moves away from "inconclusive". A single flipped run is within LLM noise.
+pub const MIN_NET_WINS: i64 = 2;
+
+/// Outcome of a lesson validation. Scores are the pass rates on the targeted tasks.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PromotionVerdict {
+    pub status: &'static str,
+    pub score_without: f64,
+    pub score_with: f64,
+}
+
+fn passes(results: &[bool]) -> i64 {
+    results.iter().filter(|passed| **passed).count() as i64
+}
+
+/// Lot D5, hardened. Both series of a pair must have the same length (same tasks, same
+/// repetitions, same order); otherwise nothing can be concluded and the lesson stays a candidate.
+/// - `rejected`: the lesson loses runs on its targeted tasks, or costs at least `MIN_NET_WINS`
+///   runs on the control tasks (tasks outside its tags: catches lessons that hurt elsewhere).
+/// - `validated`: at least `MIN_NET_WINS` more passing runs on the targeted tasks, and no such
+///   regression on the controls. A tie never validates: a lesson must prove it helps.
+/// - `candidate`: anything in between (inconclusive). The lesson keeps being recalled only in
+///   its own conversation.
+pub fn promotion_verdict(
+    target_without: &[bool],
+    target_with: &[bool],
+    control_without: &[bool],
+    control_with: &[bool],
+) -> PromotionVerdict {
+    let score_without = rate(target_without);
+    let score_with = rate(target_with);
+    let comparable = target_without.len() == target_with.len()
+        && !target_with.is_empty()
+        && control_without.len() == control_with.len();
+    let status = if !comparable {
+        "candidate"
     } else {
-        "rejected"
+        let target_net = passes(target_with) - passes(target_without);
+        let control_net = passes(control_with) - passes(control_without);
+        if target_net < 0 || control_net <= -MIN_NET_WINS {
+            "rejected"
+        } else if target_net >= MIN_NET_WINS {
+            "validated"
+        } else {
+            "candidate"
+        }
     };
-    (status, score_without, score_with)
+    PromotionVerdict { status, score_without, score_with }
+}
+
+/// Up to `max` tasks outside `selected`, spread over the corpus, used to detect regressions.
+pub fn control_tasks<'a>(
+    tasks: &'a [BenchTask],
+    selected: &[&BenchTask],
+    max: usize,
+) -> Vec<&'a BenchTask> {
+    let others: Vec<&BenchTask> = tasks
+        .iter()
+        .filter(|task| selected.iter().all(|chosen| chosen.id != task.id))
+        .collect();
+    if others.len() <= max {
+        return others;
+    }
+    let step = others.len() as f64 / max as f64;
+    (0..max)
+        .map(|i| others[(i as f64 * step) as usize])
+        .collect()
 }
 
 /// Tasks sharing a tag with the lesson; none in common falls back to the `bug` tasks.
@@ -764,11 +823,42 @@ mod tests {
     #[test]
     fn bench_promotion_verdict_rules() {
         let (t, f) = (true, false);
-        assert_eq!(promotion_verdict(&[t, f, t], &[t, t, t]).0, "validated");
-        assert_eq!(promotion_verdict(&[t, t, t], &[t, f, t]).0, "rejected");
-        assert_eq!(promotion_verdict(&[f, f, f], &[f, f, f]).0, "rejected");
-        let (_, without, with) = promotion_verdict(&[t, f, t], &[t, t, t]);
-        assert!((without - 2.0 / 3.0).abs() < 1e-9 && with == 1.0);
+        let none: [bool; 0] = [];
+        let status = |a: &[bool], b: &[bool], c: &[bool], d: &[bool]| promotion_verdict(a, b, c, d).status;
+
+        // Two more passing runs with the lesson, controls unchanged: validated.
+        assert_eq!(status(&[t, f, f, t, t], &[t, t, t, t, t], &[t, t], &[t, t]), "validated");
+        // A single extra pass is within noise: inconclusive, not validated.
+        assert_eq!(status(&[t, f, t, t, t], &[t, t, t, t, t], &[t, t], &[t, t]), "candidate");
+        // A tie never validates, even at 100 %.
+        assert_eq!(status(&[t, t, t], &[t, t, t], &none, &none), "candidate");
+        assert_eq!(status(&[f, f, f], &[f, f, f], &none, &none), "candidate");
+        // Losing runs on the targeted tasks: rejected.
+        assert_eq!(status(&[t, t, t], &[t, f, t], &none, &none), "rejected");
+        // Helps its own tasks but costs two runs elsewhere: rejected.
+        assert_eq!(status(&[f, f, f], &[t, t, t], &[t, t, t], &[t, f, f]), "rejected");
+        // One lost control run is tolerated.
+        assert_eq!(status(&[f, f, f], &[t, t, t], &[t, t, t], &[t, t, f]), "validated");
+        // Series that cannot be paired conclude nothing.
+        assert_eq!(status(&[f, f], &[t, t, t], &none, &none), "candidate");
+
+        let verdict = promotion_verdict(&[t, f, t], &[t, t, t], &none, &none);
+        assert!((verdict.score_without - 2.0 / 3.0).abs() < 1e-9 && verdict.score_with == 1.0);
+    }
+
+    #[test]
+    fn bench_control_tasks_exclude_targets_and_spread() {
+        let corpus = BundledTasks::load().unwrap();
+        let selected = tasks_for_tags(&corpus.tasks, &["reading".to_string()]);
+        let controls = control_tasks(&corpus.tasks, &selected, 3);
+        assert_eq!(controls.len(), 3.min(corpus.tasks.len() - selected.len()));
+        assert!(controls
+            .iter()
+            .all(|task| selected.iter().all(|chosen| chosen.id != task.id)));
+        let mut ids: Vec<&str> = controls.iter().map(|task| task.id.as_str()).collect();
+        ids.sort_unstable();
+        ids.dedup();
+        assert_eq!(ids.len(), controls.len());
     }
 
     #[test]
