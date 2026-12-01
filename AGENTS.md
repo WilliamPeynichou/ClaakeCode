@@ -92,6 +92,7 @@ Code map:
 │   │   ├── screenshot.png
 │   │   └── swarm.png
 │   └── workflows
+│       ├── ci.yml — sur chaque PR et main : cargo test --workspace (+ bubblewrap pour le test du bac à sable Linux), clippy (erreurs seules), tsc, tests voix et scripts, check-models
 │       └── release.yml
 ├── crates
 │   ├── claakecode-anthropic
@@ -123,7 +124,7 @@ Code map:
 │   │       │   ├── tool_summary.rs
 │   │       │   └── turn.rs
 │   │       ├── bash.rs
-│   │       ├── bench.rs — lots D4/D5 : tâches de banc (bench/tasks/<id>/task.json + repo/), run_task avec le vrai harness, promotion_verdict ; tests
+│   │       ├── bench.rs — lots D4/D5 : tâches de banc (bench/tasks/<id>/task.json + repo/), run_task avec le vrai harness ; promotion_verdict durci (validée si ≥ MIN_NET_WINS=2 réussites de plus sur les tâches ciblées et pas de perte de 2 sur les tâches témoins, rejetée si perte, sinon reste candidate = non concluante), control_tasks (tâches témoins hors tags) ; tests
 │   │       ├── compact.rs
 │   │       ├── database.rs
 │   │       ├── database_tool.rs
@@ -302,6 +303,7 @@ Code map:
 │   │       └── AppIcon-83.5x83.5@2x.png
 │   └── src
 │               ├── benchmark.rs — benchmark actif opt-in, plafond budgétaire, arrêt et résultats séparés `active_benchmark_runs`
+│       ├── bench_runs.rs — commandes du banc et des leçons ; validate_lesson : 5 + 5 essais sur les tâches ciblées, 2 + 2 sur jusqu'à 3 tâches témoins, série partielle ou en erreur = statut inchangé
         ├── context.rs (poids du skill CLAAKE.md inclus)
 
 │       ├── conversations.rs
