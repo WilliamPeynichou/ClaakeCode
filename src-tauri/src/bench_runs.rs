@@ -7,7 +7,11 @@ use serde::{Deserialize, Serialize};
 use std::sync::Mutex;
 
 const MAX_REPETITIONS: u32 = 5;
-const VALIDATION_REPETITIONS: u32 = 3;
+/// Runs per targeted task and per series (without, then with the lesson).
+const VALIDATION_REPETITIONS: u32 = 5;
+/// Tasks outside the lesson's tags, run without and with it to catch regressions elsewhere.
+const CONTROL_TASKS: usize = 3;
+const CONTROL_REPETITIONS: u32 = 2;
 const BASE_SYSTEM: &str = "You are a coding agent working in the current directory. Complete the task with your tools, verify your work, then stop.";
 
 /// One bench at a time: the cancel handle of the running task, if any.
@@ -232,7 +236,37 @@ pub(super) fn get_bench_runs(
         .map(|runs| runs.unwrap_or_default())
 }
 
-/// Lot D5: 3 runs without the lesson, 3 with it, on the tasks sharing its tags; then the verdict.
+/// Runs one validation series and refuses partial or failed series: a verdict on missing runs
+/// would be meaningless, so the lesson then keeps its status.
+async fn validation_series(
+    app: &AppHandle,
+    state: &DesktopState,
+    provider: Option<&Arc<dyn Provider>>,
+    model: &ModelRef,
+    harness: BenchHarness,
+    corpus: &BundledTasks,
+    tasks: &[&BenchTask],
+    repetitions: u32,
+    extra_system: Option<&str>,
+    label: &str,
+) -> Result<Vec<bool>, String> {
+    let outcomes = run_series(
+        app, state, provider, model, harness, corpus, tasks, repetitions, extra_system, label,
+    )
+    .await;
+    if let Some(error) = outcomes.iter().find_map(|outcome| outcome.error.as_ref()) {
+        return Err(format!(
+            "validation failed to run a task ({error}): the lesson keeps its status"
+        ));
+    }
+    if stopped() || outcomes.len() != tasks.len() * repetitions as usize {
+        return Err("validation stopped: the lesson keeps its status".into());
+    }
+    Ok(outcomes.iter().map(|outcome| outcome.passed).collect())
+}
+
+/// Lot D5, hardened: 5 runs without the lesson and 5 with it on each task sharing its tags,
+/// plus 2 + 2 runs on up to 3 control tasks outside its tags; then `bench::promotion_verdict`.
 #[tauri::command]
 pub(super) async fn validate_lesson(
     app: AppHandle,
@@ -267,50 +301,30 @@ pub(super) async fn validate_lesson(
         "<lesson_under_test>\n{}: {}\n</lesson_under_test>",
         lesson.title, lesson.content
     );
-    let without = run_series(
-        &app,
-        &state,
-        provider.as_ref(),
-        &model,
-        harness,
-        &corpus,
-        &selected,
-        VALIDATION_REPETITIONS,
-        None,
-        "without",
+    let controls = bench::control_tasks(&corpus.tasks, &selected, CONTROL_TASKS);
+    let provider = provider.as_ref();
+    let (target_reps, control_reps) = (VALIDATION_REPETITIONS, CONTROL_REPETITIONS);
+    let lesson_block = Some(extra.as_str());
+    let without = validation_series(
+        &app, &state, provider, &model, harness, &corpus, &selected, target_reps, None, "without",
     )
-    .await;
-    if let Some(error) = without.iter().find_map(|outcome| outcome.error.as_ref()) {
-        return Err(format!("validation failed to run a task ({error}): the lesson keeps its status"));
-    }
-    let with = run_series(
-        &app,
-        &state,
-        provider.as_ref(),
-        &model,
-        harness,
-        &corpus,
-        &selected,
-        VALIDATION_REPETITIONS,
-        Some(&extra),
-        "with",
+    .await?;
+    let with = validation_series(
+        &app, &state, provider, &model, harness, &corpus, &selected, target_reps, lesson_block, "with",
     )
-    .await;
+    .await?;
+    let control_without = validation_series(
+        &app, &state, provider, &model, harness, &corpus, &controls, control_reps, None,
+        "control-without",
+    )
+    .await?;
+    let control_with = validation_series(
+        &app, &state, provider, &model, harness, &corpus, &controls, control_reps, lesson_block,
+        "control-with",
+    )
+    .await?;
     let expected = selected.len() * VALIDATION_REPETITIONS as usize;
-    if let Some(error) = with.iter().find_map(|outcome| outcome.error.as_ref()) {
-        return Err(format!("validation failed to run a task ({error}): the lesson keeps its status"));
-    }
-    if stopped() || without.len() != expected || with.len() != expected {
-        return Err("validation stopped: the lesson keeps its status".into());
-    }
-    let passed = |outcomes: &[TaskOutcome]| {
-        outcomes
-            .iter()
-            .map(|outcome| outcome.passed)
-            .collect::<Vec<_>>()
-    };
-    let (status, score_without, score_with) =
-        bench::promotion_verdict(&passed(&without), &passed(&with));
+    let verdict = bench::promotion_verdict(&without, &with, &control_without, &control_with);
     let current = find(&state)?;
     if current.title != lesson.title || current.content != lesson.content || current.tags != lesson.tags {
         return Err("lesson changed during validation: rerun the bench for its current text".into());
@@ -319,9 +333,9 @@ pub(super) async fn validate_lesson(
         .store
         .set_lesson_status(
             &lesson.id,
-            status,
-            Some(score_without),
-            Some(score_with),
+            verdict.status,
+            Some(verdict.score_without),
+            Some(verdict.score_with),
             expected as u32,
         )
         .map_err(error_to_string)?;

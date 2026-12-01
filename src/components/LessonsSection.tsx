@@ -11,8 +11,11 @@ const percent = (value: number | null) => (value === null ? "—" : `${Math.roun
 /**
  * Lot E1: what Claake has learned (table `lessons`). Only validated lessons are recalled in
  * every chat; a candidate is recalled in its own conversation only. Lot D5: "Valider" runs the
- * agent bench without then with the lesson.
+ * agent bench without then with the lesson, on its tasks and on control tasks; a candidate that
+ * already has bench runs was inconclusive (see `bench::promotion_verdict`).
  */
+const statusLabel = (lesson: Lesson) =>
+  lesson.status === "candidate" && lesson.benchRuns > 0 ? "Non concluante" : STATUS_LABEL[lesson.status];
 export function LessonsSection() {
   const [lessons, setLessons] = useState<Lesson[] | null>(null);
   const [status, setStatus] = useState("all");
@@ -150,7 +153,7 @@ export function LessonsSection() {
         {shown.map((lesson) => (
           <li key={lesson.id} className="rlm-memory__item">
             <div className="rlm-memory__meta">
-              <span className="rlm-memory__badge">{STATUS_LABEL[lesson.status]}</span>
+              <span className="rlm-memory__badge">{statusLabel(lesson)}</span>
               <span className="python-runtime__muted">
                 {lesson.sourceKind} · {new Date(lesson.updatedAtMs).toLocaleString()}
                 {lesson.benchRuns > 0 &&
