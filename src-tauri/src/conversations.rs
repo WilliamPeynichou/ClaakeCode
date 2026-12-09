@@ -60,7 +60,7 @@ pub(super) async fn rename_conversation(
         normalize_workspace_root(&input.workspace_path).map_err(error_to_string)?;
     let title = input.title.trim();
     if title.is_empty() {
-        return Err("title cannot be empty".into());
+        return Err(crate::i18n::tr("le titre est vide", "title cannot be empty").into());
     }
     let workspace_id = workspace_root.display().to_string();
     state
@@ -532,7 +532,7 @@ async fn run_mcp_oauth_server(
     loop {
         tokio::select! {
             _ = cancel.notified() => {
-                anyhow::bail!("Login canceled");
+                anyhow::bail!(crate::i18n::tr("Connexion annulée", "Login canceled"));
             }
             accepted = listener.accept() => {
                 let (mut stream, _) = accepted.context("MCP OAuth callback accept failed")?;
@@ -577,7 +577,10 @@ async fn handle_mcp_oauth_request(
                 .collect::<HashMap<String, String>>();
             if params.get("state").map(String::as_str) != Some(plan.state.as_str()) {
                 write_html_response(stream, 400, mcp_login_error_html("State mismatch")).await?;
-                return Ok(Some(Err(anyhow::anyhow!("State mismatch"))));
+                return Ok(Some(Err(anyhow::anyhow!(crate::i18n::tr(
+                    "État de connexion invalide",
+                    "State mismatch"
+                )))));
             }
             if let Some(error) = params.get("error") {
                 let message = params
@@ -595,7 +598,10 @@ async fn handle_mcp_oauth_request(
                     mcp_login_error_html("Missing authorization code"),
                 )
                 .await?;
-                return Ok(Some(Err(anyhow::anyhow!("Missing authorization code"))));
+                return Ok(Some(Err(anyhow::anyhow!(crate::i18n::tr(
+                    "Code d'autorisation manquant",
+                    "Missing authorization code"
+                )))));
             };
             match exchange_mcp_oauth_code(plan, code).await {
                 Ok(()) => {
@@ -612,7 +618,10 @@ async fn handle_mcp_oauth_request(
         }
         "/cancel" => {
             write_http_response(stream, 200, "OK", "Login canceled").await?;
-            Ok(Some(Err(anyhow::anyhow!("Login canceled"))))
+            Ok(Some(Err(anyhow::anyhow!(crate::i18n::tr(
+                "Connexion annulée",
+                "Login canceled"
+            )))))
         }
         _ => {
             write_http_response(stream, 404, "Not Found", "Not Found").await?;

@@ -261,7 +261,11 @@ pub(super) async fn git_remove_worktree_command(
     let repo_root = require_repo_root(&workspace_root).map_err(error_to_string)?;
     let target = PathBuf::from(input.target_path.trim());
     if target.as_os_str().is_empty() {
-        return Err("worktree path cannot be empty".into());
+        return Err(crate::i18n::tr(
+            "le chemin du worktree est vide",
+            "worktree path cannot be empty",
+        )
+        .into());
     }
 
     let worktrees = list_worktree_records(&repo_root).map_err(error_to_string)?;
@@ -270,10 +274,18 @@ pub(super) async fn git_remove_worktree_command(
         .into_iter()
         .find(|worktree| same_path(&worktree.path, &target))
     else {
-        return Err("selected worktree does not belong to this repository".into());
+        return Err(crate::i18n::tr(
+            "le worktree choisi n'appartient pas à ce dépôt",
+            "selected worktree does not belong to this repository",
+        )
+        .into());
     };
     if same_path(&record.path, &current) {
-        return Err("cannot remove the worktree that is currently open".into());
+        return Err(crate::i18n::tr(
+            "impossible de supprimer le worktree actuellement ouvert",
+            "cannot remove the worktree that is currently open",
+        )
+        .into());
     }
 
     let dirty_files = status_files(&record.path).map_err(error_to_string)?;
@@ -391,7 +403,11 @@ pub(super) async fn git_rename_branch_command(
     let new_name =
         validate_branch_name_input(&repo_root, &input.new_name).map_err(error_to_string)?;
     if old_name == new_name {
-        return Err("new branch name must be different".into());
+        return Err(crate::i18n::tr(
+            "le nouveau nom de branche doit être différent",
+            "new branch name must be different",
+        )
+        .into());
     }
     if !local_branch_exists(&repo_root, &old_name).map_err(error_to_string)? {
         return Err(format!("branch '{old_name}' was not found"));
@@ -463,11 +479,19 @@ pub(super) async fn git_commit_command(
     let repo_root = require_repo_root(&workspace_root).map_err(error_to_string)?;
     let message = input.message.trim();
     if message.is_empty() {
-        return Err("commit message cannot be empty".into());
+        return Err(crate::i18n::tr(
+            "le message de commit est vide",
+            "commit message cannot be empty",
+        )
+        .into());
     }
     let paths = validate_git_paths(&input.paths).map_err(error_to_string)?;
     if paths.is_empty() {
-        return Err("select at least one file to commit".into());
+        return Err(crate::i18n::tr(
+            "sélectionnez au moins un fichier à committer",
+            "select at least one file to commit",
+        )
+        .into());
     }
 
     let head = current_head(&repo_root);
@@ -692,11 +716,17 @@ pub(super) async fn git_create_pull_request_command(
 
     let title = input.title.trim();
     if title.is_empty() {
-        return Err("pull request title cannot be empty".into());
+        return Err(crate::i18n::tr(
+            "le titre de la pull request est vide",
+            "pull request title cannot be empty",
+        )
+        .into());
     }
     let target = input.target_branch.trim();
     if target.is_empty() {
-        return Err("target branch cannot be empty".into());
+        return Err(
+            crate::i18n::tr("la branche cible est vide", "target branch cannot be empty").into(),
+        );
     }
     let head = current_branch(&repo_root)
         .map_err(error_to_string)?
@@ -1001,7 +1031,10 @@ pub(super) fn repo_root(path: &Path) -> Result<PathBuf> {
     let output = git_checked(path, &["rev-parse", "--show-toplevel"])?;
     let raw = output.stdout.trim();
     if raw.is_empty() {
-        anyhow::bail!("unable to locate git repository root");
+        anyhow::bail!(crate::i18n::tr(
+            "impossible de trouver la racine du dépôt Git",
+            "unable to locate git repository root"
+        ));
     }
     let path = PathBuf::from(raw);
     Ok(canonical_or_original(&path))
@@ -1256,7 +1289,10 @@ fn list_branches(repo_root: &Path, current_branch: Option<&str>) -> Result<Vec<G
 fn validate_branch_name_input(repo_root: &Path, branch_name: &str) -> Result<String> {
     let branch = branch_name.trim();
     if branch.is_empty() {
-        anyhow::bail!("branch name cannot be empty");
+        anyhow::bail!(crate::i18n::tr(
+            "le nom de la branche est vide",
+            "branch name cannot be empty"
+        ));
     }
     let output = git_output(repo_root, &["check-ref-format", "--branch", branch])?;
     if !output.success {
@@ -1271,7 +1307,10 @@ fn validate_revision_exists(repo_root: &Path, revision: &str) -> Result<()> {
         if output.success {
             return Ok(());
         }
-        anyhow::bail!("repository has no commits yet; create an initial commit first");
+        anyhow::bail!(crate::i18n::tr(
+            "le dépôt n'a pas encore de commit ; créez d'abord un commit initial",
+            "repository has no commits yet; create an initial commit first"
+        ));
     }
     let spec = format!("{revision}^{{commit}}");
     let output = git_output(repo_root, &["rev-parse", "--verify", &spec])?;
@@ -1391,10 +1430,18 @@ fn remote_branch_for(repo_root: &Path, branch: &str) -> Result<Option<String>> {
 /// The user's checkout is never touched; a non-git workspace is refused rather than
 /// letting Prime write straight into it.
 pub(super) fn create_rlm_worktree(workspace_root: &Path, tag: &str) -> Result<PathBuf> {
-    let repo_root = require_repo_root(workspace_root)
-        .map_err(|_| anyhow::anyhow!("RLM chat needs a git repository: it works in an isolated worktree"))?;
-    validate_revision_exists(&repo_root, "HEAD")
-        .map_err(|_| anyhow::anyhow!("RLM chat needs at least one commit to create its worktree"))?;
+    let repo_root = require_repo_root(workspace_root).map_err(|_| {
+        anyhow::anyhow!(crate::i18n::tr(
+            "le chat RLM a besoin d'un dépôt Git : il travaille dans un worktree isolé",
+            "RLM chat needs a git repository: it works in an isolated worktree"
+        ))
+    })?;
+    validate_revision_exists(&repo_root, "HEAD").map_err(|_| {
+        anyhow::anyhow!(crate::i18n::tr(
+            "le chat RLM a besoin d'au moins un commit pour créer son worktree",
+            "RLM chat needs at least one commit to create its worktree"
+        ))
+    })?;
     let branch = format!("claakecode/rlm-{tag}");
     let path = next_worktree_path(&repo_root, &branch)?;
     git_checked_owned(
@@ -1410,9 +1457,12 @@ fn next_worktree_path(repo_root: &Path, branch: &str) -> Result<PathBuf> {
         .first()
         .map(|record| record.path.clone())
         .unwrap_or_else(|| repo_root.to_path_buf());
-    let parent = main_path
-        .parent()
-        .ok_or_else(|| anyhow::anyhow!("repository has no parent directory"))?;
+    let parent = main_path.parent().ok_or_else(|| {
+        anyhow::anyhow!(crate::i18n::tr(
+            "le dépôt n'a pas de dossier parent",
+            "repository has no parent directory"
+        ))
+    })?;
     let repo_name = main_path
         .file_name()
         .and_then(|name| name.to_str())
@@ -1429,7 +1479,10 @@ fn next_worktree_path(repo_root: &Path, branch: &str) -> Result<PathBuf> {
             return Ok(candidate);
         }
     }
-    anyhow::bail!("unable to find an available folder name for the worktree")
+    anyhow::bail!(crate::i18n::tr(
+        "impossible de trouver un nom de dossier libre pour le worktree",
+        "unable to find an available folder name for the worktree"
+    ))
 }
 
 fn slugify_branch(branch: &str) -> String {

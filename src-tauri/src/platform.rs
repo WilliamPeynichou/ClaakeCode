@@ -1,3 +1,5 @@
+#[cfg(not(target_os = "windows"))]
+use crate::i18n::tr;
 use crate::*;
 
 use tauri::{
@@ -32,61 +34,78 @@ fn build_desktop_menu<R: Runtime>(app: &AppHandle<R>) -> Result<Menu<R>> {
         ..Default::default()
     };
 
-    let close_tab_item = MenuItemBuilder::with_id(CLOSE_ACTIVE_TAB_MENU_ID, "Close Tab")
-        .accelerator("CmdOrCtrl+W")
-        .build(app)?;
-    let new_window_item = MenuItemBuilder::with_id(NEW_WINDOW_MENU_ID, "New Window")
-        .accelerator("CmdOrCtrl+Shift+N")
-        .build(app)?;
+    let close_tab_item =
+        MenuItemBuilder::with_id(CLOSE_ACTIVE_TAB_MENU_ID, tr("Fermer l’onglet", "Close Tab"))
+            .accelerator("CmdOrCtrl+W")
+            .build(app)?;
+    let new_window_item =
+        MenuItemBuilder::with_id(NEW_WINDOW_MENU_ID, tr("Nouvelle fenêtre", "New Window"))
+            .accelerator("CmdOrCtrl+Shift+N")
+            .build(app)?;
 
-    let file_menu = SubmenuBuilder::new(app, "File")
+    let file_menu = SubmenuBuilder::new(app, tr("Fichier", "File"))
         .item(&close_tab_item)
         .item(&new_window_item)
         .build()?;
-    let edit_menu = SubmenuBuilder::new(app, "Edit")
-        .undo()
-        .redo()
+    let french = crate::i18n::french();
+    let label_fr = |text: &'static str| french.then_some(text);
+    let edit_menu = SubmenuBuilder::new(app, tr("Édition", "Edit"))
+        .item(&PredefinedMenuItem::undo(app, label_fr("Annuler"))?)
+        .item(&PredefinedMenuItem::redo(app, label_fr("Rétablir"))?)
         .separator()
-        .cut()
-        .copy()
-        .paste()
-        .select_all()
+        .item(&PredefinedMenuItem::cut(app, label_fr("Couper"))?)
+        .item(&PredefinedMenuItem::copy(app, label_fr("Copier"))?)
+        .item(&PredefinedMenuItem::paste(app, label_fr("Coller"))?)
+        .item(&PredefinedMenuItem::select_all(app, label_fr("Tout sélectionner"))?)
         .build()?;
-    let terminal_menu = SubmenuBuilder::new(app, "Terminal")
-        .text(TERMINAL_OPEN_MENU_ID, "Open Terminal")
+    let terminal_menu = SubmenuBuilder::new(app, tr("Terminal", "Terminal"))
+        .text(
+            TERMINAL_OPEN_MENU_ID,
+            tr("Ouvrir le terminal", "Open Terminal"),
+        )
         .build()?;
 
     #[cfg(target_os = "macos")]
     {
+        let about_label = french.then(|| format!("À propos de {}", pkg_info.name));
+        let hide_label = french.then(|| format!("Masquer {}", pkg_info.name));
+        let quit_label = french.then(|| format!("Quitter {}", pkg_info.name));
         let app_menu = Submenu::with_items(
             app,
             pkg_info.name.clone(),
             true,
             &[
-                &PredefinedMenuItem::about(app, None, Some(about_metadata))?,
+                &PredefinedMenuItem::about(app, about_label.as_deref(), Some(about_metadata))?,
                 &PredefinedMenuItem::separator(app)?,
                 &PredefinedMenuItem::services(app, None)?,
                 &PredefinedMenuItem::separator(app)?,
-                &PredefinedMenuItem::hide(app, None)?,
-                &PredefinedMenuItem::hide_others(app, None)?,
+                &PredefinedMenuItem::hide(app, hide_label.as_deref())?,
+                &PredefinedMenuItem::hide_others(app, label_fr("Masquer les autres"))?,
                 &PredefinedMenuItem::separator(app)?,
-                &PredefinedMenuItem::quit(app, None)?,
+                &PredefinedMenuItem::quit(app, quit_label.as_deref())?,
             ],
         )?;
-        let view_menu = SubmenuBuilder::new(app, "View").fullscreen().build()?;
+        let view_menu = SubmenuBuilder::new(app, tr("Présentation", "View"))
+            .item(&PredefinedMenuItem::fullscreen(app, label_fr("Basculer en plein écran"))?)
+            .build()?;
         let window_menu = Submenu::with_id_and_items(
             app,
             tauri::menu::WINDOW_SUBMENU_ID,
-            "Window",
+            tr("Fenêtre", "Window"),
             true,
             &[
-                &PredefinedMenuItem::minimize(app, None)?,
-                &PredefinedMenuItem::maximize(app, None)?,
+                &PredefinedMenuItem::minimize(app, label_fr("Réduire"))?,
+                &PredefinedMenuItem::maximize(app, label_fr("Zoom"))?,
                 &PredefinedMenuItem::separator(app)?,
             ],
         )?;
-        let help_menu =
-            Submenu::with_id_and_items(app, tauri::menu::HELP_SUBMENU_ID, "Help", true, &[])?;
+        let help_menu = Submenu::with_id_and_items(
+            app,
+            tauri::menu::HELP_SUBMENU_ID,
+            tr("Aide", "Help"),
+            true,
+            &[],
+        )?;
         return Menu::with_items(
             app,
             &[
@@ -250,7 +269,7 @@ unsafe extern "C-unwind" fn macos_application_dock_menu(
     };
 
     let menu_title = NSString::from_str("Claake Code");
-    let item_title = NSString::from_str("Nouvelle fenêtre");
+    let item_title = NSString::from_str(tr("Nouvelle fenêtre", "New Window"));
     let empty_key = NSString::new();
     let menu = NSMenu::initWithTitle(mtm.alloc(), &menu_title);
     let item = unsafe {
@@ -297,7 +316,10 @@ pub(super) fn emit_workspace_file_change(
 
 pub(super) fn reveal_path(path: &Path) -> Result<()> {
     if !path.exists() {
-        anyhow::bail!("path does not exist");
+        anyhow::bail!(crate::i18n::tr(
+            "le chemin n'existe pas",
+            "path does not exist"
+        ));
     }
 
     #[cfg(target_os = "macos")]
@@ -308,7 +330,10 @@ pub(super) fn reveal_path(path: &Path) -> Result<()> {
             .status()
             .context("unable to reveal item in Finder")?;
         if !status.success() {
-            anyhow::bail!("Finder reveal failed");
+            anyhow::bail!(crate::i18n::tr(
+                "impossible d'afficher le fichier dans le Finder",
+                "Finder reveal failed"
+            ));
         }
         return Ok(());
     }
@@ -321,7 +346,10 @@ pub(super) fn reveal_path(path: &Path) -> Result<()> {
             .status()
             .context("unable to open directory in Explorer")?;
         if !status.success() {
-            anyhow::bail!("Explorer open failed");
+            anyhow::bail!(crate::i18n::tr(
+                "impossible d'ouvrir l'Explorateur",
+                "Explorer open failed"
+            ));
         }
         return Ok(());
     }
@@ -338,7 +366,10 @@ pub(super) fn reveal_path(path: &Path) -> Result<()> {
             .status()
             .context("unable to open file manager")?;
         if !status.success() {
-            anyhow::bail!("file manager open failed");
+            anyhow::bail!(crate::i18n::tr(
+                "impossible d'ouvrir le gestionnaire de fichiers",
+                "file manager open failed"
+            ));
         }
         return Ok(());
     }
@@ -371,12 +402,20 @@ mod reveal_path_tests {
 pub(super) fn delete_installed_skill(workspace_root: &Path, skill_md: &Path) -> Result<PathBuf> {
     let skill_md = fs::canonicalize(skill_md).context("skill file does not exist")?;
     if skill_md.file_name().and_then(|name| name.to_str()) != Some("SKILL.md") {
-        anyhow::bail!("can only delete a SKILL.md file");
+        anyhow::bail!(crate::i18n::tr(
+            "seul un fichier SKILL.md peut être supprimé",
+            "can only delete a SKILL.md file"
+        ));
     }
 
     let folder = skill_md
         .parent()
-        .ok_or_else(|| anyhow::anyhow!("skill has no parent folder"))?
+        .ok_or_else(|| {
+            anyhow::anyhow!(crate::i18n::tr(
+                "la skill n'a pas de dossier parent",
+                "skill has no parent folder"
+            ))
+        })?
         .to_path_buf();
     let allowed_roots = skill_roots(workspace_root)
         .into_iter()
@@ -386,7 +425,10 @@ pub(super) fn delete_installed_skill(workspace_root: &Path, skill_md: &Path) -> 
         .iter()
         .any(|root| folder.parent() == Some(root.as_path()));
     if !allowed {
-        anyhow::bail!("skill is outside the configured skill folders");
+        anyhow::bail!(crate::i18n::tr(
+            "la skill est hors des dossiers de skills configurés",
+            "skill is outside the configured skill folders"
+        ));
     }
 
     fs::remove_dir_all(&folder)
@@ -409,12 +451,20 @@ pub(super) fn create_installed_skill(
 ) -> Result<PathBuf> {
     let slug = slug_for_skill(name);
     if slug.is_empty() {
-        anyhow::bail!("skill name must contain at least one letter or digit");
+        anyhow::bail!(crate::i18n::tr(
+            "le nom de la skill doit contenir au moins une lettre ou un chiffre",
+            "skill name must contain at least one letter or digit"
+        ));
     }
     let root = match scope {
         "workspace" => workspace_root.join(".claakecode/skills"),
         _ => home_dir()
-            .ok_or_else(|| anyhow::anyhow!("could not resolve the user home directory"))?
+            .ok_or_else(|| {
+                anyhow::anyhow!(crate::i18n::tr(
+                    "impossible de trouver le dossier personnel",
+                    "could not resolve the user home directory"
+                ))
+            })?
             .join(".claakecode/skills"),
     };
     fs::create_dir_all(&root)
@@ -447,11 +497,19 @@ pub(super) fn write_installed_skill_content(
 ) -> Result<()> {
     let canonical = fs::canonicalize(skill_md).context("skill file does not exist")?;
     if canonical.file_name().and_then(|name| name.to_str()) != Some("SKILL.md") {
-        anyhow::bail!("can only update a SKILL.md file");
+        anyhow::bail!(crate::i18n::tr(
+            "seul un fichier SKILL.md peut être modifié",
+            "can only update a SKILL.md file"
+        ));
     }
     let folder = canonical
         .parent()
-        .ok_or_else(|| anyhow::anyhow!("skill has no parent folder"))?
+        .ok_or_else(|| {
+            anyhow::anyhow!(crate::i18n::tr(
+                "la skill n'a pas de dossier parent",
+                "skill has no parent folder"
+            ))
+        })?
         .to_path_buf();
     let allowed_roots = skill_roots(workspace_root)
         .into_iter()
@@ -461,7 +519,10 @@ pub(super) fn write_installed_skill_content(
         .iter()
         .any(|root| folder.parent() == Some(root.as_path()));
     if !allowed {
-        anyhow::bail!("skill is outside the configured skill folders");
+        anyhow::bail!(crate::i18n::tr(
+            "la skill est hors des dossiers de skills configurés",
+            "skill is outside the configured skill folders"
+        ));
     }
     fs::write(&canonical, content)
         .with_context(|| format!("unable to write {}", canonical.display()))?;
@@ -513,7 +574,10 @@ pub(super) fn home_dir() -> Option<PathBuf> {
 pub(super) fn open_external_url(raw_url: &str) -> Result<()> {
     let url = raw_url.trim();
     if !is_safe_external_url(url) {
-        anyhow::bail!("only http and https links can be opened");
+        anyhow::bail!(crate::i18n::tr(
+            "seuls les liens http et https peuvent être ouverts",
+            "only http and https links can be opened"
+        ));
     }
 
     #[cfg(target_os = "macos")]
@@ -523,7 +587,10 @@ pub(super) fn open_external_url(raw_url: &str) -> Result<()> {
             .status()
             .context("unable to open link")?;
         if !status.success() {
-            anyhow::bail!("link open failed");
+            anyhow::bail!(crate::i18n::tr(
+                "impossible d'ouvrir le lien",
+                "link open failed"
+            ));
         }
         return Ok(());
     }
@@ -535,7 +602,10 @@ pub(super) fn open_external_url(raw_url: &str) -> Result<()> {
             .status()
             .context("unable to open link")?;
         if !status.success() {
-            anyhow::bail!("link open failed");
+            anyhow::bail!(crate::i18n::tr(
+                "impossible d'ouvrir le lien",
+                "link open failed"
+            ));
         }
         return Ok(());
     }
@@ -547,7 +617,10 @@ pub(super) fn open_external_url(raw_url: &str) -> Result<()> {
             .status()
             .context("unable to open link")?;
         if !status.success() {
-            anyhow::bail!("link open failed");
+            anyhow::bail!(crate::i18n::tr(
+                "impossible d'ouvrir le lien",
+                "link open failed"
+            ));
         }
         return Ok(());
     }
@@ -558,7 +631,10 @@ pub(super) fn open_external_url(raw_url: &str) -> Result<()> {
 
 pub(super) fn open_with_default_app(path: &Path) -> Result<()> {
     if !path.exists() {
-        anyhow::bail!("path does not exist");
+        anyhow::bail!(crate::i18n::tr(
+            "le chemin n'existe pas",
+            "path does not exist"
+        ));
     }
 
     #[cfg(target_os = "macos")]
@@ -568,7 +644,10 @@ pub(super) fn open_with_default_app(path: &Path) -> Result<()> {
             .status()
             .context("unable to open file with default application")?;
         if !status.success() {
-            anyhow::bail!("default application open failed");
+            anyhow::bail!(crate::i18n::tr(
+                "impossible d'ouvrir avec l'application par défaut",
+                "default application open failed"
+            ));
         }
         return Ok(());
     }
@@ -582,7 +661,10 @@ pub(super) fn open_with_default_app(path: &Path) -> Result<()> {
             .status()
             .context("unable to open file with default application")?;
         if !status.success() {
-            anyhow::bail!("default application open failed");
+            anyhow::bail!(crate::i18n::tr(
+                "impossible d'ouvrir avec l'application par défaut",
+                "default application open failed"
+            ));
         }
         return Ok(());
     }
@@ -594,7 +676,10 @@ pub(super) fn open_with_default_app(path: &Path) -> Result<()> {
             .status()
             .context("unable to open file with default application")?;
         if !status.success() {
-            anyhow::bail!("default application open failed");
+            anyhow::bail!(crate::i18n::tr(
+                "impossible d'ouvrir avec l'application par défaut",
+                "default application open failed"
+            ));
         }
         return Ok(());
     }

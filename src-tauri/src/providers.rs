@@ -441,7 +441,7 @@ pub(super) async fn run_openai_oauth_server(
     loop {
         tokio::select! {
             _ = cancel.notified() => {
-                anyhow::bail!("Login canceled");
+                anyhow::bail!(crate::i18n::tr("Connexion annulée", "Login canceled"));
             }
             accepted = listener.accept() => {
                 let (mut stream, _) = accepted.context("OAuth callback accept failed")?;
@@ -497,7 +497,10 @@ pub(super) async fn handle_openai_oauth_request(
                 .collect::<HashMap<String, String>>();
             if params.get("state").map(String::as_str) != Some(expected_state) {
                 write_html_response(stream, 400, openai_login_error_html("State mismatch")).await?;
-                return Ok(Some(Err(anyhow::anyhow!("State mismatch"))));
+                return Ok(Some(Err(anyhow::anyhow!(crate::i18n::tr(
+                    "État de connexion invalide",
+                    "State mismatch"
+                )))));
             }
             if let Some(error) = params.get("error") {
                 let message = params
@@ -515,7 +518,10 @@ pub(super) async fn handle_openai_oauth_request(
                     openai_login_error_html("Missing authorization code"),
                 )
                 .await?;
-                return Ok(Some(Err(anyhow::anyhow!("Missing authorization code"))));
+                return Ok(Some(Err(anyhow::anyhow!(crate::i18n::tr(
+                    "Code d'autorisation manquant",
+                    "Missing authorization code"
+                )))));
             };
 
             match exchange_oauth_code(http, code, redirect_uri, pkce).await {
@@ -532,7 +538,10 @@ pub(super) async fn handle_openai_oauth_request(
         }
         "/cancel" => {
             write_http_response(stream, 200, "OK", "Login canceled").await?;
-            Ok(Some(Err(anyhow::anyhow!("Login canceled"))))
+            Ok(Some(Err(anyhow::anyhow!(crate::i18n::tr(
+                "Connexion annulée",
+                "Login canceled"
+            )))))
         }
         _ => {
             write_http_response(stream, 404, "Not Found", "Not Found").await?;
@@ -563,7 +572,7 @@ pub(super) async fn run_xai_oauth_server(
     loop {
         tokio::select! {
             _ = cancel.notified() => {
-                anyhow::bail!("Login canceled");
+                anyhow::bail!(crate::i18n::tr("Connexion annulée", "Login canceled"));
             }
             accepted = listener.accept() => {
                 let (mut stream, _) = accepted.context("OAuth callback accept failed")?;
@@ -619,7 +628,10 @@ pub(super) async fn handle_xai_oauth_request(
                 .collect::<HashMap<String, String>>();
             if params.get("state").map(String::as_str) != Some(expected_state) {
                 write_html_response(stream, 400, openai_login_error_html("State mismatch")).await?;
-                return Ok(Some(Err(anyhow::anyhow!("State mismatch"))));
+                return Ok(Some(Err(anyhow::anyhow!(crate::i18n::tr(
+                    "État de connexion invalide",
+                    "State mismatch"
+                )))));
             }
             if let Some(error) = params.get("error") {
                 let message = params
@@ -637,7 +649,10 @@ pub(super) async fn handle_xai_oauth_request(
                     openai_login_error_html("Missing authorization code"),
                 )
                 .await?;
-                return Ok(Some(Err(anyhow::anyhow!("Missing authorization code"))));
+                return Ok(Some(Err(anyhow::anyhow!(crate::i18n::tr(
+                    "Code d'autorisation manquant",
+                    "Missing authorization code"
+                )))));
             };
 
             match exchange_xai_oauth_code(http, code, redirect_uri, pkce).await {
@@ -654,7 +669,10 @@ pub(super) async fn handle_xai_oauth_request(
         }
         "/cancel" => {
             write_http_response(stream, 200, "OK", "Login canceled").await?;
-            Ok(Some(Err(anyhow::anyhow!("Login canceled"))))
+            Ok(Some(Err(anyhow::anyhow!(crate::i18n::tr(
+                "Connexion annulée",
+                "Login canceled"
+            )))))
         }
         _ => {
             write_http_response(stream, 404, "Not Found", "Not Found").await?;
@@ -685,7 +703,7 @@ pub(super) async fn run_anthropic_oauth_server(
     loop {
         tokio::select! {
             _ = cancel.notified() => {
-                anyhow::bail!("Login canceled");
+                anyhow::bail!(crate::i18n::tr("Connexion annulée", "Login canceled"));
             }
             accepted = listener.accept() => {
                 let (mut stream, _) = accepted.context("OAuth callback accept failed")?;
@@ -750,7 +768,10 @@ pub(super) async fn handle_anthropic_oauth_request(
             }
             if params.get("state").map(String::as_str) != Some(expected_state) {
                 write_html_response(stream, 400, openai_login_error_html("State mismatch")).await?;
-                return Ok(Some(Err(anyhow::anyhow!("State mismatch"))));
+                return Ok(Some(Err(anyhow::anyhow!(crate::i18n::tr(
+                    "État de connexion invalide",
+                    "State mismatch"
+                )))));
             }
             let Some(code) = params.get("code").filter(|value| !value.is_empty()) else {
                 write_html_response(
@@ -759,7 +780,10 @@ pub(super) async fn handle_anthropic_oauth_request(
                     openai_login_error_html("Missing authorization code"),
                 )
                 .await?;
-                return Ok(Some(Err(anyhow::anyhow!("Missing authorization code"))));
+                return Ok(Some(Err(anyhow::anyhow!(crate::i18n::tr(
+                    "Code d'autorisation manquant",
+                    "Missing authorization code"
+                )))));
             };
 
             match exchange_anthropic_oauth_code(http, code, expected_state, redirect_uri, pkce)
@@ -778,7 +802,10 @@ pub(super) async fn handle_anthropic_oauth_request(
         }
         "/cancel" => {
             write_http_response(stream, 200, "OK", "Login canceled").await?;
-            Ok(Some(Err(anyhow::anyhow!("Login canceled"))))
+            Ok(Some(Err(anyhow::anyhow!(crate::i18n::tr(
+                "Connexion annulée",
+                "Login canceled"
+            )))))
         }
         _ => {
             write_http_response(stream, 404, "Not Found", "Not Found").await?;
@@ -810,7 +837,7 @@ pub(super) async fn run_google_oauth_server(
     loop {
         tokio::select! {
             _ = cancel.notified() => {
-                anyhow::bail!("Login canceled");
+                anyhow::bail!(crate::i18n::tr("Connexion annulée", "Login canceled"));
             }
             accepted = listener.accept() => {
                 let (mut stream, _) = accepted.context("OAuth callback accept failed")?;
@@ -875,7 +902,10 @@ pub(super) async fn handle_google_oauth_request(
             }
             if params.get("state").map(String::as_str) != Some(expected_state) {
                 write_html_response(stream, 400, openai_login_error_html("State mismatch")).await?;
-                return Ok(Some(Err(anyhow::anyhow!("State mismatch"))));
+                return Ok(Some(Err(anyhow::anyhow!(crate::i18n::tr(
+                    "État de connexion invalide",
+                    "State mismatch"
+                )))));
             }
             let Some(code) = params.get("code").filter(|value| !value.is_empty()) else {
                 write_html_response(
@@ -884,7 +914,10 @@ pub(super) async fn handle_google_oauth_request(
                     openai_login_error_html("Missing authorization code"),
                 )
                 .await?;
-                return Ok(Some(Err(anyhow::anyhow!("Missing authorization code"))));
+                return Ok(Some(Err(anyhow::anyhow!(crate::i18n::tr(
+                    "Code d'autorisation manquant",
+                    "Missing authorization code"
+                )))));
             };
 
             match exchange_google_oauth_code(http, code, redirect_uri, pkce).await {
@@ -901,7 +934,10 @@ pub(super) async fn handle_google_oauth_request(
         }
         "/cancel" => {
             write_http_response(stream, 200, "OK", "Login canceled").await?;
-            Ok(Some(Err(anyhow::anyhow!("Login canceled"))))
+            Ok(Some(Err(anyhow::anyhow!(crate::i18n::tr(
+                "Connexion annulée",
+                "Login canceled"
+            )))))
         }
         _ => {
             write_http_response(stream, 404, "Not Found", "Not Found").await?;
@@ -1693,7 +1729,7 @@ pub(super) async fn run_kimi_device_login(
 ) -> Result<()> {
     tokio::select! {
         _ = cancel.notified() => {
-            anyhow::bail!("Login canceled");
+            anyhow::bail!(crate::i18n::tr("Connexion annulée", "Login canceled"));
         }
         result = wait_for_kimi_device_token(&http, &auth) => {
             result.map(|_| ()).map_err(|err| anyhow::anyhow!(err.to_string()))
@@ -1755,7 +1791,7 @@ pub(super) async fn run_mistral_oauth_server(
     loop {
         tokio::select! {
             _ = cancel.notified() => {
-                anyhow::bail!("Login canceled");
+                anyhow::bail!(crate::i18n::tr("Connexion annulée", "Login canceled"));
             }
             accepted = listener.accept() => {
                 let (mut stream, _) = accepted.context("OAuth callback accept failed")?;
@@ -1820,7 +1856,10 @@ pub(super) async fn handle_mistral_oauth_request(
             }
             if params.get("state").map(String::as_str) != Some(expected_state) {
                 write_html_response(stream, 400, openai_login_error_html("State mismatch")).await?;
-                return Ok(Some(Err(anyhow::anyhow!("State mismatch"))));
+                return Ok(Some(Err(anyhow::anyhow!(crate::i18n::tr(
+                    "État de connexion invalide",
+                    "State mismatch"
+                )))));
             }
             let Some(code) = params.get("code").filter(|value| !value.is_empty()) else {
                 write_html_response(
@@ -1829,7 +1868,10 @@ pub(super) async fn handle_mistral_oauth_request(
                     openai_login_error_html("Missing authorization code"),
                 )
                 .await?;
-                return Ok(Some(Err(anyhow::anyhow!("Missing authorization code"))));
+                return Ok(Some(Err(anyhow::anyhow!(crate::i18n::tr(
+                    "Code d'autorisation manquant",
+                    "Missing authorization code"
+                )))));
             };
 
             match exchange_mistral_oauth_code(http, code, expected_state, redirect_uri, pkce).await
@@ -1847,7 +1889,10 @@ pub(super) async fn handle_mistral_oauth_request(
         }
         "/cancel" => {
             write_http_response(stream, 200, "OK", "Login canceled").await?;
-            Ok(Some(Err(anyhow::anyhow!("Login canceled"))))
+            Ok(Some(Err(anyhow::anyhow!(crate::i18n::tr(
+                "Connexion annulée",
+                "Login canceled"
+            )))))
         }
         _ => {
             write_http_response(stream, 404, "Not Found", "Not Found").await?;

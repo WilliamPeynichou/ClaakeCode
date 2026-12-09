@@ -314,7 +314,7 @@ pub(super) async fn before_commit(
     }
     let head_after = git::current_head(repo_root);
     if head_after != head || selection_fingerprint(repo_root, &paths) != before {
-        anyhow::bail!("Commit blocked: hooks changed the selected files or HEAD. Review the diff, then commit again.");
+        anyhow::bail!(crate::i18n::tr("Commit bloqué : les hooks ont modifié les fichiers choisis ou HEAD. Vérifiez le diff, puis committez à nouveau.", "Commit blocked: hooks changed the selected files or HEAD. Review the diff, then commit again."));
     }
     Ok(())
 }

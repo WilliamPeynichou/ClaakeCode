@@ -29,7 +29,11 @@ impl Drop for ActiveGuard {
 fn begin() -> Result<ActiveGuard, String> {
     let mut active = ACTIVE.lock().map_err(error_to_string)?;
     if active.is_some() {
-        return Err("a bench run is already active".into());
+        return Err(crate::i18n::tr(
+            "un bench est déjà en cours",
+            "a bench run is already active",
+        )
+        .into());
     }
     *active = Some(TurnCancel::empty());
     Ok(ActiveGuard)
@@ -154,7 +158,11 @@ pub(super) async fn start_bench_run(
     input: StartBenchRunInput,
 ) -> Result<BenchRunReport, String> {
     if input.tags.is_empty() {
-        return Err("at least one tag is required: each task spends model quota".into());
+        return Err(crate::i18n::tr(
+            "au moins un tag est requis : chaque tâche consomme du quota du modèle",
+            "at least one tag is required: each task spends model quota",
+        )
+        .into());
     }
     if input.repetitions == 0 || input.repetitions > MAX_REPETITIONS {
         return Err(format!(
@@ -173,7 +181,11 @@ pub(super) async fn start_bench_run(
         .filter(|task| task.tags.iter().any(|tag| input.tags.contains(tag)))
         .collect();
     if selected.is_empty() {
-        return Err("no bench task has one of these tags".into());
+        return Err(crate::i18n::tr(
+            "aucune tâche de bench n'a l'un de ces tags",
+            "no bench task has one of these tags",
+        )
+        .into());
     }
     let _active = begin()?;
     let started_at_ms = chrono_now_ms();
@@ -221,7 +233,7 @@ pub(super) fn stop_bench_run() -> Result<(), String> {
             cancel.cancel_all();
             Ok(())
         }
-        None => Err("no bench run is active".into()),
+        None => Err(crate::i18n::tr("aucun bench en cours", "no bench run is active").into()),
     }
 }
 
@@ -260,7 +272,11 @@ async fn validation_series(
         ));
     }
     if stopped() || outcomes.len() != tasks.len() * repetitions as usize {
-        return Err("validation stopped: the lesson keeps its status".into());
+        return Err(crate::i18n::tr(
+            "validation arrêtée : la leçon garde son statut",
+            "validation stopped: the lesson keeps its status",
+        )
+        .into());
     }
     Ok(outcomes.iter().map(|outcome| outcome.passed).collect())
 }
@@ -294,7 +310,11 @@ pub(super) async fn validate_lesson(
     let corpus = BundledTasks::load().map_err(error_to_string)?;
     let selected = bench::tasks_for_tags(&corpus.tasks, &lesson.tags);
     if selected.is_empty() {
-        return Err("no bench task to validate this lesson".into());
+        return Err(crate::i18n::tr(
+            "aucune tâche de bench ne valide cette leçon",
+            "no bench task to validate this lesson",
+        )
+        .into());
     }
     let _active = begin()?;
     let extra = format!(
@@ -326,8 +346,15 @@ pub(super) async fn validate_lesson(
     let expected = selected.len() * VALIDATION_REPETITIONS as usize;
     let verdict = bench::promotion_verdict(&without, &with, &control_without, &control_with);
     let current = find(&state)?;
-    if current.title != lesson.title || current.content != lesson.content || current.tags != lesson.tags {
-        return Err("lesson changed during validation: rerun the bench for its current text".into());
+    if current.title != lesson.title
+        || current.content != lesson.content
+        || current.tags != lesson.tags
+    {
+        return Err(crate::i18n::tr(
+            "la leçon a changé pendant la validation : relancez le bench pour son texte actuel",
+            "lesson changed during validation: rerun the bench for its current text",
+        )
+        .into());
     }
     state
         .store

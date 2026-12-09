@@ -162,7 +162,7 @@ pub(super) async fn estimate_sub_agent_context(
         .then(|| team_agent_estimate_identity(&input.agent_id, input.agent_name.as_deref()))
         .flatten();
     if configured_agent.is_none() && team_agent.is_none() {
-        return Err("sub-agent not found".to_string());
+        return Err(crate::i18n::tr("sous-agent introuvable", "sub-agent not found").to_string());
     }
     let provider = provider_from_registry(&state, &input.model.provider)?;
 
@@ -193,7 +193,7 @@ pub(super) async fn estimate_sub_agent_context(
             &input.model,
         )
     } else {
-        return Err("sub-agent not found".to_string());
+        return Err(crate::i18n::tr("sous-agent introuvable", "sub-agent not found").to_string());
     };
     let system = system_prompt_with_todo(&agent_system_prompt, &TodoListState::default());
     let system_prompt =
