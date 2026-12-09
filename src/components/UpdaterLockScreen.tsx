@@ -6,6 +6,7 @@ import { api } from "../lib/ipc";
 import type { UpdateInfo, UpdateProgress } from "../types";
 import { ClaakeCodeMark } from "./ClaakeCodeMark";
 import { WindowControls, isWindowsPlatform } from "./WindowControls";
+import { messages, useT } from "../lib/i18n";
 
 /// Tauri events emitted by `src-tauri/src/updater.rs::updater_download_and_install`.
 const PROGRESS_EVENT = "updater://progress";
@@ -53,6 +54,7 @@ type Props = {
 /// runs the auto-restart countdown, and surfaces errors with a Retry
 /// path.
 export function UpdaterLockScreen({ info, autoInstall = false }: Props) {
+  const t = useT();
   const [phase, setPhase] = useState<Phase>({ kind: "prompt" });
   const [countdown, setCountdown] = useState<number>(AUTO_RESTART_SECS);
 
@@ -171,7 +173,7 @@ export function UpdaterLockScreen({ info, autoInstall = false }: Props) {
   const isBusy = phase.kind === "downloading" || phase.kind === "installing";
 
   return (
-    <div className="updater-lock" role="dialog" aria-label="Update required">
+    <div className="updater-lock" role="dialog" aria-label={t.app.updater.dialogLabel}>
       {IS_WINDOWS && (
         /* Frameless Windows shell needs a drag region + custom controls,
            same pattern as Welcome. We expose the controls so the user can
@@ -242,10 +244,10 @@ export function UpdaterLockScreen({ info, autoInstall = false }: Props) {
             <div className="updater-lock__bar-meta">
               <span className="updater-lock__bar-state">
                 {phase.kind === "installing"
-                  ? "Finalizing installation…"
+                  ? t.app.updater.finalizing
                   : percent !== null
-                    ? `Downloading · ${percent}%`
-                    : "Downloading…"}
+                    ? t.app.updater.downloadingPercent(percent)
+                    : t.app.updater.downloading}
               </span>
               {phase.kind === "downloading" && phase.total !== null && (
                 <span className="updater-lock__bar-bytes">
@@ -271,7 +273,7 @@ export function UpdaterLockScreen({ info, autoInstall = false }: Props) {
               autoFocus
             >
               <span className="updater-lock__cta-label">
-                Install update {info.version}
+                {t.app.updater.install(info.version ?? "")}
               </span>
               <span className="updater-lock__cta-chev">
                 <Icon
@@ -289,7 +291,7 @@ export function UpdaterLockScreen({ info, autoInstall = false }: Props) {
               onClick={onRestart}
               autoFocus
             >
-              <span className="updater-lock__cta-label">Restart now</span>
+              <span className="updater-lock__cta-label">{t.app.updater.restartNow}</span>
               <span className="updater-lock__cta-chev">
                 <Icon icon="solar:restart-linear" width={16} height={16} />
               </span>
@@ -302,7 +304,7 @@ export function UpdaterLockScreen({ info, autoInstall = false }: Props) {
                 className="updater-lock__btn updater-lock__btn--ghost"
                 onClick={onQuit}
               >
-                Quit Claake Code
+                {t.app.updater.quit}
               </button>
               <button
                 type="button"
@@ -310,7 +312,7 @@ export function UpdaterLockScreen({ info, autoInstall = false }: Props) {
                 onClick={startInstall}
                 autoFocus
               >
-                Retry
+                {t.common.retry}
               </button>
             </>
           )}
@@ -353,12 +355,13 @@ export function inline(text: string): (string | JSX.Element)[] {
 }
 
 function ReleaseNotes({ notes }: { notes: string }) {
+  const t = useT();
   const blocks = useMemo(() => parseReleaseNotes(notes), [notes]);
   return (
     <div
       className="updater-lock__notes"
       role="region"
-      aria-label="Release notes"
+      aria-label={t.app.updater.notesLabel}
     >
       {blocks.map((block, i) =>
         block.kind === "heading" ? (
@@ -379,34 +382,34 @@ function ReleaseNotes({ notes }: { notes: string }) {
 // ── helpers ──────────────────────────────────────────────────────────────
 
 function titleFor(phase: Phase): string {
+  const m = messages().app.updater;
   switch (phase.kind) {
     case "prompt":
-      return "Update required";
+      return m.titlePrompt;
     case "downloading":
-      return "Downloading update";
+      return m.titleDownloading;
     case "installing":
-      return "Finalizing installation";
+      return m.titleInstalling;
     case "ready":
-      return "Update ready";
+      return m.titleReady;
     case "error":
-      return "Update failed";
+      return m.titleError;
   }
 }
 
 function subFor(phase: Phase, info: UpdateInfo, countdown: number): string {
+  const m = messages().app.updater;
   switch (phase.kind) {
     case "prompt":
-      return `Claake Code ${info.version ?? ""} · you're on ${info.currentVersion}`;
+      return m.subPrompt(info.version ?? "", info.currentVersion);
     case "downloading":
       return `${info.currentVersion} → ${info.version ?? ""}`;
     case "installing":
-      return "Keep Claake Code open — almost there";
+      return m.subInstalling;
     case "ready":
-      return countdown > 0
-        ? `Restarting in ${countdown}s…`
-        : "Restarting…";
+      return countdown > 0 ? m.restartingIn(countdown) : m.restarting;
     case "error":
-      return "We couldn't install the update. Claake Code can't start until it's done.";
+      return m.subError;
   }
 }
 

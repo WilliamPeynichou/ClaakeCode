@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { messages } from "../lib/i18n";
 
 /**
  * BlobAvatar — little organic "blob" characters used as avatars for
@@ -172,17 +173,18 @@ export function BlobAvatar({ seed, size = 32, className, tone }: Props) {
   );
 }
 
-/** Short French relative time, iOS-list style: "maintenant", "5 min", "19 h", "hier", "3 j", "12 mars". */
+/** Short relative time, iOS-list style: "now", "5 min", "19 h", "yesterday", "3 d", "Mar 12". */
 export function shortRelativeTime(ms: number, now: number = Date.now()): string {
   if (!Number.isFinite(ms) || ms <= 0) return "";
   const diff = Math.max(0, now - ms);
+  const r = messages().app.relativeTime;
   const min = Math.floor(diff / 60_000);
-  if (min < 1) return "maintenant";
-  if (min < 60) return `${min} min`;
+  if (min < 1) return r.now;
+  if (min < 60) return r.minutes(min);
   const hours = Math.floor(min / 60);
-  if (hours < 24) return `${hours} h`;
+  if (hours < 24) return r.hours(hours);
   const days = Math.floor(hours / 24);
-  if (days === 1) return "hier";
-  if (days < 7) return `${days} j`;
-  return new Date(ms).toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
+  if (days === 1) return r.yesterday;
+  if (days < 7) return r.days(days);
+  return new Date(ms).toLocaleDateString(r.dateLocale, { day: "numeric", month: "short" });
 }

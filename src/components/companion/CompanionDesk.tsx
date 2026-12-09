@@ -10,6 +10,7 @@ import {
   type CompanionStateEvent,
 } from "./companionContract";
 import { CompanionBubble } from "./CompanionBubble";
+import { useT } from "../../lib/i18n";
 
 /** Distance (px) au-delà de laquelle un appui devient un glissement et non un clic. */
 const DRAG_THRESHOLD = 4;
@@ -29,6 +30,7 @@ function run(command: string, args?: Record<string, unknown>) {
  * à l'écran). Glissement : déplace la fenêtre, Rust mémorise la position.
  */
 export function CompanionDesk() {
+  const t = useT();
   const [state, setState] = useState<ClaakyState>("idle");
   const [bubbleOpen, setBubbleOpen] = useState(false);
   const [side, setSide] = useState<"left" | "right">("left");
@@ -127,7 +129,7 @@ export function CompanionDesk() {
         <button
           type="button"
           className="cd__claaky"
-          aria-label={bubbleOpen ? "Replier Claaky" : "Déployer Claaky"}
+          aria-label={bubbleOpen ? t.app.companionDesk.collapse : t.app.companionDesk.expand}
           aria-expanded={bubbleOpen}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
@@ -141,8 +143,8 @@ export function CompanionDesk() {
         <button
           type="button"
           className="cd__hide"
-          aria-label="Cacher Claaky"
-          title="Cacher · ⌃⌥Espace pour le rappeler"
+          aria-label={t.app.companionDesk.hide}
+          title={t.app.companionDesk.hideTitle}
           onClick={() => run(COMPANION_COMMANDS.hide)}
         >
           <svg viewBox="0 0 10 10" aria-hidden="true">

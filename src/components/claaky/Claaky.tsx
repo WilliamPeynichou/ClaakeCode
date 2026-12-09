@@ -1,5 +1,6 @@
 import { memo, useEffect, useId, useRef, type CSSProperties } from "react";
 import { observeClaaky } from "./claakyVisibility";
+import { useT } from "../../lib/i18n";
 
 export type ClaakyState =
   | "idle"
@@ -9,16 +10,6 @@ export type ClaakyState =
   | "done"
   | "error"
   | "sleeping";
-
-const LABELS: Record<ClaakyState, string> = {
-  idle: "Claaky attend",
-  thinking: "Claaky réfléchit",
-  working: "Claaky code",
-  planning: "Claaky planifie",
-  done: "Claaky a terminé",
-  error: "Claaky a rencontré une erreur",
-  sleeping: "Claaky dort",
-};
 
 /** Below this width the volume overlays are skipped and the speech bubbles hidden. */
 const CLAY_MIN = 48;
@@ -101,6 +92,7 @@ export const Claaky = memo(function Claaky({
   /** Keep expensive lighting for the main character, not every Settings thumbnail. */
   textured?: boolean;
 }) {
+  const t = useT();
   const uid = `ck${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
   const ref = useRef<SVGSVGElement>(null);
   useEffect(() => {
@@ -125,7 +117,7 @@ export const Claaky = memo(function Claaky({
       height={(size * 128) / 120}
       style={{ "--claaky-size": `${size}px` } as CSSProperties}
       role={decorative ? undefined : "img"}
-      aria-label={decorative ? undefined : LABELS[state]}
+      aria-label={decorative ? undefined : t.app.claaky[state]}
       aria-hidden={decorative ? true : undefined}
       focusable="false"
     >

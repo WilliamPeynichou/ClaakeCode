@@ -14,6 +14,7 @@ import { shortRelativeTime } from "./BlobAvatar";
 import { ClaakeCodeMark } from "./ClaakeCodeMark";
 import { WelcomeArt } from "./WelcomeArt";
 import { useTheme } from "../lib/theme";
+import { useT } from "../lib/i18n";
 
 type Props = {
   onPick: (path: string) => void;
@@ -40,6 +41,7 @@ function activeWorkspaceSet(turns: ActiveTurnSummary[]): Set<string> {
 }
 
 export function Welcome({ onPick, error, deriveName }: Props) {
+  const t = useT();
   const [recents, setRecents] = useState<RecentWorkspace[]>([]);
   const [picking, setPicking] = useState(false);
   const { theme, toggleTheme } = useTheme();
@@ -128,8 +130,8 @@ export function Welcome({ onPick, error, deriveName }: Props) {
               type="button"
               className="welcome__icon-btn"
               onClick={toggleTheme}
-              title={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
-              aria-label="Toggle theme"
+              title={theme === "dark" ? t.app.welcome.lightMode : t.app.welcome.darkMode}
+              aria-label={t.app.welcome.toggleTheme}
             >
               <Icon
                 icon={theme === "dark" ? "solar:sun-2-linear" : "solar:moon-linear"}
@@ -141,8 +143,8 @@ export function Welcome({ onPick, error, deriveName }: Props) {
               type="button"
               className="welcome__icon-btn"
               onClick={() => void api.openExternalUrl(REPO_URL).catch(() => {})}
-              title="Claake Code on GitHub"
-              aria-label="Claake Code on GitHub"
+              title={t.app.welcome.github}
+              aria-label={t.app.welcome.github}
             >
               <Icon icon="local:github" width={16} height={16} />
             </button>
@@ -150,8 +152,8 @@ export function Welcome({ onPick, error, deriveName }: Props) {
               type="button"
               className="welcome__icon-btn"
               onClick={() => void api.openExternalUrl(SITE_URL).catch(() => {})}
-              title="What's new"
-              aria-label="What's new"
+              title={t.app.welcome.whatsNew}
+              aria-label={t.app.welcome.whatsNew}
             >
               <Icon icon="solar:stars-linear" width={16} height={16} />
             </button>
@@ -161,7 +163,7 @@ export function Welcome({ onPick, error, deriveName }: Props) {
               onClick={pickFolder}
               disabled={picking}
             >
-              Open a folder
+              {t.app.welcome.openFolder}
             </button>
           </nav>
         </header>
@@ -170,9 +172,9 @@ export function Welcome({ onPick, error, deriveName }: Props) {
           <p className="welcome__crumb">
             {String(recents.length).padStart(2, "0")}
             <span aria-hidden="true">/</span>
-            Workspaces
+            {t.app.welcome.workspaces}
           </p>
-          <h1 className="welcome__title">Open a workspace</h1>
+          <h1 className="welcome__title">{t.app.welcome.title}</h1>
 
           {error && <div className="welcome__error">{error}</div>}
 
@@ -194,7 +196,7 @@ export function Welcome({ onPick, error, deriveName }: Props) {
                         <span
                           className="welcome__field-live"
                           role="status"
-                          aria-label="Agent running"
+                          aria-label={t.app.welcome.agentRunning}
                         />
                       )}
                     </span>
@@ -202,7 +204,7 @@ export function Welcome({ onPick, error, deriveName }: Props) {
                       {shortPath(recent.path)}
                     </span>
                     <span className="welcome__field-meta">
-                      {isActive ? "agent actif" : shortRelativeTime(recent.lastOpenedMs)}
+                      {isActive ? t.app.welcome.agentActive : shortRelativeTime(recent.lastOpenedMs)}
                       <Icon icon="solar:arrow-right-linear" width={14} height={14} />
                     </span>
                   </button>
@@ -218,7 +220,7 @@ export function Welcome({ onPick, error, deriveName }: Props) {
                 className="welcome__cta"
                 onClick={() => onPick(recents[0].path)}
               >
-                Reopen {recents[0].name || deriveName(recents[0].path)}
+                {t.app.welcome.reopen(recents[0].name || deriveName(recents[0].path))}
               </button>
             ) : (
               <button
@@ -227,7 +229,7 @@ export function Welcome({ onPick, error, deriveName }: Props) {
                 onClick={pickFolder}
                 disabled={picking}
               >
-                {picking ? "Opening…" : "Open a folder"}
+                {picking ? t.app.welcome.opening : t.app.welcome.openFolder}
               </button>
             )}
           </div>
