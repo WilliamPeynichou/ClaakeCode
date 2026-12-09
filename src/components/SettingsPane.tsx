@@ -21,6 +21,7 @@ import { attachMonacoTheme, monacoThemeForDocument } from "../lib/monacoThemes";
 import { canonicalToolName } from "../lib/tools";
 import { Markdown } from "./chat/Markdown";
 import { ClaakeCodeMark } from "./ClaakeCodeMark";
+import { LanguagePicker } from "./LanguagePicker";
 import { DatabaseSection } from "./DatabaseSettingsSection";
 import { ProdSection } from "./ProdSettingsSection";
 import { TypeSafeSection } from "./TypeSafeSettingsSection";
@@ -2635,6 +2636,7 @@ export function SettingsPane({ workspacePath }: Props) {
 function AboutSection() {
   return (
     <div className="settings-pane__body settings-pane__body--about">
+      <LanguagePicker />
       <div className="settings-pane__about-hero">
         <span className="settings-pane__about-mark" aria-hidden>
           <ClaakeCodeMark size={34} decorative />

@@ -1148,6 +1148,13 @@ export const api = {
       hint ? { headers: { "x-whisper-prompt": encodeURIComponent(hint) } } : undefined,
     );
   },
+  /** The OS language as a BCP 47 tag ("fr-FR"), not the app bundle's. */
+  systemLanguage() {
+    return invoke<string | null>("system_language");
+  },
+  setUiLanguage(language: "fr" | "en") {
+    return invoke<void>("set_ui_language", { language });
+  },
   /** Live recognition (macOS Speech framework); partials arrive as "speech-partial" events. */
   speechSupported() {
     return invoke<boolean>("speech_supported");

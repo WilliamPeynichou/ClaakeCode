@@ -10,6 +10,7 @@ import { api } from "./lib/ipc";
 import { listen } from "@tauri-apps/api/event";
 import { startModelCatalogSync, type CatalogModel } from "./lib/models";
 import { bootstrapTheme } from "./lib/theme";
+import { bootstrapLanguage } from "./lib/i18n";
 
 bootstrapTheme();
 
@@ -89,8 +90,10 @@ void startModelCatalogSync(
     ),
 );
 
-ReactDOM.createRoot(document.getElementById("root")!).render(
-  <React.StrictMode>
-    {isCompanion ? <CompanionDesk /> : <App />}
-  </React.StrictMode>,
-);
+void bootstrapLanguage().finally(() => {
+  ReactDOM.createRoot(document.getElementById("root")!).render(
+    <React.StrictMode>
+      {isCompanion ? <CompanionDesk /> : <App />}
+    </React.StrictMode>,
+  );
+});

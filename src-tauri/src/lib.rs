@@ -139,6 +139,7 @@ mod dictation;
 mod speech;
 mod event_pump;
 mod git;
+mod i18n;
 mod ide_hooks;
 mod ide_process;
 mod models;
@@ -377,6 +378,8 @@ pub fn run() {
             dictation::dictation_model_status,
             dictation::dictation_download_model,
             dictation::transcribe_audio,
+            i18n::system_language,
+            i18n::set_ui_language,
             speech::speech_supported,
             speech::speech_start,
             speech::speech_push,

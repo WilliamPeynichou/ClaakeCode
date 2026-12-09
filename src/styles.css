@@ -3587,6 +3587,17 @@ button.settings-pane__about-link {
   cursor: pointer;
 }
 
+button.settings-pane__about-link[data-active="true"] {
+  background: var(--bg-2);
+  color: var(--text-0);
+}
+
+.settings-pane__language-label {
+  margin-right: 4px;
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+}
+
 button.settings-pane__about-link:disabled {
   opacity: 0.6;
   cursor: default;
