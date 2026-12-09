@@ -1,5 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { askApi, type AskUser, type ProviderAccount } from "../../ask/api";
+import { fromBase64Url } from "../../protocol/crypto";
+import { pushSupported } from "../../state";
+import { Row, Toggle } from "../Settings";
 import { SUBSCRIPTIONS, connectedAccounts, refreshAccounts, type Subscription } from "../../ask/models";
 import { clearKey, connect, getKey, setKey } from "../../ask/openrouter";
 import { Spinner } from "../../ui/common";
@@ -36,6 +39,8 @@ export function AskSettings({ open, user, onClose, onSignOut, onError }: {
       </section>
 
       <Subscriptions open={open} onError={onError} />
+
+      <TicketNotifications open={open} onError={onError} />
 
       <section className="group">
         <h2 className="group__title">OpenRouter</h2>
@@ -104,6 +109,61 @@ export function AskSettings({ open, user, onClose, onSignOut, onError }: {
         </div>
       </section>
     </Sheet>
+  );
+}
+
+/** Shown only when the server confirms the admin role; everyone else gets a 403 and sees nothing. */
+function TicketNotifications({ open, onError }: { open: boolean; onError(err: unknown): void }) {
+  const [enabled, setEnabled] = useState<boolean | null>(null);
+  const [busy, setBusy] = useState(false);
+  // Loaded beforehand: iOS only asks for permission when subscribe() runs straight from the tap.
+  const vapidKey = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!open || !pushSupported()) return;
+    let live = true;
+    askApi.ticketPushStatus().then((on) => live && setEnabled(on), () => live && setEnabled(null));
+    void fetch("/vapid-public-key", { cache: "no-store" })
+      .then((response) => response.json())
+      .then((body: { publicKey: string | null }) => (vapidKey.current = body.publicKey))
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [open]);
+
+  if (enabled === null) return null;
+
+  async function change(next: boolean) {
+    setBusy(true);
+    try {
+      const registration = await navigator.serviceWorker.ready;
+      // The subscription is shared with Remote notifications: turning tickets off keeps it on this iPhone.
+      const current = await registration.pushManager.getSubscription();
+      if (!next) {
+        if (current) setEnabled(await askApi.disableTicketPush(current.endpoint));
+        else setEnabled(false);
+        return;
+      }
+      if (!vapidKey.current) throw new Error("Les notifications ne sont pas configurées sur le serveur.");
+      const subscription = current ?? (await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: fromBase64Url(vapidKey.current) }));
+      setEnabled(await askApi.enableTicketPush(subscription.toJSON()));
+    } catch (err) {
+      onError(Notification.permission === "denied" ? new Error("Notifications refusées : autorise-les dans Réglages › Notifications › Claake.") : err);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="group">
+      <h2 className="group__title">Administration</h2>
+      <div className="group__body">
+        <Row icon="bell" tone="bell" title="Nouveaux tickets" detail="Une notification discrète, sans le contenu du ticket.">
+          <Toggle on={enabled} disabled={busy} onChange={(next) => void change(next)} />
+        </Row>
+      </div>
+    </section>
   );
 }
 

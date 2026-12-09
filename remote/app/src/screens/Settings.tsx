@@ -2,7 +2,7 @@ import { pushSupported, type Remote } from "../state";
 import { BackButton, NavBar } from "../ui/common";
 import { Icon, type IconName } from "../ui/Icon";
 
-function Toggle({ on, onChange, disabled }: { on: boolean; onChange(next: boolean): void; disabled?: boolean }) {
+export function Toggle({ on, onChange, disabled }: { on: boolean; onChange(next: boolean): void; disabled?: boolean }) {
   return (
     <button type="button" role="switch" aria-checked={on} className="toggle" data-on={on ? "true" : "false"} disabled={disabled} onClick={() => onChange(!on)}>
       <span />
@@ -10,7 +10,7 @@ function Toggle({ on, onChange, disabled }: { on: boolean; onChange(next: boolea
   );
 }
 
-function Row({ icon, tone, title, detail, children }: { icon: IconName; tone: string; title: string; detail?: string; children?: React.ReactNode }) {
+export function Row({ icon, tone, title, detail, children }: { icon: IconName; tone: string; title: string; detail?: string; children?: React.ReactNode }) {
   return (
     <div className="row row--static">
       <span className="row__icon" data-tone={tone}>

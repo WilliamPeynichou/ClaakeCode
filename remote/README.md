@@ -78,8 +78,20 @@ npm run check  # type-checks the phone app
 - `fake-pc.test.mjs`: drives the fake Mac like the phone does, including concurrent encrypted Ask streams.
 - `mac-provider-client.test.mjs`: exercises the actual PWA transport and Ask routing with a simulated browser/Mac (ordering, UTF-8, errors, abort, offline state, API keys).
 - `ask.test.mjs`: the Ask API and the subscriptions, signed in through a fake GitHub (port 8792), with fake providers (port 8793).
+- `ticket-events.test.mjs`: live ticket events over WebSocket (owner/admin routing, upgrade tickets, logout) and admin Web Push for new tickets, with a fake GitHub (port 8815), a fake push service (free loopback port) and `wrangler dev` on 8816.
 
 The last three start `wrangler dev` (ports 8788, 8789 and 8791), each with a fresh local D1. Set `RELAY_URL=http://host:port` to test a running relay instead.
+
+## Live tickets
+
+Tickets stay in D1 (`/v1/tickets`, `/v1/admin/tickets`); the `TicketEvents` Durable Object only sends change hints.
+
+- `POST /v1/tickets/events/token` with the desktop Bearer returns `{ ticket, expiresAtMs }`: a one-use upgrade ticket valid 60 s, stored hashed in D1. No cookie or anonymous fallback.
+- `GET /v1/tickets/events?ticket=…` (WebSocket) sends `{"type":"ready"}`, then `{"type":"ticket_changed","ticketId","updatedAtMs"}` after a ticket is created, its status or settings change, an admin opens it (new → seen) or a message is added. The owner gets their own tickets, an admin (numeric id in `SUPER_ADMIN_GITHUB_IDS`) gets all of them. Frames never carry ticket content: clients refetch through REST, also after each reconnect.
+- Keepalive: send exactly `{"type":"ping"}`, the object answers `{"type":"pong"}`. A socket lives at most 5 minutes (close code 4001), then the client asks for a new upgrade ticket. Desktop logout closes the sockets of that token.
+- Anonymous tickets keep polling with their access key.
+
+Admin notifications for new tickets: `GET|POST|DELETE /v1/admin/tickets/push` (Bearer or Ask cookie; cookie writes need the same Origin; admin role checked by numeric GitHub id). Only Apple, Google and Mozilla push endpoints are accepted. The notification says only that a new ticket exists; a 404/410 from the push service removes the subscription, and a delivery failure never undoes the ticket. `TICKET_PUSH_TEST_ORIGIN` is a local test override (loopback only); never set it in production.
 
 ## VAPID keys
 

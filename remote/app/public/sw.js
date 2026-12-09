@@ -42,19 +42,21 @@ self.addEventListener("push", (event) => {
   event.waitUntil(
     self.registration.showNotification(data.title || "Claake Code", {
       body: data.body || "L'agent a terminé.",
-      tag: data.conversationId || "claake",
+      tag: data.ticketId ? `ticket-${data.ticketId}` : data.conversationId || "claake",
       icon: "/icons/icon-192.png",
-      data: { conversationId: data.conversationId || null, workspaceId: data.workspaceId || null },
+      data: { conversationId: data.conversationId || null, workspaceId: data.workspaceId || null, ticketId: data.ticketId || null },
     }),
   );
 });
 
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  const { conversationId, workspaceId } = event.notification.data || {};
+  const { conversationId, workspaceId, ticketId } = event.notification.data || {};
   event.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((windows) => {
       const client = windows[0];
+      // A new ticket notification only opens the app: tickets are handled in the desktop app.
+      if (ticketId) return client ? client.focus() : self.clients.openWindow(`/?ticket=${encodeURIComponent(ticketId)}`);
       if (client) {
         client.postMessage({ type: "open-conversation", conversationId, workspaceId });
         return client.focus();

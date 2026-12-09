@@ -55,6 +55,12 @@ export const askApi = {
     call<{ project: Project }>("PATCH", `/projects/${id}`, patch).then((d) => d.project),
   deleteProject: (id: string) => call("DELETE", `/projects/${id}`),
 
+  /** Admin only: any other account gets a 403. */
+  ticketPushStatus: () => call<{ enabled: boolean }>("GET", "/admin/tickets/push").then((d) => d.enabled),
+  enableTicketPush: (subscription: PushSubscriptionJSON) =>
+    call<{ enabled: boolean }>("POST", "/admin/tickets/push", { subscription }).then((d) => d.enabled),
+  disableTicketPush: (endpoint: string) => call<{ enabled: boolean }>("DELETE", "/admin/tickets/push", { endpoint }).then((d) => d.enabled),
+
   providers: () => call<{ accounts: ProviderAccount[] }>("GET", "/providers").then((d) => d.accounts),
   startProviderLogin: (provider: string) =>
     call<{ loginId: string; url: string; userCode?: string }>("POST", `/providers/${provider}/login`),
