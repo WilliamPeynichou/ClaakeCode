@@ -155,6 +155,7 @@ export function SupportSection({ account }: Props) {
                 <span className="settings-pane__chip" data-tone={ticket.status === "resolved" ? "ok" : undefined}>
                   {t.status[ticket.status]}
                   {ticket.status === "resolved" && ticket.fixedInVersion ? ` · ${t.fixedIn(ticket.fixedInVersion)}` : ""}
+                  {ticket.status === "resolved" && ticket.fixAvailability ? ` · ${t.fixAvailability[ticket.fixAvailability]}` : ""}
                 </span>
               </button>
               {openId === ticket.id && ticket.messagingEnabled ? <Thread ticketId={ticket.id} signedIn={!!account?.signedIn} /> : null}

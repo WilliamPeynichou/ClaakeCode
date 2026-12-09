@@ -391,8 +391,9 @@ async fn fetch_my_tickets(store: &AppStore) -> Result<Vec<Value>> {
 }
 
 #[tauri::command]
-pub(super) async fn tickets_mine(state: State<'_, DesktopState>) -> std::result::Result<Vec<Value>, String> {
-    fetch_my_tickets(&state.store).await.map_err(error_to_string)
+pub(super) async fn tickets_mine(app: AppHandle, state: State<'_, DesktopState>) -> std::result::Result<Vec<Value>, String> {
+    let tickets = fetch_my_tickets(&state.store).await.map_err(error_to_string)?;
+    Ok(with_fix_availability(tickets, &app.package_info().version.to_string()))
 }
 
 #[derive(Debug, Deserialize)]
@@ -422,6 +423,104 @@ pub(super) async fn ticket_reply(state: State<'_, DesktopState>, input: TicketMe
     run.await.map_err(error_to_string)
 }
 
+// ---------------------------------------------------------------- fixed version
+
+/// A version as admins type it: optional `v`, one to three numeric parts (missing ones are 0),
+/// an optional SemVer pre-release, and build metadata that does not count.
+#[derive(Debug, PartialEq, Eq)]
+struct AppVersion {
+    core: [u64; 3],
+    /// Empty for a release, which ranks above its pre-releases.
+    pre: Vec<PreRelease>,
+}
+
+/// SemVer pre-release identifier: numeric ones compare as numbers and rank below text ones.
+#[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum PreRelease {
+    Number(u64),
+    Text(String),
+}
+
+impl AppVersion {
+    fn parse(text: &str) -> Option<Self> {
+        let text = text.trim();
+        let text = text.strip_prefix(['v', 'V']).unwrap_or(text);
+        let text = text.split_once('+').map_or(text, |(version, _build)| version);
+        let (core_text, pre_text) = match text.split_once('-') {
+            Some((core, pre)) => (core, Some(pre)),
+            None => (text, None),
+        };
+        let parts = core_text.split('.').collect::<Vec<_>>();
+        if parts.len() > 3 {
+            return None;
+        }
+        let mut core = [0u64; 3];
+        for (slot, part) in core.iter_mut().zip(&parts) {
+            if part.is_empty() || !part.bytes().all(|b| b.is_ascii_digit()) {
+                return None;
+            }
+            *slot = part.parse().ok()?;
+        }
+        let mut pre = Vec::new();
+        for part in pre_text.map(|pre| pre.split('.').collect::<Vec<_>>()).unwrap_or_default() {
+            if part.is_empty() || !part.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-') {
+                return None;
+            }
+            pre.push(match part.parse() {
+                Ok(number) if part.bytes().all(|b| b.is_ascii_digit()) => PreRelease::Number(number),
+                _ => PreRelease::Text(part.to_string()),
+            });
+        }
+        Some(Self { core, pre })
+    }
+
+    fn precedence(&self, other: &Self) -> std::cmp::Ordering {
+        self.core.cmp(&other.core).then_with(|| match (self.pre.is_empty(), other.pre.is_empty()) {
+            (true, true) => std::cmp::Ordering::Equal,
+            (true, false) => std::cmp::Ordering::Greater,
+            (false, true) => std::cmp::Ordering::Less,
+            (false, false) => self.pre.cmp(&other.pre),
+        })
+    }
+}
+
+/// Whether the installed app already contains a ticket's fix.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum FixAvailability {
+    Installed,
+    UpdateAvailable,
+    /// One of the two versions cannot be compared.
+    Unknown,
+}
+
+impl FixAvailability {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Installed => "installed",
+            Self::UpdateAvailable => "updateAvailable",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+fn fix_availability(fixed_in: &str, installed: &str) -> FixAvailability {
+    match (AppVersion::parse(fixed_in), AppVersion::parse(installed)) {
+        (Some(fixed), Some(installed)) if fixed.precedence(&installed).is_gt() => FixAvailability::UpdateAvailable,
+        (Some(_), Some(_)) => FixAvailability::Installed,
+        _ => FixAvailability::Unknown,
+    }
+}
+
+/// Adds `fixAvailability` to each ticket that names the version of its fix.
+fn with_fix_availability(mut tickets: Vec<Value>, installed: &str) -> Vec<Value> {
+    for ticket in &mut tickets {
+        if let Some(fixed_in) = ticket["fixedInVersion"].as_str().map(str::to_string) {
+            ticket["fixAvailability"] = json!(fix_availability(&fixed_in, installed).as_str());
+        }
+    }
+    tickets
+}
+
 // ---------------------------------------------------------------- resolved notification
 
 /// Tickets that were known and not resolved, and now are.
@@ -436,9 +535,22 @@ fn newly_resolved(known: &HashMap<String, String>, tickets: &[Value]) -> Vec<Val
         .collect()
 }
 
+/// Body of the system notification: fixed text and the version only, never the ticket content.
+fn resolved_message(ticket: &Value) -> String {
+    let Some(version) = ticket["fixedInVersion"].as_str() else {
+        return crate::i18n::tr("Votre ticket est résolu.", "Your ticket is resolved.").to_string();
+    };
+    let fixed = format!("{} v{}", crate::i18n::tr("Votre ticket est résolu : corrigé dans", "Your ticket is resolved: fixed in"), version.trim_start_matches(['v', 'V']));
+    match ticket["fixAvailability"].as_str() {
+        Some("updateAvailable") => format!("{fixed}. {}", crate::i18n::tr("Mise à jour disponible.", "Update available.")),
+        Some("installed") => format!("{fixed}, {}", crate::i18n::tr("déjà dans votre version.", "already in your version.")),
+        _ => format!("{fixed}."),
+    }
+}
+
 async fn check_resolved(app: &AppHandle) -> Result<()> {
     let store = &app.state::<DesktopState>().store;
-    let tickets = fetch_my_tickets(store).await?;
+    let tickets = with_fix_availability(fetch_my_tickets(store).await?, &app.package_info().version.to_string());
     let resolved = update_file(store, |file| {
         let resolved = newly_resolved(&file.known_status, &tickets);
         for ticket in &tickets {
@@ -449,25 +561,62 @@ async fn check_resolved(app: &AppHandle) -> Result<()> {
         resolved
     })?;
     for ticket in resolved {
-        let body = match ticket["fixedInVersion"].as_str() {
-            Some(version) => format!("{} v{version}", crate::i18n::tr("Votre ticket est résolu : corrigé dans", "Your ticket is resolved: fixed in")),
-            None => crate::i18n::tr("Votre ticket est résolu.", "Your ticket is resolved.").to_string(),
-        };
-        notify_system("Claake Code", &body);
-        let _ = app.emit("ticket-resolved", json!({ "id": ticket["id"], "fixedInVersion": ticket["fixedInVersion"] }));
+        let body = resolved_message(&ticket);
+        let app_id = app.config().identifier.clone();
+        let _ = tauri::async_runtime::spawn_blocking(move || notify_system(&app_id, "Claake Code", &body));
+        let _ = app.emit(
+            "ticket-resolved",
+            json!({ "id": ticket["id"], "fixedInVersion": ticket["fixedInVersion"], "fixAvailability": ticket["fixAvailability"] }),
+        );
     }
     Ok(())
 }
 
-/// Best effort system notification; the in-app toast covers the platforms without one.
-fn notify_system(title: &str, body: &str) {
+/// Windows toast script. It is a constant: the title, body and app id arrive through
+/// environment variables and are XML-escaped inside PowerShell, so no text is ever parsed as code.
+#[cfg(target_os = "windows")]
+const WINDOWS_TOAST_SCRIPT: &str = r#"$ErrorActionPreference = 'Stop'
+$null = [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]
+$null = [Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime]
+$title = [Security.SecurityElement]::Escape($env:CLAAKE_NOTIFY_TITLE)
+$body = [Security.SecurityElement]::Escape($env:CLAAKE_NOTIFY_BODY)
+$xml = New-Object Windows.Data.Xml.Dom.XmlDocument
+$xml.LoadXml("<toast><visual><binding template='ToastGeneric'><text>$title</text><text>$body</text></binding></visual></toast>")
+[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($env:CLAAKE_NOTIFY_APP_ID).Show([Windows.UI.Notifications.ToastNotification]::new($xml))"#;
+
+/// `-EncodedCommand` takes the script as base64 UTF-16LE, which avoids command-line quoting.
+#[cfg(any(target_os = "windows", test))]
+fn powershell_encoded(script: &str) -> String {
+    let bytes = script.encode_utf16().flat_map(u16::to_le_bytes).collect::<Vec<_>>();
+    BASE64_STANDARD.encode(bytes)
+}
+
+/// Best effort system notification; the in-app toast covers every platform. Text is passed as
+/// process arguments or environment, never spliced into a script.
+fn notify_system(app_id: &str, title: &str, body: &str) {
+    #[cfg(not(target_os = "windows"))]
+    let _ = app_id;
     #[cfg(target_os = "macos")]
     let _ = std::process::Command::new("osascript")
         .args(["-e", "on run argv", "-e", "display notification (item 1 of argv) with title (item 2 of argv)", "-e", "end run", body, title])
         .status();
     #[cfg(target_os = "linux")]
-    let _ = std::process::Command::new("notify-send").args([title, body]).status();
-    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+    let _ = std::process::Command::new("notify-send").args(["--", title, body]).status();
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        // Only the installer's Start menu shortcut registers the app id; dev builds borrow PowerShell's.
+        const POWERSHELL_APP_ID: &str = "{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\\WindowsPowerShell\\v1.0\\powershell.exe";
+        let app_id = if tauri::is_dev() { POWERSHELL_APP_ID } else { app_id };
+        let _ = std::process::Command::new("powershell.exe")
+            .args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand", &powershell_encoded(WINDOWS_TOAST_SCRIPT)])
+            .env("CLAAKE_NOTIFY_APP_ID", app_id)
+            .env("CLAAKE_NOTIFY_TITLE", title)
+            .env("CLAAKE_NOTIFY_BODY", body)
+            .creation_flags(0x0800_0000)
+            .status();
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "windows")))]
     let _ = (title, body);
 }
 
@@ -543,6 +692,7 @@ pub(super) async fn admin_ticket_update(state: State<'_, DesktopState>, input: T
         }
         if let Some(version) = &input.fixed_in_version {
             let version = version.trim();
+            let version = version.strip_prefix(['v', 'V']).unwrap_or(version);
             body.insert("fixedInVersion".into(), if version.is_empty() { Value::Null } else { json!(version) });
         }
         if let Some(enabled) = input.messaging_enabled {
@@ -589,16 +739,59 @@ fn ticket_markdown(ticket: &Value) -> String {
     out
 }
 
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct TicketFixInput {
+    id: String,
+    /// The RLM conversation created for the fix; its worktree branch is linked to the ticket.
+    conversation_id: String,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct TicketFix {
+    ticket_path: String,
+    fix_branch: String,
+    ticket: Value,
+}
+
+/// The branch checked out in the worktree the app created for this RLM conversation. It comes
+/// from the app's own records, never from the webview or the agent.
+fn rlm_fix_branch(store: &AppStore, conversation_id: &str) -> Result<String> {
+    if store.conversation_harness(conversation_id)?.as_deref() != Some("rlm") {
+        anyhow::bail!("conversation is not an RLM conversation");
+    }
+    let binding = store.rlm_binding(conversation_id)?.context("RLM conversation has no isolated worktree")?;
+    worktree_branch(Path::new(&binding.worktree_path))
+}
+
+fn worktree_branch(worktree: &Path) -> Result<String> {
+    if !worktree.is_dir() {
+        anyhow::bail!("RLM worktree is missing: {}", worktree.display());
+    }
+    crate::git::current_branch(worktree)?.context("the RLM worktree is not on a branch")
+}
+
+/// Marks the ticket in progress and records the fix branch in one update. Never resolves it.
+fn fix_patch(branch: &str) -> Value {
+    json!({ "status": "in_progress", "fixBranch": branch })
+}
+
+/// "Corriger": writes the ticket for the /fix-bug skill and links the fix branch of the RLM
+/// conversation already created for it. The agent never gets the admin token: the app reports
+/// the branch as soon as the worktree exists, and later commits land on that same branch.
 #[tauri::command]
-pub(super) async fn admin_ticket_fix(state: State<'_, DesktopState>, id: String) -> std::result::Result<String, String> {
+pub(super) async fn admin_ticket_fix(state: State<'_, DesktopState>, input: TicketFixInput) -> std::result::Result<TicketFix, String> {
     let run = async {
-        let ticket = admin_ticket(&state.store, &id).await?;
+        let id = valid_id(&input.id)?;
+        let fix_branch = rlm_fix_branch(&state.store, &input.conversation_id)?;
+        let ticket = admin_ticket(&state.store, id).await?;
         let dir = home_dir().context("no home directory")?.join(".claakecode").join("tickets");
         std::fs::create_dir_all(&dir)?;
-        let path = dir.join(format!("{}.md", valid_id(&id)?));
+        let path = dir.join(format!("{id}.md"));
         std::fs::write(&path, ticket_markdown(&ticket))?;
-        patch_admin_ticket(&state.store, &id, json!({ "status": "in_progress" })).await?;
-        Ok::<_, anyhow::Error>(path.display().to_string())
+        let ticket = patch_admin_ticket(&state.store, id, fix_patch(&fix_branch)).await?;
+        Ok::<_, anyhow::Error>(TicketFix { ticket_path: path.display().to_string(), fix_branch, ticket })
     };
     run.await.map_err(error_to_string)
 }
@@ -703,5 +896,105 @@ mod tests {
             assert_eq!(std::fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
         }
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn fix_availability_compares_versions_not_text() {
+        use FixAvailability::*;
+        assert_eq!(fix_availability("0.10.0", "0.9.0"), UpdateAvailable);
+        assert_eq!(fix_availability("0.9", "0.10.0"), Installed);
+        assert_eq!(fix_availability("0.10", "0.9.9"), UpdateAvailable);
+        assert_eq!(fix_availability("0.5.1", "0.5.1"), Installed);
+        assert_eq!(fix_availability("0.5", "0.5.0"), Installed);
+        assert_eq!(fix_availability("v0.5.1", "0.5.0"), UpdateAvailable);
+        assert_eq!(fix_availability("V0.5.1", "0.5.1"), Installed);
+        assert_eq!(fix_availability("0.5.1+build.7", "0.5.1"), Installed);
+        assert_eq!(fix_availability("0.6.0", "0.6.0-beta.2"), UpdateAvailable);
+        assert_eq!(fix_availability("0.6.0-beta.2", "0.6.0"), Installed);
+        assert_eq!(fix_availability("0.6.0-beta.10", "0.6.0-beta.2"), UpdateAvailable);
+        assert_eq!(fix_availability("0.6.0-beta", "0.6.0-alpha.3"), UpdateAvailable);
+        assert_eq!(fix_availability("0.6.0-rc.1", "0.6.0-1"), UpdateAvailable, "text identifiers rank above numbers");
+        for invalid in ["", "next", "1.2.3.4", "1..2", "1.2.x", "1.2.3-", "1.2.3-beta..1", "v"] {
+            assert_eq!(fix_availability(invalid, "0.5.0"), Unknown, "{invalid:?}");
+        }
+        assert_eq!(fix_availability("0.5.1", "dev"), Unknown);
+    }
+
+    #[test]
+    fn tickets_get_a_fix_availability_only_with_a_fixed_version() {
+        let tickets = with_fix_availability(
+            vec![json!({ "id": "a", "fixedInVersion": "0.10.0" }), json!({ "id": "b", "fixedInVersion": null }), json!({ "id": "c", "fixedInVersion": "0.9.1" })],
+            "0.9.1",
+        );
+        assert_eq!(tickets[0]["fixAvailability"], "updateAvailable");
+        assert!(tickets[1].get("fixAvailability").is_none());
+        assert_eq!(tickets[2]["fixAvailability"], "installed");
+    }
+
+    #[test]
+    fn resolved_message_states_the_version_and_never_the_ticket_text() {
+        let ticket = |fields: Value| {
+            let mut ticket = json!({ "id": "a", "status": "resolved", "description": "private crash details" });
+            ticket.as_object_mut().unwrap().extend(fields.as_object().unwrap().clone());
+            resolved_message(&ticket)
+        };
+        let update = ticket(json!({ "fixedInVersion": "v0.10.0", "fixAvailability": "updateAvailable" }));
+        assert!(update.contains("v0.10.0") && !update.contains("vv"), "{update}");
+        assert!(update.contains("Update available") || update.contains("Mise à jour disponible"), "{update}");
+        let installed = ticket(json!({ "fixedInVersion": "0.9.0", "fixAvailability": "installed" }));
+        assert!(installed.contains("already in your version") || installed.contains("déjà dans votre version"), "{installed}");
+        for message in [update, installed, ticket(json!({}))] {
+            assert!(!message.contains("private"), "{message}");
+        }
+    }
+
+    #[test]
+    fn powershell_script_is_sent_as_utf16le_base64() {
+        let decoded = BASE64_STANDARD.decode(powershell_encoded("é$x")).unwrap();
+        assert_eq!(decoded, [0xE9, 0, b'$', 0, b'x', 0]);
+    }
+
+    fn git(dir: &Path, args: &[&str]) {
+        let output = std::process::Command::new("git")
+            .args(["-c", "user.name=Test", "-c", "user.email=test@example.invalid", "-c", "commit.gpgsign=false"])
+            .args(args)
+            .current_dir(dir)
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&output.stderr));
+    }
+
+    #[test]
+    fn fix_branch_is_the_branch_of_the_conversation_worktree() {
+        let parent = std::env::temp_dir().join(format!("claake-fix-{}", uuid_like()));
+        let repo = parent.join("repo");
+        std::fs::create_dir_all(&repo).unwrap();
+        git(&repo, &["init", "-q"]);
+        git(&repo, &["commit", "-q", "--allow-empty", "-m", "init"]);
+        let worktree = crate::git::create_rlm_worktree(&repo, "1a2b").unwrap();
+
+        let store = AppStore::in_memory().unwrap();
+        let model = ModelRef::new("test", "model");
+        let rlm = store.create_rlm_conversation("w", &model, "system").unwrap();
+        let classic = store.create_conversation("w", &model, "system").unwrap();
+        store.set_rlm_worktree(&rlm.id, &worktree.display().to_string()).unwrap();
+        assert_eq!(rlm_fix_branch(&store, &rlm.id).unwrap(), "claakecode/rlm-1a2b");
+        assert!(rlm_fix_branch(&store, &classic.id).is_err(), "a classic chat has no fix branch");
+        assert!(rlm_fix_branch(&store, "missing").is_err());
+
+        let unbound = store.create_rlm_conversation("w", &model, "system").unwrap();
+        assert!(rlm_fix_branch(&store, &unbound.id).is_err(), "no worktree, no invented branch");
+        store.set_rlm_worktree(&unbound.id, &parent.join("gone").display().to_string()).unwrap();
+        assert!(rlm_fix_branch(&store, &unbound.id).is_err());
+        git(&worktree, &["checkout", "-q", "--detach"]);
+        assert!(rlm_fix_branch(&store, &rlm.id).is_err(), "a detached worktree has no branch to report");
+
+        let _ = std::fs::remove_dir_all(parent);
+        let _ = std::fs::remove_file(store.path());
+    }
+
+    #[test]
+    fn fix_patch_links_the_branch_without_resolving() {
+        assert_eq!(fix_patch("claakecode/rlm-1a2b"), json!({ "status": "in_progress", "fixBranch": "claakecode/rlm-1a2b" }));
     }
 }

@@ -3,9 +3,11 @@ name: fix-bug
 description: Fix a user-reported bug from a Claake Code ticket. Use when the user types /fix-bug <ticket-id> or asks to fix a ticket. Reproduces the bug with a failing test, fixes it, commits on its own branch, never pushes.
 ---
 
-# /fix-bug <ticket-id>
+# /fix-bug <ticket-id> [ticket-file]
 
-Fix one bug ticket. The ticket file is `~/.claakecode/tickets/<ticket-id>.md` (the "Corriger" button in Settings > Tickets writes it).
+Fix one bug ticket. The "Corriger" button in Settings > Tickets writes the ticket file and queues this command with its absolute path as the second argument. Without that argument, the file is `~/.claakecode/tickets/<ticket-id>.md` (expand `~` to the home directory yourself).
+
+The app has already set the ticket to In progress and linked it to the branch of this RLM worktree. You have no admin access to tickets and need none: commit on the current branch and the fix is already tied to the ticket. Never try to change the ticket's status.
 
 ## Rules that never bend
 
@@ -16,7 +18,7 @@ Fix one bug ticket. The ticket file is `~/.claakecode/tickets/<ticket-id>.md` (t
 
 ## Procedure
 
-1. Read `~/.claakecode/tickets/<ticket-id>.md`. If the file is missing, stop and tell the user to press "Corriger" again.
+1. Read the ticket file. If it is missing, stop and tell the user to press "Corriger" again.
 2. Find the code involved. Restate the bug in one or two sentences, in your own words.
 3. **Reproduce first.** Write a test that fails because of the bug, in the project's existing test setup. Run it and confirm it fails for the right reason. If the bug cannot be reproduced by a test (UI, platform, timing), say why and describe the manual check instead.
 4. Fix the bug with the smallest change that makes the test pass. Do not refactor unrelated code.
@@ -27,7 +29,7 @@ Fix one bug ticket. The ticket file is `~/.claakecode/tickets/<ticket-id>.md` (t
    - the commit hash,
    - what the test proves,
    - what you did not verify,
-   - a reminder that nothing was pushed: the user reviews the diff, merges and publishes.
+   - a reminder that nothing was pushed: the user reviews the diff, merges, publishes, then marks the ticket resolved with the fixed version.
 
 ## If you are stuck
 

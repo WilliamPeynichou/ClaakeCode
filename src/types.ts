@@ -1183,10 +1183,14 @@ export type TicketPublic = {
   description: string;
   status: TicketStatus;
   fixedInVersion: string | null;
+  /** Set by the app when `fixedInVersion` is set: that version compared with the installed one. */
+  fixAvailability?: FixAvailability;
   messagingEnabled: boolean;
   createdAtMs: number;
   updatedAtMs: number;
 };
+
+export type FixAvailability = "installed" | "updateAvailable" | "unknown";
 
 export type TicketMessage = { id: string; from: "user" | "admin"; text: string; createdAtMs: number };
 
@@ -1198,6 +1202,9 @@ export type TicketAdminSummary = TicketPublic & {
   attachmentCount: number;
   fixBranch: string | null;
 };
+
+/** Result of "Corriger": the ticket file for /fix-bug and the branch linked to the ticket. */
+export type TicketFix = { ticketPath: string; fixBranch: string; ticket: TicketAdminSummary };
 
 export type TicketAttachment = { name: string; mediaType: "image/png" | "image/jpeg"; dataBase64: string };
 

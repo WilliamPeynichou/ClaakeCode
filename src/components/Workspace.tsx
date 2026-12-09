@@ -1933,14 +1933,23 @@ export function Workspace({
     return () => window.removeEventListener("claakecode:claaky-action", onAction);
   }, [createConversation, createRlmConversation]);
 
-  // "Corriger" in Settings > Tickets: a new RLM chat with /fix-bug queued in its composer.
+  // "Corriger" in Settings > Tickets: a new RLM chat; once its worktree exists, the app writes the
+  // ticket, links the worktree's branch to it, and /fix-bug is queued in the composer.
   useEffect(() => {
     const onFix = (event: Event) => {
       const ticketId = (event as CustomEvent<{ ticketId: string }>).detail.ticketId;
-      void createRlmConversation().then((next) => {
+      void createRlmConversation().then(async (next) => {
         if (!next) return;
-        queueComposerText(next.activeConversation.id, `/fix-bug ${ticketId}`);
+        const conversationId = next.activeConversation.id;
         closeSettings();
+        try {
+          const fix = await api.adminTicketFix(ticketId, conversationId);
+          queueComposerText(conversationId, `/fix-bug ${ticketId} ${fix.ticketPath}`);
+        } catch (err) {
+          if (activeConvIdRef.current === conversationId) {
+            setRlmError(messages().sections.adminTickets.fixFailed(String(err)));
+          }
+        }
       });
     };
     window.addEventListener("claakecode:fix-bug", onFix);
