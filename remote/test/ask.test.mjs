@@ -10,7 +10,12 @@ import { startRelay } from "./wrangler.mjs";
 
 const GITHUB_PORT = 8792;
 const PROVIDERS_PORT = 8793;
-const users = { "code-alice": { id: 101, login: "alice", name: "Alice" }, "code-bob": { id: 102, login: "bob", name: "Bob" }, "code-eve": { id: 103, login: "eve", name: "Eve" } };
+const users = {
+  "code-alice": { id: 101, login: "alice", name: "Alice" },
+  "code-bob": { id: 102, login: "bob", name: "Bob" },
+  "code-eve": { id: 103, login: "eve", name: "Eve" },
+  "code-dave": { id: 104, login: "dave", name: "Dave" },
+};
 
 // Fake GitHub: authorize redirects back at once; the code names the user.
 const github = http.createServer((req, res) => {
@@ -42,7 +47,7 @@ const relay = await startRelay(8791, 9232, {
   PROVIDER_TEST_URL: `http://127.0.0.1:${PROVIDERS_PORT}`,
   GITHUB_CLIENT_ID: "test-client",
   GITHUB_CLIENT_SECRET: "test-secret",
-  ALLOWED_GITHUB_LOGINS: "Alice, bob",
+  ALLOWED_GITHUB_LOGINS: "Alice, bob, dave",
   GITHUB_OAUTH_URL: `http://127.0.0.1:${GITHUB_PORT}`,
   GITHUB_API_URL: `http://127.0.0.1:${GITHUB_PORT}`,
 });
@@ -217,7 +222,9 @@ test("Claude: paste the code, chat, credentials stay encrypted", async () => {
   assert.match(res.body, /text_delta/);
   const up = lastCall("/api.anthropic.com/v1/messages");
   assert.equal(up.headers.authorization, "Bearer anthropic-at-1");
-  assert.match(up.headers["anthropic-beta"], /oauth-2025-04-20/);
+  assert.equal(up.headers["anthropic-beta"], "claude-code-20250219,oauth-2025-04-20,fine-grained-tool-streaming-2025-05-14");
+  assert.match(up.headers["user-agent"], /^claude-cli\/\d+\.\d+\.\d+$/);
+  assert.equal(up.headers["x-app"], "cli");
   assert.deepEqual(up.json.system.map((s) => s.text), ["You are Claude Code, Anthropic's official CLI for Claude.", "Sois bref."]);
   assert.equal(up.json.stream, true);
 
@@ -338,4 +345,114 @@ test("removing a subscription forgets it", async () => {
   const left = (await api("GET", "/v1/providers")).body.data.accounts.map((a) => a.provider);
   assert.deepEqual(left, ["anthropic", "google", "mistral", "openai"]);
   assert.equal((await chat(api, "kimi", { model: "kimi-for-coding", messages: [] })).status, 404);
+});
+
+// --- API keys (Dave has no subscription, so the tests above are not disturbed) ---
+
+const message = { model: "m", messages: [{ role: "user", content: [{ type: "text", text: "Salut" }] }] };
+
+test("API keys: each one is checked before it is saved, one error says why", async () => {
+  const api = client((await signIn("code-dave")).cookie);
+  for (const [provider, good] of [["anthropic", "ant-good"], ["openai", "oa-good"], ["google", "g-good"], ["xai", "xai-good"]]) {
+    const bad = await api("PUT", `/v1/providers/${provider}/key`, { key: "wrong" });
+    assert.equal(bad.status, 400, provider);
+    assert.equal(bad.body.error.code, "provider_refused");
+    assert.match(bad.body.error.message, /HTTP 401/);
+    assert.equal((await api("PUT", `/v1/providers/${provider}/key`, { key: "  " })).status, 400);
+    const saved = await api("PUT", `/v1/providers/${provider}/key`, { key: ` ${good} ` });
+    assert.equal(saved.status, 200, provider);
+    assert.equal(saved.body.data.label, "Clé API");
+  }
+  assert.equal((await api("PUT", "/v1/providers/kimi/key", { key: "x" })).status, 400);
+  const accounts = (await api("GET", "/v1/providers")).body.data.accounts;
+  assert.deepEqual(accounts.map((a) => [a.provider, a.label]), ["anthropic", "google", "openai", "xai"].map((p) => [p, "Clé API"]));
+});
+
+test("API keys: Claude uses x-api-key without the Claude Code envelope", async () => {
+  const api = client((await signIn("code-dave")).cookie);
+  const res = await chat(api, "anthropic", { ...message, model: "claude-sonnet-5-5", system: "Sois bref." });
+  assert.equal(res.status, 200);
+  assert.match(res.body, /text_delta/);
+  const up = lastCall("/api.anthropic.com/v1/messages");
+  assert.equal(up.headers["x-api-key"], "ant-good");
+  assert.equal(up.headers.authorization, undefined);
+  assert.equal(up.headers["anthropic-beta"], "fine-grained-tool-streaming-2025-05-14");
+  assert.equal(up.headers["anthropic-version"], "2023-06-01");
+  assert.deepEqual(up.json.system, [{ type: "text", text: "Sois bref." }]);
+  assert.equal(up.json.stream, true);
+});
+
+test("API keys: ChatGPT calls api.openai.com/v1/responses with the key only", async () => {
+  const api = client((await signIn("code-dave")).cookie);
+  const res = await chat(api, "openai", { model: "gpt-5.5", instructions: "Sois bref.", input: [], reasoning: { effort: "medium" } });
+  assert.equal(res.status, 200);
+  assert.match(res.body, /API OpenAI/);
+  const up = lastCall("/api.openai.com/v1/responses");
+  assert.equal(up.headers.authorization, "Bearer oa-good");
+  assert.equal(up.headers.originator, undefined);
+  assert.equal(up.headers["chatgpt-account-id"], undefined);
+  assert.equal(up.json.stream, true);
+  assert.equal(up.json.instructions, "Sois bref.");
+});
+
+test("API keys: Gemini goes to AI Studio and lists the models of the key", async () => {
+  const api = client((await signIn("code-dave")).cookie);
+  const models = (await api("GET", "/v1/providers/google/models")).body.data.models;
+  assert.deepEqual(models, [
+    { id: "gemini-3-pro", context: 1048576, images: true },
+    { id: "gemini-2.5-flash", context: 1048576, images: true },
+  ]);
+  const request = { contents: [], systemInstruction: { parts: [{ text: "x" }] }, generationConfig: { temperature: 1, thinkingConfig: { thinkingLevel: "high" } } };
+  assert.equal((await chat(api, "google", { model: "gemini-3-pro", request })).status, 200);
+  const three = lastCall("/generativelanguage.googleapis.com/v1beta/models/gemini-3-pro:streamGenerateContent");
+  assert.equal(three.headers["x-goog-api-key"], "g-good");
+  assert.equal(three.headers.authorization, undefined);
+  assert.equal(three.json.generationConfig.thinkingConfig.thinkingLevel, "high");
+  assert.equal(three.json.model, undefined);
+  const older = await chat(api, "google", { model: "gemini-2.5-flash", request });
+  assert.match(older.body, /AI Studio/);
+  assert.equal(lastCall("/generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:streamGenerateContent").json.generationConfig.thinkingConfig, undefined);
+});
+
+test("API keys: Grok lists chat models and streams chat completions", async () => {
+  const api = client((await signIn("code-dave")).cookie);
+  const models = (await api("GET", "/v1/providers/xai/models")).body.data.models;
+  assert.deepEqual(models.map((m) => [m.id, m.images]), [["grok-4", true], ["grok-3-mini", false]]);
+  const res = await chat(api, "xai", { model: "grok-4", messages: [{ role: "user", content: "Salut" }] });
+  assert.match(res.body, /Grok\./);
+  const up = lastCall("/api.x.ai/v1/chat/completions");
+  assert.equal(up.headers.authorization, "Bearer xai-good");
+  assert.equal(up.json.stream, true);
+});
+
+test("API keys: a refused stored key says to reconnect; removing an account forgets its key", async () => {
+  const api = client((await signIn("code-dave")).cookie);
+  providers.state.reject = { provider: "xai", status: 401, body: { error: { message: "Incorrect API key" } } };
+  const res = await chat(api, "xai", { model: "grok-4", messages: [] });
+  assert.equal(res.status, 401);
+  assert.match(res.body.error.message, /Grok refuse l'accès \(HTTP 401 : Incorrect API key\)/);
+  // The same provider holds one credential: a new key replaces the previous one.
+  assert.equal((await api("DELETE", "/v1/providers/google")).status, 200);
+  assert.equal((await api("GET", "/v1/providers/google/models")).status, 404);
+});
+
+test("Codex: the OAuth call carries the desktop's originator and user agent", async () => {
+  const up = lastCall("/chatgpt.com/backend-api/codex/responses");
+  assert.ok(up, "an earlier test called ChatGPT");
+  assert.equal(up.headers.originator, "claakecode_desktop");
+  assert.equal(up.headers["user-agent"], "ClaakeCode/0.1");
+});
+
+test("Claude: the Claude Code version follows the one the API requires", async () => {
+  const api = client((await signIn("code-alice")).cookie);
+  providers.state.minCli = "2.1.999";
+  const res = await chat(api, "anthropic", { ...message, model: "claude-opus-5-5" });
+  providers.state.minCli = null;
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  const calls = providers.calls.filter((c) => c.path === "/api.anthropic.com/v1/messages").slice(-2);
+  assert.equal(calls[0].headers["user-agent"].replace("claude-cli/", "").localeCompare("2.1.999", undefined, { numeric: true }) < 0, true);
+  assert.equal(calls[1].headers["user-agent"], "claude-cli/2.1.999");
+  // Later calls keep it.
+  await chat(api, "anthropic", { ...message, model: "claude-opus-5-5" });
+  assert.equal(lastCall("/api.anthropic.com/v1/messages").headers["user-agent"], "claude-cli/2.1.999");
 });

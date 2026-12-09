@@ -62,8 +62,9 @@ export const askApi = {
     call<{ connected?: boolean; pending?: boolean; label?: string | null }>("POST", `/providers/${provider}/login/${loginId}`, { input }),
   saveProviderKey: (provider: string, key: string) => call<{ connected: boolean }>("PUT", `/providers/${provider}/key`, { key }),
   disconnectProvider: (provider: string) => call("DELETE", `/providers/${provider}`),
-  mistralModels: () =>
-    call<{ models: { id: string; context: number; images: boolean }[] }>("GET", "/providers/mistral/models").then((d) => d.models),
+  /** Models a stored API key can use (Gemini, Grok, Mistral); empty for an account signed in with OAuth. */
+  providerModels: (provider: string) =>
+    call<{ models: { id: string; context: number; images: boolean }[] }>("GET", `/providers/${provider}/models`).then((d) => d.models),
 
   conversations: () => call<{ conversations: AskConversation[] }>("GET", "/conversations").then((d) => d.conversations),
   conversation: (id: string) => call<{ conversation: AskConversation; messages: AskMessage[] }>("GET", `/conversations/${id}`),

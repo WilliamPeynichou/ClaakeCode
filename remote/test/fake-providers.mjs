@@ -53,7 +53,14 @@ export function startFakeProviders(port) {
         return reply(res, 400, { error: "invalid_grant" });
       }
       if (path === "/api.anthropic.com/v1/messages") {
-        if (!modelCall("anthropic")) return;
+        if (req.headers["x-api-key"]) {
+          if (req.headers["x-api-key"] !== "ant-good") return reply(res, 401, { error: { message: "invalid x-api-key" } });
+        } else {
+          const version = /claude-cli\/(\S+)/.exec(req.headers["user-agent"] ?? "")?.[1] ?? "0";
+          if (state.minCli && version.localeCompare(state.minCli, undefined, { numeric: true }) < 0)
+            return reply(res, 400, { error: { message: `This model needs version ${state.minCli} or newer is required` } });
+          if (!modelCall("anthropic")) return;
+        }
         const text = (json.messages.at(-1).content.find((p) => p.type === "text")?.text ?? "").includes("Résume") ? "Résumé de Claude : TOURNESOL-42." : "Bonjour de Claude.";
         return reply(res, 200, sse([
           { event: "message_start", data: { type: "message_start" } },
@@ -61,6 +68,8 @@ export function startFakeProviders(port) {
           { event: "message_stop", data: { type: "message_stop" } },
         ]), "text/event-stream");
       }
+
+      if (path === "/api.anthropic.com/v1/models") return req.headers["x-api-key"] === "ant-good" ? reply(res, 200, { data: [{ id: "claude-sonnet-5-5" }] }) : reply(res, 401, { error: { message: "invalid x-api-key" } });
 
       // ChatGPT
       if (path === "/auth.openai.com/oauth/token") {
@@ -72,6 +81,37 @@ export function startFakeProviders(port) {
       if (path === "/chatgpt.com/backend-api/codex/responses") {
         if (!modelCall("openai")) return;
         return reply(res, 200, sse(["Bonjour ", "de ChatGPT."].map((d) => ({ event: "response.output_text.delta", data: { type: "response.output_text.delta", delta: d } }))), "text/event-stream");
+      }
+
+      const keyed = (ok) => (ok ? true : (reply(res, 401, { error: { message: "bad key" } }), false));
+      if (path === "/api.openai.com/v1/models") return keyed(req.headers.authorization === "Bearer oa-good") && reply(res, 200, { data: [{ id: "gpt-5.5" }] });
+      if (path === "/api.openai.com/v1/responses") {
+        if (!keyed(req.headers.authorization === "Bearer oa-good")) return;
+        return reply(res, 200, sse(["Bonjour ", "de l'API OpenAI."].map((d) => ({ event: "response.output_text.delta", data: { type: "response.output_text.delta", delta: d } }))), "text/event-stream");
+      }
+
+      // Google AI Studio (API key)
+      if (path === "/generativelanguage.googleapis.com/v1beta/models") {
+        if (!keyed(req.headers["x-goog-api-key"] === "g-good")) return;
+        return reply(res, 200, { models: [
+          { name: "models/gemini-3-pro", inputTokenLimit: 1048576, supportedGenerationMethods: ["generateContent"] },
+          { name: "models/gemini-2.5-flash", inputTokenLimit: 1048576, supportedGenerationMethods: ["generateContent"] },
+          { name: "models/gemini-embedding-001", supportedGenerationMethods: ["embedContent"] },
+          { name: "models/gemini-3-pro-image", supportedGenerationMethods: ["generateContent"] },
+          { name: "models/text-bison", supportedGenerationMethods: ["generateContent"] },
+        ] });
+      }
+      if (/^\/generativelanguage\.googleapis\.com\/v1beta\/models\/[^/]+:streamGenerateContent$/.test(path)) {
+        if (!keyed(req.headers["x-goog-api-key"] === "g-good")) return;
+        return reply(res, 200, sse([{ data: { candidates: [{ content: { parts: [{ text: "Bonjour de AI Studio." }] } }] } }]), "text/event-stream");
+      }
+
+      // xAI (API key)
+      if (path === "/api.x.ai/v1/models") return keyed(req.headers.authorization === "Bearer xai-good") && reply(res, 200, { data: [{ id: "grok-4" }, { id: "grok-3-mini" }, { id: "grok-imagine-image" }, { id: "other" }] });
+      if (path === "/api.x.ai/v1/chat/completions") {
+        state.access.xai = "xai-good";
+        if (!modelCall("xai")) return;
+        return reply(res, 200, sse([{ data: { choices: [{ delta: { content: "Bonjour de Grok." } }] } }, { data: "[DONE]" }]), "text/event-stream");
       }
 
       // Gemini (Antigravity)

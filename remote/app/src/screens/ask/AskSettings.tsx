@@ -106,7 +106,7 @@ export function AskSettings({ open, user, onClose, onSignOut, onError }: {
   );
 }
 
-type Pending = { provider: Subscription; loginId?: string; url?: string; userCode?: string };
+type Pending = { provider: Subscription; loginId?: string; url?: string; userCode?: string; asKey?: boolean };
 
 // iOS can reload the installed web app while the user signs in in Safari: keep the started sign-in
 // (the server keeps it 15 minutes) so coming back to the settings resumes it.
@@ -125,7 +125,7 @@ function keepPending(pending: Pending | null) {
   else localStorage.removeItem(PENDING_KEY);
 }
 
-/** Claude, ChatGPT, Gemini, Kimi and Mistral: signed in once from here, kept encrypted by the server. */
+/** Claude, ChatGPT, Gemini, Kimi, Mistral and Grok: connected once from here, kept encrypted by the server. */
 function Subscriptions({ open, onError }: { open: boolean; onError(err: unknown): void }) {
   const [accounts, setAccounts] = useState<ProviderAccount[] | null>(null);
   const [pending, setPending] = useState<Pending | null>(null);
@@ -150,11 +150,12 @@ function Subscriptions({ open, onError }: { open: boolean; onError(err: unknown)
     setAccounts(await refreshAccounts());
   }
 
-  async function begin(provider: Subscription) {
+  async function begin(provider: Subscription, asKey = false) {
     setInput("");
     const signIn = SUBSCRIPTIONS.find((s) => s.id === provider)!.signIn;
-    setPending({ provider });
-    if (signIn === "key") return;
+    keepPending(null);
+    setPending({ provider, asKey });
+    if (signIn === "key" || asKey) return;
     try {
       const started = await askApi.startProviderLogin(provider);
       setPending((p) => {
@@ -172,7 +173,7 @@ function Subscriptions({ open, onError }: { open: boolean; onError(err: unknown)
     if (!pending || busy) return;
     setBusy(true);
     try {
-      if (pending.provider === "mistral") await askApi.saveProviderKey("mistral", input);
+      if (pending.asKey || SUBSCRIPTIONS.find((s) => s.id === pending.provider)!.signIn === "key") await askApi.saveProviderKey(pending.provider, input);
       else await askApi.finishProviderLogin(pending.provider, pending.loginId!, input);
       await done();
     } catch (err) {
@@ -204,6 +205,7 @@ function Subscriptions({ open, onError }: { open: boolean; onError(err: unknown)
         {SUBSCRIPTIONS.map((s) => {
           const account = accounts?.find((a) => a.provider === s.id);
           const active = pending?.provider === s.id;
+          const keyMode = s.signIn === "key" || (active && pending.asKey);
           return (
             <div key={s.id} className="ask-sub" data-open={active}>
               <div className="row row--compact row--static">
@@ -230,10 +232,10 @@ function Subscriptions({ open, onError }: { open: boolean; onError(err: unknown)
               </div>
               {active && (
                 <div className="ask-sub__panel">
-                  {s.signIn === "key" ? (
+                  {keyMode ? (
                     <p>
-                      Crée une clé sur{" "}
-                      <a href="https://console.mistral.ai/api-keys" target="_blank" rel="noreferrer">console.mistral.ai</a>, puis colle-la ici.
+                      Crée une clé sur <a href={`https://${s.keyUrl}`} target="_blank" rel="noreferrer">{s.keyUrl!.split("/")[0]}</a>, puis colle-la ici.
+                      {s.signIn !== "key" && " Elle remplace ton abonnement."}
                     </p>
                   ) : !pending.url ? (
                     <Spinner size={18} />
@@ -255,7 +257,7 @@ function Subscriptions({ open, onError }: { open: boolean; onError(err: unknown)
                       </p>
                     </>
                   )}
-                  {s.signIn !== "device" && (pending.url || s.signIn === "key") && (
+                  {s.signIn !== "device" && (pending.url || keyMode) && (
                     <form
                       className="ask-openrouter__paste"
                       onSubmit={(e) => {
@@ -267,7 +269,7 @@ function Subscriptions({ open, onError }: { open: boolean; onError(err: unknown)
                         className="ask-input"
                         value={input}
                         onChange={(e) => setInput(e.target.value)}
-                        placeholder={s.signIn === "key" ? "Clé API Mistral" : s.id === "anthropic" ? "Code Claude" : "http://localhost…"}
+                        placeholder={keyMode ? `Clé API ${s.label}` : s.id === "anthropic" ? "Code Claude" : "http://localhost…"}
                         autoComplete="off"
                         autoCapitalize="off"
                         spellCheck={false}
@@ -285,6 +287,11 @@ function Subscriptions({ open, onError }: { open: boolean; onError(err: unknown)
                         {busy ? <Spinner size={14} /> : "OK"}
                       </button>
                     </form>
+                  )}
+                  {s.signIn === "paste" && (
+                    <button type="button" className="ask-sub__action ask-sub__action--quiet" onClick={() => void begin(s.id, !pending.asKey)}>
+                      {pending.asKey ? `Utiliser mon abonnement ${s.label}` : "Utiliser une clé API à la place"}
+                    </button>
                   )}
                 </div>
               )}

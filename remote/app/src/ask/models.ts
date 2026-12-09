@@ -1,26 +1,62 @@
 // Every model the Ask chat can use: OpenRouter (the phone's own key) and the subscriptions connected in
-// the settings (Claude, ChatGPT, Gemini, Kimi, Mistral), which the Worker relays with the stored credentials.
+// the settings (Claude, ChatGPT, Gemini, Kimi, Mistral, Grok), which the Worker relays with the stored credentials.
 // Subscription models come from the desktop catalog (models.json), so both apps offer the same list.
-import catalog from "../../../../models.json";
+import builtinCatalog from "../../../../models.json";
 import { askApi, type ProviderAccount } from "./api";
 import { getKey, listModels, streamChat, type ChatMessage, type ContentPart, type OrModel } from "./openrouter";
 
-export type Subscription = "anthropic" | "openai" | "google" | "kimi" | "mistral";
+export type Subscription = "anthropic" | "openai" | "google" | "kimi" | "mistral" | "xai";
 export type Source = "openrouter" | Subscription;
 export type Model = OrModel & { source: Source; thinking?: string; maxOutput?: number };
 
-export const SUBSCRIPTIONS: { id: Subscription; label: string; plan: string; signIn: "paste" | "device" | "key" }[] = [
-  { id: "anthropic", label: "Claude", plan: "Pro ou Max", signIn: "paste" },
-  { id: "openai", label: "ChatGPT", plan: "Plus ou Pro", signIn: "paste" },
-  { id: "google", label: "Gemini", plan: "Compte Google", signIn: "paste" },
+/** `keyUrl`: where to create an API key, for providers that also accept one (the account holds either, not both). */
+export const SUBSCRIPTIONS: { id: Subscription; label: string; plan: string; signIn: "paste" | "device" | "key"; keyUrl?: string }[] = [
+  { id: "anthropic", label: "Claude", plan: "Pro, Max ou clé API", signIn: "paste", keyUrl: "console.anthropic.com/settings/keys" },
+  { id: "openai", label: "ChatGPT", plan: "Plus, Pro ou clé API", signIn: "paste", keyUrl: "platform.openai.com/api-keys" },
+  { id: "google", label: "Gemini", plan: "Compte Google ou clé API", signIn: "paste", keyUrl: "aistudio.google.com/apikey" },
   { id: "kimi", label: "Kimi", plan: "Kimi Code", signIn: "device" },
-  { id: "mistral", label: "Mistral", plan: "Clé API", signIn: "key" },
+  { id: "mistral", label: "Mistral", plan: "Clé API", signIn: "key", keyUrl: "console.mistral.ai/api-keys" },
+  { id: "xai", label: "Grok", plan: "Clé API", signIn: "key", keyUrl: "console.x.ai" },
 ];
 export const subscriptionLabel = (id: string) => SUBSCRIPTIONS.find((s) => s.id === id)?.label ?? id;
 
-type CatalogModel = { provider: string; id: string; label: string; contextWindow: number; maxOutput: number; defaultThinking?: string; supportsImages?: boolean };
+type CatalogModel = { provider: string; id: string; label: string; contextWindow: number; maxOutput: number; defaultThinking?: string; supportsImages?: boolean; hidden?: boolean };
 
-const SUBSCRIPTION_ID = /^(anthropic|openai|google|kimi|mistral):(.+)$/;
+// --- Model catalog: the build-time models.json first, then the one the desktop also downloads (models.json on main) ---
+
+const CATALOG_URL = "https://raw.githubusercontent.com/WilliamPeynichou/ClaakeCode/main/models.json";
+const CATALOG_KEY = "claake.ask.modelCatalog";
+
+const validCatalog = (value: unknown): value is { models: CatalogModel[] } =>
+  Boolean(value) && (value as { format?: number }).format === 1 && Array.isArray((value as { models?: unknown }).models);
+
+function cachedCatalog(): { models: CatalogModel[] } {
+  try {
+    const saved = JSON.parse(localStorage.getItem(CATALOG_KEY) ?? "null");
+    if (validCatalog(saved)) return saved;
+  } catch {}
+  return builtinCatalog as { models: CatalogModel[] };
+}
+
+let catalog = cachedCatalog();
+let catalogRefreshed = false;
+
+/** Downloads the catalog once per launch (3 s max) and keeps it for next time; any failure keeps the current one. */
+async function refreshCatalog(): Promise<void> {
+  if (catalogRefreshed) return;
+  catalogRefreshed = true;
+  try {
+    const res = await fetch(CATALOG_URL, { signal: AbortSignal.timeout(3000) });
+    const fresh = await res.json();
+    if (!res.ok || !validCatalog(fresh)) return;
+    const changed = JSON.stringify(fresh) !== JSON.stringify(catalog);
+    localStorage.setItem(CATALOG_KEY, JSON.stringify(fresh));
+    catalog = fresh;
+    if (changed) accountsChanged.dispatchEvent(new Event("change"));
+  } catch {}
+}
+
+const SUBSCRIPTION_ID = /^(anthropic|openai|google|kimi|mistral|xai):(.+)$/;
 /** Subscription models are stored as "provider:model"; OpenRouter ids ("vendor/model") never match. */
 export const sourceOf = (id: string | null | undefined): Source => (SUBSCRIPTION_ID.exec(id ?? "")?.[1] as Subscription) ?? "openrouter";
 
@@ -35,11 +71,23 @@ export function refreshAccounts() {
   return connectedAccounts();
 }
 
+const titled = (id: string) => id.replace(/-latest$/, "").replace(/(^|-)(\w)/g, (_, dash: string, c: string) => `${dash ? " " : ""}${c.toUpperCase()}`);
+
+function liveModel(provider: Subscription, m: { id: string; context: number; images: boolean }): Model {
+  return { id: `${provider}:${m.id}`, name: titled(m.id), free: false, images: m.images, files: false, context: m.context, source: provider };
+}
+
 /** OpenRouter's list when a key is set, then each connected subscription's models. */
 export async function allModels(): Promise<Model[]> {
   const connected = new Set((await connectedAccounts()).map((a) => a.provider));
-  const own: Model[] = (catalog.models as CatalogModel[])
-    .filter((m) => connected.has(m.provider))
+  void refreshCatalog();
+  // Gemini keys and Grok / Mistral accounts list what the account can use; the catalog only covers sign-in accounts.
+  const live = new Map<string, Model[]>();
+  for (const provider of ["google", "xai", "mistral"] as const) {
+    if (connected.has(provider)) live.set(provider, (await askApi.providerModels(provider).catch(() => [])).map((m) => liveModel(provider, m)));
+  }
+  const own: Model[] = catalog.models
+    .filter((m) => connected.has(m.provider) && !m.hidden && !["xai", "mistral"].includes(m.provider) && !live.get(m.provider)?.length)
     .map((m) => ({
       id: `${m.provider}:${m.id}`,
       name: m.label,
@@ -51,18 +99,7 @@ export async function allModels(): Promise<Model[]> {
       thinking: m.defaultThinking,
       maxOutput: m.maxOutput,
     }));
-  if (connected.has("mistral")) {
-    const mistral = await askApi.mistralModels().catch(() => []);
-    own.push(...mistral.map((m) => ({
-      id: `mistral:${m.id}`,
-      name: m.id.replace(/-latest$/, "").replace(/(^|-)(\w)/g, (_, dash: string, c: string) => `${dash ? " " : ""}${c.toUpperCase()}`),
-      free: false,
-      images: m.images,
-      files: false,
-      context: m.context,
-      source: "mistral" as const,
-    })));
-  }
+  for (const models of live.values()) own.push(...models);
   const openrouter: Model[] = getKey() ? (await listModels().catch(() => [])).map((m) => ({ ...m, source: "openrouter" as const })) : [];
   return [...own, ...openrouter];
 }
@@ -145,7 +182,7 @@ function googleBody(model: Model, name: string, messages: ChatMessage[]) {
   };
 }
 
-/** Kimi and Mistral speak the OpenAI chat format; PDFs are not read there. */
+/** Kimi, Mistral and Grok speak the OpenAI chat format; PDFs are not read there. */
 function chatBody(model: Model, name: string, messages: ChatMessage[]) {
   return {
     model: name,
@@ -194,6 +231,7 @@ const DELTAS: Record<Subscription, Delta> = {
       .join(""),
   kimi: (d) => d.choices?.[0]?.delta?.content,
   mistral: (d) => d.choices?.[0]?.delta?.content,
+  xai: (d) => d.choices?.[0]?.delta?.content,
 };
 
 function streamError(source: Subscription, d: any): string | undefined {
