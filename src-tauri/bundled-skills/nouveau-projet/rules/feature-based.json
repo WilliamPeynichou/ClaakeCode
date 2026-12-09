@@ -1,0 +1,81 @@
+{
+  "version": 1,
+  "sourceRoots": [
+    "src"
+  ],
+  "layers": {
+    "example-api": [
+      "src/features/example/api/**"
+    ],
+    "example-logic": [
+      "src/features/example/logic/**"
+    ],
+    "example-data": [
+      "src/features/example/data/**"
+    ],
+    "example-public": [
+      "src/features/example/index.*",
+      "src/features/example/types.*",
+      "src/features/example/__init__.py"
+    ],
+    "shared": [
+      "src/shared/**"
+    ],
+    "app": [
+      "src/app/**"
+    ],
+    "example-tests": [
+      "src/features/example/*.test.*"
+    ]
+  },
+  "allowedDependencies": {
+    "example-api": [
+      "example-api",
+      "example-logic",
+      "example-public",
+      "shared"
+    ],
+    "example-logic": [
+      "example-logic",
+      "example-data",
+      "example-public",
+      "shared"
+    ],
+    "example-data": [
+      "example-data",
+      "example-public",
+      "shared"
+    ],
+    "example-public": [
+      "example-public",
+      "example-api",
+      "example-logic"
+    ],
+    "shared": [
+      "shared"
+    ],
+    "app": [
+      "app",
+      "example-public",
+      "shared"
+    ],
+    "example-tests": [
+      "example-tests",
+      "example-api",
+      "example-logic",
+      "example-data",
+      "example-public",
+      "shared"
+    ]
+  },
+  "placement": [
+    {
+      "glob": "**/*.route.*",
+      "layer": "example-api"
+    }
+  ],
+  "aliases": {
+    "@/": "src/"
+  },
+  "exceptions": []
+}

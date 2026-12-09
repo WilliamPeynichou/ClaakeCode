@@ -34,3 +34,7 @@ Suis les dossiers du framework s'il en impose (ne les renomme pas).
 
 ## Squelette minimal
 Une ressource `example` : modèle, service, contrôleur, route, vue ou sérialiseur. Un test de requête qui renvoie 200.
+
+## Garde-fou exécutable
+Règles : `rules/mvc.json`. Vérifié : couches `models` / `views` / `services` / `controllers` / `routes` / `config`, sens des imports, motifs `.model` et `.controller`.
+Non vérifié : la logique métier dans un contrôleur, une vue qui appelle la base via un paquet externe. Si le framework impose ses dossiers, adapte les globs au lieu de renommer.

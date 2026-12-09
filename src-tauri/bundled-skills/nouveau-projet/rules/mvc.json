@@ -1,0 +1,65 @@
+{
+  "version": 1,
+  "sourceRoots": [
+    "src"
+  ],
+  "layers": {
+    "models": [
+      "src/models/**"
+    ],
+    "views": [
+      "src/views/**"
+    ],
+    "services": [
+      "src/services/**"
+    ],
+    "controllers": [
+      "src/controllers/**"
+    ],
+    "routes": [
+      "src/routes.*"
+    ],
+    "config": [
+      "src/config/**"
+    ]
+  },
+  "allowedDependencies": {
+    "models": [
+      "models"
+    ],
+    "views": [
+      "views"
+    ],
+    "services": [
+      "services",
+      "models"
+    ],
+    "controllers": [
+      "controllers",
+      "services",
+      "views"
+    ],
+    "routes": [
+      "routes",
+      "controllers",
+      "config"
+    ],
+    "config": [
+      "config"
+    ]
+  },
+  "placement": [
+    {
+      "glob": "**/*.model.*",
+      "layer": "models"
+    },
+    {
+      "glob": "**/*.controller.*",
+      "layer": "controllers"
+    }
+  ],
+  "aliases": {
+    "@/": "src/"
+  },
+  "exceptions": []
+}

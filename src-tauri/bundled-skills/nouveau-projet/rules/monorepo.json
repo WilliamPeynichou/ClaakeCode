@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "sourceRoots": [
+    "apps",
+    "packages"
+  ],
+  "layers": {
+    "web": [
+      "apps/web/**"
+    ],
+    "api": [
+      "apps/api/**"
+    ],
+    "contract": [
+      "packages/contract/**"
+    ],
+    "ui": [
+      "packages/ui/**"
+    ]
+  },
+  "allowedDependencies": {
+    "web": [
+      "web",
+      "contract",
+      "ui"
+    ],
+    "api": [
+      "api",
+      "contract"
+    ],
+    "contract": [
+      "contract"
+    ],
+    "ui": [
+      "ui",
+      "contract"
+    ]
+  },
+  "aliases": {
+    "@example/contract": "packages/contract/",
+    "@example/contract/": "packages/contract/",
+    "@example/ui": "packages/ui/",
+    "@example/ui/": "packages/ui/",
+    "@example/web": "apps/web/",
+    "@example/web/": "apps/web/",
+    "@example/api": "apps/api/",
+    "@example/api/": "apps/api/"
+  },
+  "exceptions": []
+}

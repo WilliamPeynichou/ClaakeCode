@@ -35,3 +35,7 @@ test/
 
 ## Squelette minimal
 Un handler HTTP `/health`, un `core/example`, un adapter en mémoire, la config d'infra locale. Un test du `core` + un test du handler.
+
+## Garde-fou exécutable
+Règles : `rules/serverless.json`. Vérifié : couches `handlers` / `core` / `adapters` / `config` dans `src/`, `core` sans paquet externe (donc sans SDK de plateforme), motifs `.handler` et `.adapter`.
+Non vérifié (topologie et exécution) : la configuration `infra/`, les handlers sans état, l'idempotence, l'absence de secret, les démarrages à froid. Ces règles restent dans `AGENTS.md` et la revue. Un fichier d'entrée imposé par la plateforme (ex. `src/index.ts`) doit être ajouté à une couche.

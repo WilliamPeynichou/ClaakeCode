@@ -34,3 +34,7 @@ package.json        # workspaces (ou pnpm-workspace.yaml, Cargo workspace, ...)
 
 ## Squelette minimal
 `apps/api` (une route `/health`), `apps/web` (une page qui appelle `/health`), `packages/contract` (type de la réponse). Un test qui valide le schéma de `/health`.
+
+## Garde-fou exécutable
+Règles : `rules/monorepo.json`. C'est un contrôle de frontières entre dossiers : `apps/web` et `apps/api` ne s'importent pas, `packages/*` n'importent pas `apps/*`. Remplace `@example/` par le nom réel du workspace et déclare chaque paquet dans `aliases`, sinon son import est vu comme externe.
+Non vérifié (topologie) : la configuration des workspaces, les versions, les `exports` de `package.json`, l'ordre contrat -> back -> front, la CI par paquet. L'intérieur d'une app peut avoir ses propres couches : ajoute-les dans les mêmes règles.
