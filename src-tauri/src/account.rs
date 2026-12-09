@@ -213,23 +213,27 @@ pub(super) async fn account_status(state: State<'_, DesktopState>) -> std::resul
     }
 }
 
-/// `code` of `GET /auth/callback?code=...` in the first line of an HTTP request.
-fn callback_code(request_line: &str) -> Option<String> {
+/// Reads a callback code only when it belongs to this desktop sign-in attempt.
+fn callback_code(request_line: &str, expected_nonce: &str) -> Option<String> {
     let target = request_line.split_whitespace().nth(1)?;
     let url = crate::parse_local_oauth_url(target).ok()?;
     if url.path() != "/auth/callback" {
         return None;
     }
+    let mut nonces = url.query_pairs().filter(|(key, _)| key == "nonce");
+    if nonces.next()?.1 != expected_nonce || nonces.next().is_some() {
+        return None;
+    }
     url.query_pairs().find(|(key, _)| key == "code").map(|(_, value)| value.into_owned()).filter(|code| !code.is_empty())
 }
 
-async fn wait_for_code(listener: tokio::net::TcpListener) -> Result<String> {
+async fn wait_for_code(listener: tokio::net::TcpListener, expected_nonce: &str) -> Result<String> {
     loop {
         let (mut stream, _) = listener.accept().await.context("sign-in callback accept failed")?;
         let mut buffer = vec![0u8; 8192];
         let read = stream.read(&mut buffer).await.context("sign-in callback read failed")?;
         let head = String::from_utf8_lossy(&buffer[..read]).into_owned();
-        match callback_code(head.lines().next().unwrap_or("")) {
+        match callback_code(head.lines().next().unwrap_or(""), expected_nonce) {
             Some(code) => {
                 let body = format!(
                     "<!doctype html><meta charset=\"utf-8\"><title>Claake Code</title><body style=\"font-family:sans-serif;text-align:center;padding-top:20vh\"><h2>{}</h2>",
@@ -251,11 +255,12 @@ pub(super) async fn account_sign_in(state: State<'_, DesktopState>) -> std::resu
 async fn sign_in(store: &AppStore) -> Result<AccountStatus> {
     let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0)).await.context("unable to bind the sign-in callback port")?;
     let port = listener.local_addr()?.port();
-    open_external_url(&format!("{}/v1/auth/github/start?client=desktop&port={port}", base_url()))?;
-    let code = tokio::time::timeout(SIGN_IN_TIMEOUT, wait_for_code(listener))
+    let nonce = uuid_like();
+    open_external_url(&format!("{}/v1/auth/github/start?client=desktop&port={port}&nonce={nonce}", base_url()))?;
+    let code = tokio::time::timeout(SIGN_IN_TIMEOUT, wait_for_code(listener, &nonce))
         .await
         .map_err(|_| anyhow::anyhow!(crate::i18n::tr("Connexion expirée", "Sign-in timed out")))??;
-    let data = call(Request { method: reqwest::Method::POST, path: "/v1/auth/desktop/token".into(), token: None, device_id: None, body: Some(json!({ "code": code })) }).await?;
+    let data = call(Request { method: reqwest::Method::POST, path: "/v1/auth/desktop/token".into(), token: None, device_id: None, body: Some(json!({ "code": code, "nonce": nonce })) }).await?;
     let token = data["token"].as_str().context("the server sent no token")?.to_string();
     update_file(store, |file| file.token = Some(token))?;
     remember_user(store, &data["user"])
@@ -603,18 +608,24 @@ mod tests {
     use super::*;
 
     #[test]
-    fn callback_code_reads_the_code_of_the_callback_path_only() {
-        assert_eq!(callback_code("GET /auth/callback?code=abc%20d HTTP/1.1").as_deref(), Some("abc d"));
-        assert_eq!(callback_code("GET /auth/callback HTTP/1.1"), None);
-        assert_eq!(callback_code("GET /other?code=abc HTTP/1.1"), None);
-        assert_eq!(callback_code("GET /auth/callback?code= HTTP/1.1"), None);
+    fn callback_code_requires_the_expected_nonce_and_callback_path() {
+        let parse = |line| callback_code(line, "expected");
+        assert_eq!(parse("GET /auth/callback?code=abc%20d&nonce=expected HTTP/1.1").as_deref(), Some("abc d"));
+        assert_eq!(parse("GET /auth/callback?nonce=expected&code=abc HTTP/1.1").as_deref(), Some("abc"));
+        assert_eq!(parse("GET /auth/callback HTTP/1.1"), None);
+        assert_eq!(parse("GET /other?code=abc&nonce=expected HTTP/1.1"), None);
+        assert_eq!(parse("GET /auth/callback?code=&nonce=expected HTTP/1.1"), None);
+        assert_eq!(parse("GET /auth/callback?code=abc HTTP/1.1"), None);
+        assert_eq!(parse("GET /auth/callback?code=abc&nonce= HTTP/1.1"), None);
+        assert_eq!(parse("GET /auth/callback?code=abc&nonce=wrong HTTP/1.1"), None);
+        assert_eq!(parse("GET /auth/callback?code=abc&nonce=expected&nonce=wrong HTTP/1.1"), None);
     }
 
     #[tokio::test]
-    async fn wait_for_code_ignores_other_requests_and_answers_the_browser() {
+    async fn wait_for_code_ignores_missing_or_wrong_nonce_and_answers_the_browser() {
         let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
         let port = listener.local_addr().unwrap().port();
-        let waiting = tokio::spawn(wait_for_code(listener));
+        let waiting = tokio::spawn(wait_for_code(listener, "expected"));
         let get = |target: &'static str| async move {
             let mut stream = tokio::net::TcpStream::connect(("127.0.0.1", port)).await.unwrap();
             stream.write_all(format!("GET {target} HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n").as_bytes()).await.unwrap();
@@ -623,7 +634,10 @@ mod tests {
             reply
         };
         assert!(get("/favicon.ico").await.starts_with("HTTP/1.1 404"));
-        assert!(get("/auth/callback?code=one-time").await.starts_with("HTTP/1.1 200"));
+        assert!(get("/auth/callback?code=injected").await.starts_with("HTTP/1.1 404"));
+        assert!(get("/auth/callback?code=injected&nonce=wrong").await.starts_with("HTTP/1.1 404"));
+        assert!(!waiting.is_finished());
+        assert!(get("/auth/callback?code=one-time&nonce=expected").await.starts_with("HTTP/1.1 200"));
         assert_eq!(waiting.await.unwrap().unwrap(), "one-time");
     }
 
