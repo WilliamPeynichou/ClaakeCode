@@ -5,7 +5,7 @@
 - Plateformes : macOS, Windows et Linux.
 - RLM Prime est expérimental et disponible sur macOS, Windows et Linux. Sous Windows, son outil bash() demande Git for Windows. Il utilise un Python persistant et un worktree Git ; un dépôt avec au moins un commit est requis. Un worktree n’est pas un bac à sable de sécurité.
 - Les modèles nécessitent vos accès fournisseur ; les requêtes et le contexte utile sont envoyés aux services configurés.
-- Version 0.4.4 : le mode vocal sur Mac reconnaît la langue du Mac (le français) et reste sur le Mac quand la Dictée est activée ; il entend aussi les micros qui captent la voix faiblement. RLM Prime sur Windows (depuis la 0.4.1, chemins git corrigés en 0.4.2). Claake Ask : une app mobile dans la web app iPhone (Conversations, Vocal, Remote), connexion GitHub sur invitation, projets avec documents, chat sans le Mac avec un abonnement Claude, ChatGPT, Gemini, Kimi ou Mistral, ou une clé OpenRouter. Claake Code Remote : pilotez l’agent du Mac depuis l’iPhone avec une web app (Safari, écran d’accueil). Appairage par code à 6 chiffres, messages chiffrés de bout en bout via un relais Cloudflare, notifications de fin de tâche (iOS 16.4+), mode vocal dans le chat (reconnaissance de Safari, avec accord). Le Mac doit rester allumé avec Claake Code ouvert.
+- Version 0.5.0 : desktop en français et anglais, choix dans Réglages > À propos, voix liée à la langue choisie. Suivi de la version Claude Code. La web app iPhone reste en français. Les accès par abonnement mobile peuvent être bloqués par le fournisseur (HTTP 403 ChatGPT observé) ; clés API disponibles, facturées séparément. Comptes, tickets, Factory et relais ChatGPT via le Mac ne font pas partie de cette version desktop.
 
 ## Page unique
 
@@ -15,7 +15,7 @@
 - [Outils, skills et MCP](https://claakecode-web.vercel.app/#outils)
 - [RLM Prime et limites](https://claakecode-web.vercel.app/#rlm)
 - [Leçons et mesures](https://claakecode-web.vercel.app/#apprentissage)
-- [Version 0.4.4 : RLM sur Windows, Claake Ask et mode vocal en français](https://claakecode-web.vercel.app/#version)
+- [Version 0.5.0 : français et anglais](https://claakecode-web.vercel.app/#version)
 - [Questions fréquentes](https://claakecode-web.vercel.app/#faq)
 - [Téléchargements](https://claakecode-web.vercel.app/#telecharger)
 
