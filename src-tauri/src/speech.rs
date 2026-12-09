@@ -86,7 +86,9 @@ mod apple {
         sel, AllocAnyThread,
     };
     use objc2_avf_audio::{AVAudioCommonFormat, AVAudioFormat, AVAudioPCMBuffer};
-    use objc2_foundation::{NSArray, NSError, NSOperationQueue, NSString};
+    use objc2_foundation::{
+        ns_string, NSArray, NSError, NSLocale, NSOperationQueue, NSString, NSUserDefaults,
+    };
     use objc2_speech::{
         SFSpeechAudioBufferRecognitionRequest, SFSpeechRecognitionResult, SFSpeechRecognitionTask,
         SFSpeechRecognizer, SFSpeechRecognizerAuthorizationStatus,
@@ -153,7 +155,17 @@ mod apple {
         if let Some(Recognizer(recognizer)) = shared.as_ref() {
             return Ok(recognizer.clone());
         }
-        let recognizer = unsafe { SFSpeechRecognizer::init(SFSpeechRecognizer::alloc()) }
+        // Without a locale Apple uses the app's language, English (the bundle has no other
+        // localization), and turned French speech into English words.
+        let recognizer = crate::dictation::system_language()
+            .and_then(|tag| {
+                let locale = NSLocale::initWithLocaleIdentifier(
+                    NSLocale::alloc(),
+                    &NSString::from_str(&tag),
+                );
+                unsafe { SFSpeechRecognizer::initWithLocale(SFSpeechRecognizer::alloc(), &locale) }
+            })
+            .or_else(|| unsafe { SFSpeechRecognizer::init(SFSpeechRecognizer::alloc()) })
             .ok_or(SPEECH_UNAVAILABLE)?;
         // Results arrive off the main thread, so they never wait on the UI.
         unsafe { recognizer.setQueue(&NSOperationQueue::new()) };
@@ -161,6 +173,16 @@ mod apple {
         Ok(recognizer)
     }
     static NEXT_ID: AtomicU64 = AtomicU64::new(1);
+
+    /// System Settings › Keyboard › Dictation. Apple has no public API for it: an on-device
+    /// request with Dictation off only fails once it runs (kLSRErrorDomain 201).
+    fn dictation_enabled() -> bool {
+        NSUserDefaults::initWithSuiteName(
+            NSUserDefaults::alloc(),
+            Some(ns_string!("com.apple.assistant.support")),
+        )
+        .is_some_and(|defaults| defaults.boolForKey(ns_string!("Dictation Enabled")))
+    }
 
     pub(super) async fn authorize() -> Result<(), String> {
         let status = unsafe { SFSpeechRecognizer::authorizationStatus() };
@@ -210,8 +232,11 @@ mod apple {
         if !unsafe { recognizer.isAvailable() } {
             return Err(SPEECH_UNAVAILABLE.into());
         }
-        let on_device = !allow_server;
-        if on_device && !unsafe { recognizer.supportsOnDeviceRecognition() } {
+        // On the Mac whenever Dictation allows it: Apple's servers cut phrases short
+        // (kAFAssistantErrorDomain 209), so they are only the fallback the user agreed to.
+        let on_device = unsafe { recognizer.supportsOnDeviceRecognition() }
+            && (!allow_server || dictation_enabled());
+        if !on_device && !allow_server {
             return Err(DICTATION_DISABLED.into());
         }
         let format = unsafe {

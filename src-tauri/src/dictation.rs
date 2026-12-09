@@ -188,6 +188,50 @@ fn initial_prompt(vocabulary: &str) -> String {
     }
 }
 
+/// The user's first language as a BCP 47 tag ("fr-FR"), from the OS rather than the app,
+/// whose bundle only has an English localization.
+#[cfg(target_os = "macos")]
+pub(crate) fn system_language() -> Option<String> {
+    objc2::rc::autoreleasepool(|_| {
+        objc2_foundation::NSLocale::preferredLanguages()
+            .firstObject()
+            .map(|tag| tag.to_string())
+    })
+}
+
+#[cfg(windows)]
+pub(crate) fn system_language() -> Option<String> {
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GetUserDefaultLocaleName(name: *mut u16, len: i32) -> i32;
+    }
+    // LOCALE_NAME_MAX_LENGTH.
+    let mut name = [0u16; 85];
+    // SAFETY: `name` holds the documented maximum length, which the call never exceeds.
+    let len = unsafe { GetUserDefaultLocaleName(name.as_mut_ptr(), name.len() as i32) };
+    // `len` counts the trailing NUL.
+    (len > 1).then(|| String::from_utf16_lossy(&name[..len as usize - 1]))
+}
+
+#[cfg(not(any(target_os = "macos", windows)))]
+pub(crate) fn system_language() -> Option<String> {
+    ["LC_ALL", "LC_MESSAGES", "LANG"]
+        .into_iter()
+        .find_map(|key| std::env::var(key).ok().filter(|value| !value.is_empty()))
+}
+
+/// Whisper's code for the system language ("fr"): guessing ("auto") often picks English
+/// for a short French phrase.
+fn whisper_language() -> &'static str {
+    static LANGUAGE: OnceLock<String> = OnceLock::new();
+    LANGUAGE.get_or_init(|| {
+        system_language()
+            .and_then(|tag| tag.split(['-', '_', '.']).next().map(str::to_lowercase))
+            .filter(|code| whisper_rs::get_lang_id(code).is_some())
+            .unwrap_or_else(|| "auto".into())
+    })
+}
+
 /// Whisper invents subtitles credits and thanks on silence; those are never real speech.
 fn is_hallucination(text: &str) -> bool {
     let plain: String = text
@@ -208,7 +252,7 @@ fn transcribe(path: &Path, samples: &[f32], vocabulary: &str) -> Result<String, 
     let ctx = context(path)?;
     let mut state = ctx.create_state().map_err(|e| e.to_string())?;
     let mut params = FullParams::new(SamplingStrategy::Greedy { best_of: 1 });
-    params.set_language(Some("auto"));
+    params.set_language(Some(whisper_language()));
     let threads = std::thread::available_parallelism().map_or(4, |n| n.get().min(8));
     params.set_n_threads(threads as i32);
     params.set_translate(false);

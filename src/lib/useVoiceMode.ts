@@ -385,8 +385,9 @@ export function useVoiceMode(opts: Options) {
       const shown = Math.min(1, levelNow * 8);
       setLevel(detector.voiced ? shown : 0);
       setMeter((bars) => [...bars.slice(1 - METER_BARS), { level: shown, voice: detector.voiced }]);
-      // Outside the foreground voice, recognition gets silence: background chatter never reaches it.
-      const heard = detector.gateOpen ? frame : new Float32Array(frame.length);
+      // Whisper gets silence outside the foreground voice, so background chatter never reaches it.
+      // Apple gets the whole phrase: zeroed gaps garbled its words on quiet mics.
+      const heard = apple || detector.gateOpen ? frame : new Float32Array(frame.length);
       if (event === "start") {
         setNotice(null);
         messageRef.current += 1;
