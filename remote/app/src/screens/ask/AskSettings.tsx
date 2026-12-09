@@ -108,6 +108,23 @@ export function AskSettings({ open, user, onClose, onSignOut, onError }: {
 
 type Pending = { provider: Subscription; loginId?: string; url?: string; userCode?: string };
 
+// iOS can reload the installed web app while the user signs in in Safari: keep the started sign-in
+// (the server keeps it 15 minutes) so coming back to the settings resumes it.
+const PENDING_KEY = "claake.ask.pendingLogin";
+const PENDING_TTL_MS = 14 * 60 * 1000;
+function savedPending(): Pending | null {
+  try {
+    const saved = JSON.parse(localStorage.getItem(PENDING_KEY) ?? "null") as { pending: Pending; at: number } | null;
+    return saved && Date.now() - saved.at < PENDING_TTL_MS ? saved.pending : null;
+  } catch {
+    return null;
+  }
+}
+function keepPending(pending: Pending | null) {
+  if (pending?.loginId) localStorage.setItem(PENDING_KEY, JSON.stringify({ pending, at: Date.now() }));
+  else localStorage.removeItem(PENDING_KEY);
+}
+
 /** Claude, ChatGPT, Gemini, Kimi and Mistral: signed in once from here, kept encrypted by the server. */
 function Subscriptions({ open, onError }: { open: boolean; onError(err: unknown): void }) {
   const [accounts, setAccounts] = useState<ProviderAccount[] | null>(null);
@@ -116,12 +133,19 @@ function Subscriptions({ open, onError }: { open: boolean; onError(err: unknown)
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    if (open) void connectedAccounts().then(setAccounts);
-    else setPending(null);
+    if (open) {
+      void connectedAccounts().then(setAccounts);
+      setPending(savedPending());
+    } else setPending(null);
   }, [open]);
 
-  async function done() {
+  function cancel() {
+    keepPending(null);
     setPending(null);
+  }
+
+  async function done() {
+    cancel();
     setInput("");
     setAccounts(await refreshAccounts());
   }
@@ -133,9 +157,13 @@ function Subscriptions({ open, onError }: { open: boolean; onError(err: unknown)
     if (signIn === "key") return;
     try {
       const started = await askApi.startProviderLogin(provider);
-      setPending((p) => (p?.provider === provider ? { provider, ...started } : p));
+      setPending((p) => {
+        if (p?.provider !== provider) return p;
+        keepPending({ provider, ...started });
+        return { provider, ...started };
+      });
     } catch (err) {
-      setPending(null);
+      cancel();
       onError(err);
     }
   }
@@ -162,7 +190,7 @@ function Subscriptions({ open, onError }: { open: boolean; onError(err: unknown)
         .finishProviderLogin("kimi", pending.loginId!)
         .then((r) => (r.connected ? done() : undefined))
         .catch((err) => {
-          setPending(null);
+          cancel();
           onError(err);
         });
     }, 5000);
@@ -195,7 +223,7 @@ function Subscriptions({ open, onError }: { open: boolean; onError(err: unknown)
                     Retirer
                   </button>
                 ) : (
-                  <button type="button" className="ask-sub__action" onClick={() => (active ? setPending(null) : void begin(s.id))}>
+                  <button type="button" className="ask-sub__action" onClick={() => (active ? cancel() : void begin(s.id))}>
                     {active ? "Annuler" : "Connecter"}
                   </button>
                 )}
@@ -244,6 +272,15 @@ function Subscriptions({ open, onError }: { open: boolean; onError(err: unknown)
                         autoCapitalize="off"
                         spellCheck={false}
                       />
+                      {!input.trim() && navigator.clipboard?.readText && (
+                        <button
+                          type="button"
+                          className="button"
+                          onClick={() => void navigator.clipboard.readText().then((text) => setInput(text.trim())).catch(() => {})}
+                        >
+                          Coller
+                        </button>
+                      )}
                       <button type="submit" className="button" disabled={!input.trim() || busy}>
                         {busy ? <Spinner size={14} /> : "OK"}
                       </button>

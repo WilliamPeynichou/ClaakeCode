@@ -97,12 +97,28 @@ const jsonPost = (value: unknown, headers: Record<string, string> = {}) => ({
   body: JSON.stringify(value),
 });
 
+/** Short, readable reason from a provider's error body, shown to the user next to the HTTP status. */
+function reason(status: number, detail: string): string {
+  const text = detail.trim();
+  // An HTML page instead of JSON is usually an anti-bot challenge in front of the service.
+  if (text.startsWith("<")) return `HTTP ${status}, page web au lieu d'une réponse : appel du serveur bloqué`;
+  let message = text;
+  try {
+    const parsed = JSON.parse(text) as { error?: { message?: string } | string; error_description?: string; detail?: string; message?: string };
+    message = (typeof parsed.error === "string" ? parsed.error_description ?? parsed.error : parsed.error?.message) ?? parsed.detail ?? parsed.message ?? text;
+  } catch {}
+  message = String(message).replace(/\s+/g, " ").slice(0, 160);
+  return message ? `HTTP ${status} : ${message}` : `HTTP ${status}`;
+}
+
 /** A sign-in error: the user retries the whole sign-in. */
 async function tokens<T>(res: Response, label: string): Promise<T> {
   if (res.ok) return (await res.json()) as T;
-  console.warn("provider token error", label, res.status, (await res.text()).slice(0, 300));
-  if (res.status >= 500) throw new ApiError(502, "provider_down", `${label} ne répond pas. Réessaie plus tard.`);
-  throw new ApiError(400, "provider_refused", `${label} a refusé la connexion. Recommence la connexion.`);
+  const detail = (await res.text()).slice(0, 2000);
+  console.warn("provider token error", label, res.status, detail.slice(0, 300));
+  const why = reason(res.status, detail);
+  if (res.status >= 500) throw new ApiError(502, "provider_down", `${label} ne répond pas (${why}). Réessaie plus tard.`);
+  throw new ApiError(400, "provider_refused", `${label} a refusé la connexion (${why}). Recommence la connexion.`);
 }
 
 /** The code from a pasted callback URL, or Claude's "code#state". */
@@ -563,17 +579,12 @@ async function mistralModels(env: ProvidersEnv, user: User) {
 }
 
 function upstreamError(label: string, status: number, detail: string): ApiError {
-  let message = "";
-  try {
-    const parsed = JSON.parse(detail) as { error?: { message?: string } | string; detail?: string; message?: string };
-    message = (typeof parsed.error === "string" ? parsed.error : parsed.error?.message) ?? parsed.detail ?? parsed.message ?? "";
-  } catch {
-    message = detail;
-  }
-  message = String(message).slice(0, 240);
-  if (status === 401 || status === 403) return new ApiError(401, "provider_auth", `${label} refuse l'accès. Reconnecte ${label} dans les réglages.`);
-  if (status === 429) return new ApiError(429, "provider_limit", `Limite de ton abonnement ${label} atteinte. Réessaie plus tard ou change de modèle.`);
-  return new ApiError(502, "provider_error", message ? `${label} : ${message}` : `${label} a répondu ${status}.`);
+  console.warn("provider call error", label, status, detail.slice(0, 300));
+  const why = reason(status, detail);
+  if (detail.trim().startsWith("<")) return new ApiError(502, "provider_blocked", `${label} bloque les appels du serveur Claake (${why}).`);
+  if (status === 401 || status === 403) return new ApiError(401, "provider_auth", `${label} refuse l'accès (${why}). Reconnecte ${label} dans les réglages.`);
+  if (status === 429) return new ApiError(429, "provider_limit", `Limite de ton abonnement ${label} atteinte (${why}). Réessaie plus tard ou change de modèle.`);
+  return new ApiError(502, "provider_error", `${label} : ${why}.`);
 }
 
 /** Relays one model call and streams the provider's answer back unchanged. */

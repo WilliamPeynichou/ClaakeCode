@@ -252,6 +252,17 @@ test("Claude: an expiring token is refreshed, a refused one is refreshed and ret
   const limited = await chat(api, "anthropic", { model: "claude-sonnet-5-5", messages: [] });
   assert.equal(limited.status, 429);
   assert.match(limited.body.error.message, /Limite de ton abonnement Claude/);
+
+  // Errors say why: the status and the provider's own message, or that a web page answered instead.
+  providers.state.reject = { provider: "anthropic", status: 403, body: { error: { message: "OAuth token not allowed" } } };
+  const refused = await chat(api, "anthropic", { model: "claude-sonnet-5-5", messages: [] });
+  assert.equal(refused.status, 401);
+  assert.match(refused.body.error.message, /HTTP 403 : OAuth token not allowed/);
+  providers.state.reject = { provider: "anthropic", status: 403, body: "<!DOCTYPE html><title>Just a moment...</title>", type: "text/html" };
+  const blocked = await chat(api, "anthropic", { model: "claude-sonnet-5-5", messages: [] });
+  assert.equal(blocked.status, 502);
+  assert.equal(blocked.body.error.code, "provider_blocked");
+  assert.match(blocked.body.error.message, /bloque les appels du serveur/);
 });
 
 test("subscriptions are private to their user", async () => {

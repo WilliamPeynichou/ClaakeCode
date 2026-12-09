@@ -33,9 +33,9 @@ export function startFakeProviders(port) {
       calls.push({ method: req.method, path, headers: req.headers, json, form });
       const modelCall = (provider) => {
         if (state.reject && state.reject.provider === provider) {
-          const { status } = state.reject;
+          const { status, body, type } = state.reject;
           state.reject = null;
-          reply(res, status, { error: { message: "refused by fake" } });
+          reply(res, status, body ?? { error: { message: "refused by fake" } }, type);
           return false;
         }
         if (!bearer(req, provider)) {
