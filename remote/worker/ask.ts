@@ -2,12 +2,18 @@
 // Claake Ask API (/v1): GitHub sign-in, projects, conversations, messages and documents, stored in D1.
 // The phone calls OpenRouter itself, with the user's own key. Subscriptions (Claude, ChatGPT…) go through
 // /v1/providers, which keeps their credentials encrypted and relays the model calls.
-import { handleAccounts, issueDesktopCode, validDesktopNonce } from "./accounts";
+import { handleAccounts, isSuperAdmin, issueDesktopCode, validDesktopNonce } from "./accounts";
 import { handleTickets } from "./tickets";
 import { handleProviders, type ProvidersEnv } from "./providers";
 
 export interface AskEnv extends ProvidersEnv {
   DB: D1Database;
+  TICKET_EVENTS: DurableObjectNamespace<import("./ticket-events").TicketEvents>;
+  VAPID_PUBLIC_KEY?: string;
+  VAPID_PRIVATE_KEY?: string;
+  VAPID_SUBJECT?: string;
+  /** Local integration tests only; registration also requires a loopback request origin. */
+  TICKET_PUSH_TEST_ORIGIN?: string;
   GITHUB_CLIENT_ID?: string;
   GITHUB_CLIENT_SECRET?: string;
   /** Comma-separated GitHub logins allowed in the beta (a secret, so testers stay out of the repo). */
@@ -177,6 +183,14 @@ async function currentUser(env: AskEnv, request: Request): Promise<User | null> 
   // Testers removed from the allowlist lose access at once.
   if (!row || !allowed(env, row.login)) return null;
   return { id: row.id, login: row.login, name: row.name, avatarUrl: row.avatar_url };
+}
+
+/** Reuses the Ask session and its allowlist; admin status always comes from the numeric GitHub id. */
+export async function currentTicketAdmin(env: AskEnv, request: Request): Promise<{ id: string; isAdmin: boolean } | null> {
+  const user = await currentUser(env, request);
+  if (!user) return null;
+  const row = await env.DB.prepare("SELECT github_id FROM users WHERE id = ?").bind(user.id).first<{ github_id: number }>();
+  return row ? { id: user.id, isAdmin: isSuperAdmin(env, row.github_id) } : null;
 }
 
 async function signOut(env: AskEnv, request: Request): Promise<Response> {

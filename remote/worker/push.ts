@@ -99,14 +99,22 @@ export async function encryptPayload(subscription: PushSubscription, plaintext: 
   return concat(salt, recordSize, Uint8Array.of(asPublic.length), asPublic, record);
 }
 
+/** The status is kept so callers can drop expired subscriptions; the push service's body is not logged. */
+export class PushDeliveryError extends Error {
+  constructor(readonly status: number) {
+    super(`push service answered ${status}`);
+  }
+}
+
 export async function sendPush(
   subscription: PushSubscription,
-  payload: { title: string; body: string; conversationId: string | null; workspaceId: string | null },
+  payload: { title: string; body: string; conversationId: string | null; workspaceId: string | null; ticketId?: string },
   vapid: VapidConfig,
 ): Promise<void> {
   const body = await encryptPayload(subscription, enc.encode(JSON.stringify(payload)));
   const response = await fetch(subscription.endpoint, {
     method: "POST",
+    redirect: "manual",
     headers: {
       Authorization: await vapidAuthorization(subscription.endpoint, vapid),
       "Content-Encoding": "aes128gcm",
@@ -117,6 +125,6 @@ export async function sendPush(
     body,
   });
   if (!response.ok) {
-    throw new Error(`push service answered ${response.status} ${await response.text()}`);
+    throw new PushDeliveryError(response.status);
   }
 }

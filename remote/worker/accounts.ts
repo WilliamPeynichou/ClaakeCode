@@ -2,6 +2,7 @@
 // Desktop accounts: one-time sign-in codes, Bearer tokens and the super admin check.
 // The GitHub dance itself lives in ask.ts; these routes are called by the desktop app (no cookie, no Origin).
 import { ApiError, body, now, ok, randomToken, sha256, type AskEnv } from "./ask";
+import { revokeTicketEvents } from "./ticket-events";
 
 const CODE_SECONDS = 60;
 const TOKEN_DAYS = 90;
@@ -76,7 +77,11 @@ async function exchangeCode(env: AskEnv, request: Request): Promise<Response> {
 
 async function logout(env: AskEnv, request: Request): Promise<Response> {
   const token = bearerToken(request);
-  if (token) await env.DB.prepare("DELETE FROM desktop_tokens WHERE token_hash = ?").bind(await sha256(token)).run();
+  if (token) {
+    const hash = await sha256(token);
+    await env.DB.prepare("DELETE FROM desktop_tokens WHERE token_hash = ?").bind(hash).run();
+    await revokeTicketEvents(env, hash);
+  }
   return ok({ signedOut: true });
 }
 

@@ -2,6 +2,8 @@
 // Support tickets (bug reports and contact messages) from the desktop app, and the admin routes to handle them.
 import { requireAccount, bearerToken, type Account } from "./accounts";
 import { ApiError, body, newId, now, ok, randomToken, sha256, type AskEnv } from "./ask";
+import { broadcastTicket, issueTicketUpgrade, ticketEvents } from "./ticket-events";
+import { handleTicketPush, notifyTicketAdmins } from "./ticket-push";
 
 const STATUSES = ["new", "seen", "in_progress", "resolved", "rejected"] as const;
 const DAY_MS = 86_400_000;
@@ -119,6 +121,8 @@ async function createTicket(env: AskEnv, request: Request): Promise<Response> {
     ),
   ]);
   const row = await env.DB.prepare("SELECT * FROM tickets WHERE id = ?").bind(id).first<TicketRow>();
+  await broadcastTicket(env, id);
+  await notifyTicketAdmins(env, id);
   return ok({ ticket: publicTicket(row!), ...(accessKey ? { accessKey } : {}) }, 201);
 }
 
@@ -152,6 +156,7 @@ async function addMessage(env: AskEnv, request: Request, ticketId: string, sende
     env.DB.prepare("INSERT INTO ticket_messages (id, ticket_id, sender, text, created_at) VALUES (?, ?, ?, ?, ?)").bind(id, ticketId, sender, text, at),
     env.DB.prepare("UPDATE tickets SET updated_at = ? WHERE id = ?").bind(at, ticketId),
   ]);
+  await broadcastTicket(env, ticketId);
   return ok({ message: { id, from: sender, text, createdAtMs: at } }, 201);
 }
 
@@ -179,6 +184,7 @@ async function adminDetail(env: AskEnv, id: string) {
   if (row.status === "new") {
     await env.DB.prepare("UPDATE tickets SET status = 'seen', updated_at = ? WHERE id = ?").bind(now(), id).run();
     row = await adminRow(env, id);
+    await broadcastTicket(env, id);
   }
   const { results } = await env.DB.prepare("SELECT name, media_type, data FROM ticket_attachments WHERE ticket_id = ? ORDER BY rowid")
     .bind(id).all<{ name: string; media_type: string; data: string }>();
@@ -209,6 +215,7 @@ async function adminUpdate(env: AskEnv, request: Request, id: string) {
   }
   await env.DB.prepare("UPDATE tickets SET status = ?, fixed_in_version = ?, fix_branch = ?, messaging_enabled = ?, updated_at = ? WHERE id = ?")
     .bind(next.status, next.fixed_in_version, next.fix_branch, next.messaging_enabled, now(), id).run();
+  await broadcastTicket(env, id);
   return adminTicket(await adminRow(env, id));
 }
 
@@ -217,7 +224,12 @@ export async function handleTickets(request: Request, env: AskEnv, url: URL, par
   const method = request.method;
   const [resource, id, sub] = parts;
 
+  if (url.pathname === "/v1/admin/tickets/push") return await handleTicketPush(request, env);
+  if (url.pathname === "/v1/tickets/events/token" && method === "POST") return await issueTicketUpgrade(env, request);
+  if (url.pathname === "/v1/tickets/events" && method === "GET") return await ticketEvents(env).fetch(request);
+
   if (resource === "tickets") {
+    if (id === "events") throw new ApiError(404, "not_found", "Introuvable.");
     if (!id && method === "POST") return await createTicket(env, request);
     if (id === "mine" && !sub && method === "GET") {
       const user = await requireAccount(env, request);
