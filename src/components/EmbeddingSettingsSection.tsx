@@ -12,6 +12,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "@iconify/react";
+import { useT } from "../lib/i18n";
 import type {
   EmbeddingModel,
   EmbeddingProviderDefinition,
@@ -21,7 +22,10 @@ import type {
 import {
   EMBEDDING_PROVIDERS,
   embeddingDotTone,
+  embeddingModelDescription,
+  embeddingModelDisplayLabel,
   embeddingModelLabel,
+  embeddingProviderDescription,
   embeddingStatusLabel,
   embeddingStatusTone,
 } from "../lib/embeddingSettings";
@@ -78,6 +82,7 @@ export function EmbeddingSection({
   onToggleLocalOnly,
   onMovePriority,
 }: EmbeddingSectionProps) {
+  const t = useT().sections.embedding;
   const [selectedProviderId, setSelectedProviderId] = useState<string>(
     EMBEDDING_PROVIDERS[0]?.id ?? "",
   );
@@ -98,13 +103,13 @@ export function EmbeddingSection({
       {/* ── Header ── */}
       <header className="settings-pane__header">
         <div className="settings-pane__header-text">
-          <h1 className="settings-pane__title">Embedding</h1>
+          <h1 className="settings-pane__title">{t.title}</h1>
           <p className="settings-pane__subtitle">
             {loading
-              ? "Loading providers…"
+              ? t.loadingProviders
               : enabledCount === 0
-                ? "Enable at least one provider to activate semantic search."
-                : `${enabledCount} provider${enabledCount === 1 ? "" : "s"} active — the agent picks the best one per query.`}
+                ? t.enableOne
+                : t.activeSummary(enabledCount)}
           </p>
         </div>
         <div className="settings-pane__actions">
@@ -124,12 +129,12 @@ export function EmbeddingSection({
             onClick={onToggleLocalOnly}
             title={
               settings.localOnlyMode
-                ? "Local-only mode ON — only Ollama and local endpoints are active"
-                : "Enable local-only mode"
+                ? t.localOnlyTitleOn
+                : t.localOnlyTitleOff
             }
           >
             <Icon icon="solar:home-wifi-linear" width={13} height={13} />
-            <span>{settings.localOnlyMode ? "Local only: ON" : "Local only"}</span>
+            <span>{settings.localOnlyMode ? t.localOnlyOn : t.localOnly}</span>
           </button>
           <button
             type="button"
@@ -143,7 +148,7 @@ export function EmbeddingSection({
               width={13}
               height={13}
             />
-            <span>{saving ? "Saving…" : "Save"}</span>
+            <span>{saving ? t.saving : t.save}</span>
           </button>
         </div>
       </header>
@@ -156,7 +161,7 @@ export function EmbeddingSection({
           {enabledCount > 0 && (
             <div className="settings-pane__embedding-summary">
               <span className="settings-pane__embedding-summary-label">
-                Active embeddings
+                {t.activeEmbeddings}
               </span>
               {settings.providers
                 .filter((p) => p.enabled)
@@ -244,7 +249,7 @@ export function EmbeddingSection({
                     {/* Local badge */}
                     {def.isLocal && (
                       <span className="settings-pane__embedding-local-badge">
-                        local
+                        {t.localBadge}
                       </span>
                     )}
                     {/* Toggle */}
@@ -253,12 +258,12 @@ export function EmbeddingSection({
                       className="settings-pane__switch settings-pane__switch--mini"
                       role="switch"
                       aria-checked={enabled}
-                      aria-label={`${enabled ? "Disable" : "Enable"} ${def.name} embeddings`}
+                      aria-label={t.toggleAria(enabled, def.name)}
                       data-on={enabled ? "true" : "false"}
                       disabled={isLocalOnlyBlocked}
                       title={
                         isLocalOnlyBlocked
-                          ? "Local-only mode is active — only local providers can be enabled"
+                          ? t.toggleBlockedTitle
                           : undefined
                       }
                       onKeyDown={(e) => e.stopPropagation()}
@@ -333,7 +338,7 @@ export function EmbeddingSection({
           ) : (
             <div className="settings-pane__empty settings-pane__empty--main">
               <Icon icon="solar:layers-minimalistic-linear" width={22} height={22} />
-              <span className="settings-pane__empty-title">No provider selected</span>
+              <span className="settings-pane__empty-title">{t.noProviderSelected}</span>
             </div>
           )}
         </div>
@@ -381,6 +386,7 @@ function EmbeddingProviderDetail({
   onReindex,
   onMovePriority,
 }: EmbeddingProviderDetailProps) {
+  const t = useT().sections.embedding;
   const [apiKeyDraft, setApiKeyDraft] = useState("");
   const [apiKeyVisible, setApiKeyVisible] = useState(false);
   const [budgetDraft, setBudgetDraft] = useState(
@@ -475,7 +481,7 @@ function EmbeddingProviderDetail({
           <div>
             <div className="settings-pane__detail-title">{def.name}</div>
             <div className="settings-pane__embedding-detail-desc">
-              {def.description}
+              {embeddingProviderDescription(def)}
             </div>
           </div>
         </div>
@@ -489,18 +495,18 @@ function EmbeddingProviderDetail({
           </span>
           {def.isLocal && (
             <span className="settings-pane__chip" data-tone="pending">
-              Local
+              {t.chipLocal}
             </span>
           )}
           {reuseSource && reuseConnected && (
             <span className="settings-pane__chip" data-tone="ok">
               <span className="settings-pane__chip-dot" />
-              Credentials reused
+              {t.credentialsReused}
             </span>
           )}
           {reuseSource && !reuseConnected && (
             <span className="settings-pane__chip" data-tone="error">
-              Connect {def.credentialsSource === "openai" ? "OpenAI" : def.credentialsSource === "mistral" ? "Mistral" : "Google"} first
+              {t.connectFirst(def.credentialsSource === "openai" ? "OpenAI" : def.credentialsSource === "mistral" ? "Mistral" : "Google")}
             </span>
           )}
         </div>
@@ -514,7 +520,7 @@ function EmbeddingProviderDetail({
           <div className="settings-pane__database-warning">
             <Icon icon="solar:home-wifi-linear" width={14} height={14} />
             <span>
-              Local-only mode is active. Disable it to use {def.name}.
+              {t.localOnlyBlocked(def.name)}
             </span>
           </div>
         )}
@@ -522,11 +528,11 @@ function EmbeddingProviderDetail({
         {/* Enable toggle block */}
         <div className="settings-pane__database-block">
           <div className="settings-pane__tool-group-head">
-            <h2>Status</h2>
+            <h2>{t.statusHeading}</h2>
           </div>
           <div className="settings-pane__embedding-enable-row">
             <label className="settings-pane__embedding-enable-label">
-              <span>Enable {def.name} for semantic search</span>
+              <span>{t.enableFor(def.name)}</span>
               <button
                 type="button"
                 className="settings-pane__switch"
@@ -542,15 +548,15 @@ function EmbeddingProviderDetail({
             {status.enabled && (
               <div className="settings-pane__embedding-priority-row">
                 <span className="settings-pane__muted">
-                  Priority #{priorityIdx + 1}
+                  {t.priority(priorityIdx + 1)}
                 </span>
                 <button
                   type="button"
                   className="settings-pane__icon-btn"
                   onClick={() => onMovePriority(def.id, "up")}
                   disabled={!canMoveUp || busy}
-                  title="Increase priority (move up)"
-                  aria-label="Move up in priority"
+                  title={t.priorityUpTitle}
+                  aria-label={t.priorityUpAria}
                 >
                   <Icon icon="solar:alt-arrow-up-linear" width={13} height={13} />
                 </button>
@@ -559,8 +565,8 @@ function EmbeddingProviderDetail({
                   className="settings-pane__icon-btn"
                   onClick={() => onMovePriority(def.id, "down")}
                   disabled={!canMoveDown || busy}
-                  title="Decrease priority (move down)"
-                  aria-label="Move down in priority"
+                  title={t.priorityDownTitle}
+                  aria-label={t.priorityDownAria}
                 >
                   <Icon icon="solar:alt-arrow-down-linear" width={13} height={13} />
                 </button>
@@ -573,14 +579,14 @@ function EmbeddingProviderDetail({
         {!reuseSource && (
           <div className="settings-pane__database-block">
             <div className="settings-pane__tool-group-head">
-              <h2>API Key</h2>
-              <span>Stored encrypted in the Claake keychain</span>
+              <h2>{t.apiKey}</h2>
+              <span>{t.keyStored}</span>
             </div>
             {status.tokenConfigured && (
               <div className="settings-pane__database-summary">
                 <span className="settings-pane__chip" data-tone="ok">
                   <span className="settings-pane__chip-dot" />
-                  Key saved{status.tokenPreview ? ` (${status.tokenPreview})` : ""}
+                  {t.keySaved}{status.tokenPreview ? ` (${status.tokenPreview})` : ""}
                 </span>
               </div>
             )}
@@ -589,7 +595,7 @@ function EmbeddingProviderDetail({
             )}
             <label className="settings-pane__tool-credential">
               <span className="settings-pane__tool-credential-label">
-                {def.tokenEnvHint ?? "API Key"}
+                {def.tokenEnvHint ?? t.apiKey}
               </span>
               <div className="settings-pane__tool-credential-field">
                 <input
@@ -597,8 +603,8 @@ function EmbeddingProviderDetail({
                   value={apiKeyDraft}
                   placeholder={
                     status.tokenConfigured
-                      ? "Stored securely — paste a new key to replace"
-                      : `Paste your ${def.tokenEnvHint ?? "API key"}`
+                      ? t.pasteReplace
+                      : t.pasteYour(def.tokenEnvHint ?? t.apiKeyLower)
                   }
                   autoComplete="off"
                   spellCheck={false}
@@ -613,8 +619,8 @@ function EmbeddingProviderDetail({
                     className="settings-pane__icon-btn"
                     onClick={() => setApiKeyVisible((v) => !v)}
                     disabled={!apiKeyDraft}
-                    title={apiKeyVisible ? "Hide key" : "Show key"}
-                    aria-label={apiKeyVisible ? "Hide key" : "Show key"}
+                    title={apiKeyVisible ? t.hideKey : t.showKey}
+                    aria-label={apiKeyVisible ? t.hideKey : t.showKey}
                   >
                     <Icon
                       icon={
@@ -642,7 +648,7 @@ function EmbeddingProviderDetail({
                   width={13}
                   height={13}
                 />
-                <span>{busy ? "Saving…" : "Save key"}</span>
+                <span>{busy ? t.saving : t.saveKey}</span>
               </button>
               {status.tokenConfigured && (
                 <button
@@ -652,7 +658,7 @@ function EmbeddingProviderDetail({
                   disabled={busy}
                 >
                   <Icon icon="solar:trash-bin-trash-linear" width={13} height={13} />
-                  <span>Clear key</span>
+                  <span>{t.clearKey}</span>
                 </button>
               )}
             </div>
@@ -663,19 +669,16 @@ function EmbeddingProviderDetail({
         {reuseSource && (
           <div className="settings-pane__database-block">
             <div className="settings-pane__tool-group-head">
-              <h2>Credentials</h2>
+              <h2>{t.credentials}</h2>
             </div>
             <div className="settings-pane__database-help">
               <Icon icon="solar:key-minimalistic-linear" width={14} height={14} />
               <span>
                 {reuseSource === "ollama" ? (
-                  <>
-                    No credentials needed. Ollama runs locally and uses the
-                    endpoint already configured in Settings → Providers.
-                  </>
+                  <>{t.ollamaNoCreds}</>
                 ) : (
                   <>
-                    This provider reuses the{" "}
+                    {t.reusesPrefix}{" "}
                     <strong>
                       {reuseSource === "openai"
                         ? "OpenAI"
@@ -683,9 +686,8 @@ function EmbeddingProviderDetail({
                           ? "Mistral"
                           : "Google"}
                     </strong>{" "}
-                    credentials you already configured in{" "}
-                    <strong>Settings → Providers</strong>. No additional key
-                    required.
+                    {t.reusesMiddle}{" "}
+                    <strong>{t.reusesSettings}</strong>. {t.reusesSuffix}
                   </>
                 )}
               </span>
@@ -696,7 +698,7 @@ function EmbeddingProviderDetail({
         {/* Model selector */}
         <div className="settings-pane__database-block">
           <div className="settings-pane__tool-group-head">
-            <h2>Model</h2>
+            <h2>{t.model}</h2>
             {status.selectedModel && (
               <span>
                 {(() => {
@@ -724,8 +726,8 @@ function EmbeddingProviderDetail({
         {!def.isLocal && (
           <div className="settings-pane__database-block">
             <div className="settings-pane__tool-group-head">
-              <h2>Monthly budget cap</h2>
-              <span>Provider auto-pauses when reached</span>
+              <h2>{t.budgetTitle}</h2>
+              <span>{t.budgetHint}</span>
             </div>
             <div className="settings-pane__embedding-budget-row">
               <span className="settings-pane__embedding-budget-prefix">$</span>
@@ -735,7 +737,7 @@ function EmbeddingProviderDetail({
                 min={0}
                 step={1}
                 value={budgetDraft}
-                placeholder="No cap"
+                placeholder={t.noCap}
                 onChange={(e) => setBudgetDraft(e.target.value)}
               />
               <button
@@ -745,7 +747,7 @@ function EmbeddingProviderDetail({
                 disabled={busy}
               >
                 <Icon icon="solar:diskette-linear" width={13} height={13} />
-                <span>Set cap</span>
+                <span>{t.setCap}</span>
               </button>
               {status.budgetCap !== null && status.budgetCap !== undefined && (
                 <button
@@ -758,13 +760,13 @@ function EmbeddingProviderDetail({
                   disabled={busy}
                 >
                   <Icon icon="solar:close-circle-linear" width={13} height={13} />
-                  <span>Remove cap</span>
+                  <span>{t.removeCap}</span>
                 </button>
               )}
             </div>
             {status.budgetCap !== null && status.budgetCap !== undefined && (
               <div className="settings-pane__muted">
-                Auto-pause above ${status.budgetCap}/month
+                {t.autoPause(status.budgetCap)}
               </div>
             )}
           </div>
@@ -773,14 +775,13 @@ function EmbeddingProviderDetail({
         {/* Re-index */}
         <div className="settings-pane__database-block">
           <div className="settings-pane__tool-group-head">
-            <h2>Index</h2>
-            <span>On-demand — only changed chunks are recomputed</span>
+            <h2>{t.index}</h2>
+            <span>{t.indexHint}</span>
           </div>
           <div className="settings-pane__database-help">
             <Icon icon="solar:info-circle-linear" width={14} height={14} />
             <span>
-              Indexing runs lazily when the agent needs semantic context.
-              Use "Re-index now" to warm the cache for the current workspace.
+              {t.indexHelp}
             </span>
           </div>
           <div className="settings-pane__prod-auth-actions">
@@ -793,8 +794,8 @@ function EmbeddingProviderDetail({
               disabled={busy || !status.enabled}
               title={
                 !status.enabled
-                  ? "Enable this provider first"
-                  : "Re-index the workspace using this embedding provider"
+                  ? t.enableFirst
+                  : t.reindexTitle
               }
             >
               <Icon
@@ -808,10 +809,10 @@ function EmbeddingProviderDetail({
               />
               <span>
                 {busy
-                  ? "Indexing…"
+                  ? t.indexing
                   : confirmReindex
-                    ? "Confirm re-index?"
-                    : "Re-index now"}
+                    ? t.confirmReindex
+                    : t.reindexNow}
               </span>
             </button>
           </div>
@@ -842,15 +843,17 @@ function EmbeddingModelCard({
       onClick={onSelect}
       aria-pressed={selected}
     >
-      <span className="settings-pane__embedding-model-name">{model.label}</span>
+      <span className="settings-pane__embedding-model-name">
+        {embeddingModelDisplayLabel(model)}
+      </span>
       {model.dimensions > 0 && (
         <span className="settings-pane__embedding-model-dim">
           {model.dimensions}d
         </span>
       )}
-      {model.description && (
+      {embeddingModelDescription(model) && (
         <span className="settings-pane__embedding-model-desc">
-          {model.description}
+          {embeddingModelDescription(model)}
         </span>
       )}
     </button>

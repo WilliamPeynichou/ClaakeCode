@@ -10,6 +10,7 @@ import type {
   DatabaseSslMode,
   DatabaseSupabaseRestConfig,
 } from "../types";
+import { messages } from "./i18n";
 
 const DATABASE_ENGINES: DatabaseEngine[] = [
   "postgres",
@@ -70,6 +71,7 @@ export type EnvDatabaseDetection = {
  * Never returns raw secrets in `preview`.
  */
 export function parseEnvForDatabaseSources(input: string): EnvDatabaseDetection[] {
+  const t = messages().sections.database;
   const detections: EnvDatabaseDetection[] = [];
   if (typeof input !== "string" || input.trim().length === 0) {
     return detections;
@@ -113,7 +115,7 @@ export function parseEnvForDatabaseSources(input: string): EnvDatabaseDetection[
     detections.push({
       engine: "supabaseRest",
       suggestedName: "Supabase",
-      preview: `Supabase REST → ${supabaseUrl}${supabaseAnon ? " (anon key)" : ""}${supabaseService ? " · service role" : ""}`,
+      preview: `Supabase REST → ${supabaseUrl}${supabaseAnon ? t.previewAnonKey : ""}${supabaseService ? t.previewServiceRole : ""}`,
       prefill: {
         engine: "supabaseRest",
         supabaseRest: {
@@ -133,7 +135,7 @@ export function parseEnvForDatabaseSources(input: string): EnvDatabaseDetection[
       detections.push({
         engine: "postgres",
         suggestedName: friendlyNameFromKey(key, "Postgres"),
-        preview: `Postgres → ${redactConnectionString(value)} (from ${key})`,
+        preview: `Postgres → ${redactConnectionString(value)} ${t.previewFrom(key)}`,
         prefill: {
           engine: "postgres",
           credentialMode: "connectionString",
@@ -146,7 +148,7 @@ export function parseEnvForDatabaseSources(input: string): EnvDatabaseDetection[
       detections.push({
         engine: "mysql",
         suggestedName: friendlyNameFromKey(key, "MySQL"),
-        preview: `MySQL → ${redactConnectionString(value)} (from ${key})`,
+        preview: `MySQL → ${redactConnectionString(value)} ${t.previewFrom(key)}`,
         prefill: {
           engine: "mysql",
           credentialMode: "connectionString",
@@ -159,7 +161,7 @@ export function parseEnvForDatabaseSources(input: string): EnvDatabaseDetection[
       detections.push({
         engine: "mssql",
         suggestedName: friendlyNameFromKey(key, "MSSQL"),
-        preview: `MSSQL → ${redactConnectionString(value)} (from ${key})`,
+        preview: `MSSQL → ${redactConnectionString(value)} ${t.previewFrom(key)}`,
         prefill: {
           engine: "mssql",
           credentialMode: "connectionString",
@@ -172,7 +174,7 @@ export function parseEnvForDatabaseSources(input: string): EnvDatabaseDetection[
       detections.push({
         engine: "sqlite",
         suggestedName: friendlyNameFromKey(key, "SQLite"),
-        preview: `SQLite → ${value} (from ${key})`,
+        preview: `SQLite → ${value} ${t.previewFrom(key)}`,
         prefill: {
           engine: "sqlite",
           sqlite: { filePath: value, createIfMissing: false },
@@ -263,7 +265,7 @@ function redactConnectionString(value: string): string {
     if (url.username) url.username = `${url.username.slice(0, 2)}***`;
     return url.toString();
   } catch {
-    return "(masked connection string)";
+    return messages().sections.database.maskedConnectionString;
   }
 }
 
@@ -353,20 +355,21 @@ export function normalizeDatabaseSource(
 }
 
 export function validateDatabaseSettings(settings: DatabaseSettings): void {
+  const t = messages().sections.database;
   const seenNames = new Set<string>();
   for (const source of settings.sources) {
     const name = source.name.trim();
-    if (!name) throw new Error("Every database source needs a name.");
+    if (!name) throw new Error(t.errNameRequired);
     const key = name.toLowerCase();
     if (seenNames.has(key)) {
-      throw new Error(`Database source names must be unique: ${name}`);
+      throw new Error(t.errNameUnique(name));
     }
     seenNames.add(key);
     if (source.defaultRowLimit < 1) {
-      throw new Error(`${name}: default row limit must be at least 1.`);
+      throw new Error(t.errRowLimit(name));
     }
     if (source.defaultTimeoutMs < 100) {
-      throw new Error(`${name}: timeout must be at least 100 ms.`);
+      throw new Error(t.errTimeout(name));
     }
   }
 }
@@ -455,11 +458,12 @@ export function sourceStatusTone(
 }
 
 export function sourceStatusLabel(source: DatabaseSourceConfig): string {
-  if (!source.enabled) return "disabled";
+  const t = messages().sections.database;
+  if (!source.enabled) return t.statusDisabled;
   const status = source.lastConnectionStatus.status;
-  if (status === "ok") return "OK";
-  if (status === "error") return "error";
-  return "not tested";
+  if (status === "ok") return t.statusOk;
+  if (status === "error") return t.statusError;
+  return t.statusNotTested;
 }
 
 export function connectionStringPlaceholder(engine: DatabaseEngine): string {

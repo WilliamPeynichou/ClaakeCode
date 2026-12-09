@@ -15,6 +15,7 @@ import type {
   EmbeddingProviderStatus,
   EmbeddingSettings,
 } from "../types";
+import { messages } from "./i18n";
 
 // ---------------------------------------------------------------------------
 // Events
@@ -270,17 +271,57 @@ export function embeddingStatusLabel(
   status: EmbeddingConnectionStatus,
   enabled: boolean,
 ): string {
-  if (!enabled) return "Disabled";
+  const t = messages().sections.embedding;
+  if (!enabled) return t.statusDisabled;
   switch (status) {
     case "connected":
-      return "Connected";
+      return t.statusConnected;
     case "connecting":
-      return "Connecting…";
+      return t.statusConnecting;
     case "error":
-      return "Needs attention";
+      return t.statusError;
     default:
-      return "Not connected";
+      return t.statusNotConnected;
   }
+}
+
+export function embeddingProviderDescription(
+  provider: EmbeddingProviderDefinition,
+): string {
+  const t = messages().sections.embedding;
+  const byId: Record<string, string> = {
+    openai: t.descOpenai,
+    voyage: t.descVoyage,
+    cohere: t.descCohere,
+    mistral: t.descMistral,
+    google: t.descGoogle,
+    ollama: t.descOllama,
+    custom: t.descCustom,
+  };
+  return byId[provider.id] ?? provider.description;
+}
+
+export function embeddingModelDescription(model: EmbeddingModel): string | undefined {
+  const t = messages().sections.embedding;
+  const byId: Record<string, string> = {
+    "text-embedding-3-small": t.modelFast,
+    "text-embedding-3-large": t.modelHighest,
+    "voyage-3": t.modelGeneral,
+    "voyage-code-3": t.modelCode,
+    "embed-english-v3.0": t.modelEnglish,
+    "embed-multilingual-v3.0": t.modelMultilingual,
+    "mistral-embed": t.modelGeneral,
+    "text-embedding-004": t.modelStable,
+    "gemini-embedding-exp-03-07": t.modelExperimental,
+    "nomic-embed-text": t.modelLocalFast,
+    "mxbai-embed-large": t.modelLocalQuality,
+    custom: t.modelCustomDesc,
+  };
+  return byId[model.id] ?? model.description;
+}
+
+export function embeddingModelDisplayLabel(model: EmbeddingModel): string {
+  return model.id === "custom" ? messages().sections.embedding.modelCustomLabel : model.label;
 }
 
 export function embeddingDotTone(
@@ -294,8 +335,11 @@ export function embeddingModelLabel(
   provider: EmbeddingProviderDefinition,
   modelId: string | null,
 ): string {
-  if (!modelId) return provider.models[0]?.label ?? "—";
-  return provider.models.find((m) => m.id === modelId)?.label ?? modelId;
+  const model = modelId
+    ? provider.models.find((m) => m.id === modelId)
+    : provider.models[0];
+  if (model) return embeddingModelDisplayLabel(model);
+  return modelId ?? "—";
 }
 
 export function embeddingModelDimensions(

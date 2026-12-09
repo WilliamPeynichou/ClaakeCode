@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Icon } from "@iconify/react";
 import type { TypeSafeSettings } from "../types";
+import { useT } from "../lib/i18n";
 
 type Props = {
   settings: TypeSafeSettings | null;
@@ -14,6 +15,7 @@ type Props = {
 };
 
 export function TypeSafeSection({ settings, loading, saving, status, onRefresh, onSave, onClear, workspacePath }: Props) {
+  const t = useT().sections.typeSafe;
   const [token, setToken] = useState("");
   const activationKey = `claakecode:typesafe:enabled:${workspacePath}`;
   const [enabled, setEnabled] = useState(() => {
@@ -51,36 +53,36 @@ export function TypeSafeSection({ settings, loading, saving, status, onRefresh, 
         <div className="settings-pane__header-text">
           <h2 className="settings-pane__title">TypeSafe / Jev</h2>
           <p className="settings-pane__subtitle">
-            Optional API key for building software with TypeSafe System One models. Claake Code stores it locally but never uses it automatically.
+            {t.subtitle}
           </p>
         </div>
         <button type="button" className="settings-pane__btn" disabled={loading || saving} onClick={onRefresh}>
-          <Icon icon="solar:refresh-linear" width={16} /> Refresh
+          <Icon icon="solar:refresh-linear" width={16} /> {t.refresh}
         </button>
       </header>
 
       <div className="settings-pane__database-block">
         <div className="settings-pane__detail-head">
           <div>
-            <div className="settings-pane__detail-title">API key</div>
+            <div className="settings-pane__detail-title">{t.apiKey}</div>
             <p className="settings-pane__database-help">
-              {configured ? `Configured (${settings?.tokenPreview ?? "masked"}). The raw key is never displayed.` : "Not configured. Get a key from the TypeSafe console."}
+              {configured ? t.configuredHelp(settings?.tokenPreview ?? t.masked) : t.notConfiguredHelp}
             </p>
           </div>
           <span className="settings-pane__chip">
             <span className="settings-pane__chip-dot" data-active={configured ? "true" : "false"} />
-            {configured ? "Configured" : "Optional"}
+            {configured ? t.chipConfigured : t.chipOptional}
           </span>
         </div>
 
         <div className="settings-pane__prod-form">
           <label className="settings-pane__tool-credential">
-            <span>TypeSafe API key</span>
+            <span>{t.keyLabel}</span>
             <input
               type="password"
               autoComplete="off"
               spellCheck={false}
-              placeholder={configured ? "Paste a new key to replace the saved one" : "Paste your TypeSafe API key"}
+              placeholder={configured ? t.placeholderReplace : t.placeholderNew}
               value={token}
               disabled={saving}
               onChange={(event) => setToken(event.target.value)}
@@ -93,11 +95,11 @@ export function TypeSafeSection({ settings, loading, saving, status, onRefresh, 
               disabled={saving || token.trim().length === 0}
               onClick={() => { onSave(token); setToken(""); }}
             >
-              {saving ? "Saving…" : configured ? "Replace key" : "Save key"}
+              {saving ? t.saving : configured ? t.replaceKey : t.saveKey}
             </button>
-            {configured ? <button type="button" className="settings-pane__btn" disabled={saving} onClick={onClear}>Remove key</button> : null}
-            <a className="settings-pane__btn" href={settings?.consoleUrl ?? "https://console.typesafe.ai/keys"} target="_blank" rel="noreferrer">Get a key</a>
-            <a className="settings-pane__btn" href={settings?.docsUrl ?? "https://docs.typesafe.ai"} target="_blank" rel="noreferrer">Documentation</a>
+            {configured ? <button type="button" className="settings-pane__btn" disabled={saving} onClick={onClear}>{t.removeKey}</button> : null}
+            <a className="settings-pane__btn" href={settings?.consoleUrl ?? "https://console.typesafe.ai/keys"} target="_blank" rel="noreferrer">{t.getKey}</a>
+            <a className="settings-pane__btn" href={settings?.docsUrl ?? "https://docs.typesafe.ai"} target="_blank" rel="noreferrer">{t.documentation}</a>
           </div>
         </div>
 
@@ -105,20 +107,20 @@ export function TypeSafeSection({ settings, loading, saving, status, onRefresh, 
           <div className="settings-pane__database-block">
             <div className="settings-pane__detail-head">
               <div>
-                <div className="settings-pane__detail-title">Jev for this project</div>
+                <div className="settings-pane__detail-title">{t.jevTitle}</div>
                 <p className="settings-pane__database-help">
-                  {enabled ? "Enabled for the current project." : "Enable Jev when you want to use TypeSafe in this project."}
+                  {enabled ? t.jevEnabledHelp : t.jevDisabledHelp}
                 </p>
               </div>
               <button type="button" className="settings-pane__btn settings-pane__btn--primary" onClick={toggleEnabled}>
-                {enabled ? "Disable Jev" : "Enable Jev for this project"}
+                {enabled ? t.disableJev : t.enableJev}
               </button>
             </div>
           </div>
         ) : null}
 
         <p className="settings-pane__database-help">
-          Stored in a separate local file with Unix 0600 permissions. It is not encrypted at rest and is not injected into terminals, tools, or agent runs.
+          {t.storage}
         </p>
         {status ? <p className="settings-pane__status">{status}</p> : null}
       </div>

@@ -6,6 +6,7 @@ import type {
   ProdProviderRuntimeStatus,
   ProdSettings,
 } from "../types";
+import { messages } from "./i18n";
 
 export const PROD_SETTINGS_CHANGED_EVENT = "claakecode:prod-settings-changed";
 
@@ -286,17 +287,18 @@ export function defaultProdProviderStatus(providerId: ProdProviderId | string): 
 }
 
 export function prodCliLabel(status: ProdCliStatus): string {
+  const t = messages().sections.prod;
   switch (status) {
     case "checking":
-      return "Checking CLI";
+      return t.cliChecking;
     case "installed":
-      return "CLI installed";
+      return t.cliInstalled;
     case "missing":
-      return "CLI missing";
+      return t.cliMissing;
     case "error":
-      return "CLI error";
+      return t.cliError;
     default:
-      return "CLI unknown";
+      return t.cliUnknown;
   }
 }
 
@@ -315,17 +317,18 @@ export function prodCliTone(status: ProdCliStatus): "ok" | "pending" | "error" |
 }
 
 export function prodAuthLabel(status: ProdAuthStatus): string {
+  const t = messages().sections.prod;
   switch (status) {
     case "checking":
-      return "Checking auth";
+      return t.authChecking;
     case "connected":
-      return "Connected";
+      return t.authConnected;
     case "disconnected":
-      return "Not connected";
+      return t.authDisconnected;
     case "error":
-      return "Auth error";
+      return t.authError;
     default:
-      return "Auth unknown";
+      return t.authUnknown;
   }
 }
 

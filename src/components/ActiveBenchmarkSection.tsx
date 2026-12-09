@@ -1,11 +1,13 @@
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { useEffect, useState } from "react";
 import { api, type BenchmarkRun } from "../lib/ipc";
+import { language, useT } from "../lib/i18n";
 
-const fmt = (n: number) => n.toLocaleString("fr-FR", { maximumFractionDigits: 4 });
+const fmt = (n: number) => n.toLocaleString(language() === "fr" ? "fr-FR" : "en-US", { maximumFractionDigits: 4 });
 type Progress = { runId: string; completed: number; total: number; status: string; estimatedCostUsd: number };
 
 export function ActiveBenchmarkSection() {
+  const t = useT().sections.activeBenchmark;
   const [runs, setRuns] = useState<BenchmarkRun[]>([]);
   const [providerId, setProviderId] = useState("");
   const [modelId, setModelId] = useState("");
@@ -29,21 +31,21 @@ export function ActiveBenchmarkSection() {
     } catch (e) { setError(String(e)); } finally { setBusy(false); }
   };
   return <section className="active-benchmark" aria-labelledby="active-benchmark-title">
-    <h2 id="active-benchmark-title">Benchmark actif · benchmark-v1</h2>
-    <p className="python-runtime__muted">Suite fixe de tâches sans outils. Les appels fournisseurs peuvent être payants. Aucun lancement automatique ; résultats conservés séparément de l’usage réel.</p>
+    <h2 id="active-benchmark-title">{t.title}</h2>
+    <p className="python-runtime__muted">{t.intro}</p>
     <div className="active-benchmark__form">
-      <label>Provider ID<input value={providerId} onChange={(e) => setProviderId(e.target.value)} placeholder="ex. openai" /></label>
-      <label>Model ID<input value={modelId} onChange={(e) => setModelId(e.target.value)} placeholder="ID exact du catalogue configuré" /></label>
-      <label>Budget estimatif USD<input type="number" min="0.000001" step="0.01" value={budget} onChange={(e) => setBudget(e.target.value)} /></label>
-      <label>Répétitions<input type="number" min="1" max="10" value={repetitions} onChange={(e) => setRepetitions(e.target.value)} /></label>
-      <label>Tokens max / cas<input type="number" min="1" max="4096" value={maxTokens} onChange={(e) => setMaxTokens(e.target.value)} /></label>
+      <label>{t.providerId}<input value={providerId} onChange={(e) => setProviderId(e.target.value)} placeholder={t.providerIdPlaceholder} /></label>
+      <label>{t.modelId}<input value={modelId} onChange={(e) => setModelId(e.target.value)} placeholder={t.modelIdPlaceholder} /></label>
+      <label>{t.budget}<input type="number" min="0.000001" step="0.01" value={budget} onChange={(e) => setBudget(e.target.value)} /></label>
+      <label>{t.repetitions}<input type="number" min="1" max="10" value={repetitions} onChange={(e) => setRepetitions(e.target.value)} /></label>
+      <label>{t.maxTokens}<input type="number" min="1" max="4096" value={maxTokens} onChange={(e) => setMaxTokens(e.target.value)} /></label>
     </div>
-    <p>Estimation avant lancement : indisponible ici. Le backend exige des tarifs configurés et vérifie une réservation estimative. Ce budget ne garantit pas un plafond de facture : les tarifs et limites appliqués par le fournisseur peuvent différer. Budget estimatif choisi : {fmt(Number(budget) || 0)} USD.</p>
+    <p>{t.estimate(fmt(Number(budget) || 0))}</p>
     {error && <p role="alert" className="python-runtime__error">{error}</p>}
-    {confirm ? <div><p role="alert">Confirmation explicite : exécuter {Number(repetitions) * 3} requêtes au plus sur {providerId}/{modelId}, avec budget estimatif de {fmt(Number(budget) || 0)} USD (plafond de facture non garanti) ?</p><button type="button" disabled={busy || !selected} onClick={() => void launch()}>Confirmer et lancer</button><button type="button" onClick={() => setConfirm(false)}>Annuler</button></div> : <button type="button" disabled={busy || !selected || Number(budget) <= 0} onClick={() => setConfirm(true)}>Préparer le lancement</button>}
-    {progress && <div role="status"><p>Progression : {progress.completed}/{progress.total} · {progress.status} · estimé {fmt(progress.estimatedCostUsd)} USD</p>{progress.status === "running" && <button type="button" onClick={() => void api.stopActiveBenchmark(progress.runId).catch((e) => setError(String(e)))}>Arrêter</button>}</div>}
-    <h3>Historique du benchmark</h3>
-    {!runs.length ? <p className="python-runtime__muted">Aucun résultat benchmark enregistré.</p> : <div className="model-stats__table-wrap"><table className="model-stats__table"><thead><tr><th>Modèle / suite</th><th>Statut</th><th>Cas terminés</th><th>Tokens</th><th>Coût estimé USD</th><th>TTFT médian</th><th>Débit sortie médian</th><th>Vérifications</th></tr></thead><tbody>{runs.map((r) => <tr key={r.runId}><th>{r.provider}/{r.model}<small>{r.suiteVersion}</small></th><td>{r.status}</td><td>{r.completedCases}/{r.totalCases}</td><td>{fmt(r.inputTokens + r.outputTokens)}</td><td>{fmt(r.estimatedCost)}</td><td>{r.medianTtftMs == null ? "—" : `${fmt(r.medianTtftMs)} ms`}</td><td>{r.medianOutputTokensPerSecond == null ? "—" : fmt(r.medianOutputTokensPerSecond)}</td><td>{r.verifiedChecks}</td></tr>)}</tbody></table></div>}
-    <p className="python-runtime__muted">N limité à la suite et aux répétitions indiquées; tâches, paramètres et fournisseur influencent les résultats. Pas de classement d’usage réel ni de qualité générale.</p>
+    {confirm ? <div><p role="alert">{t.confirmText(Number(repetitions) * 3, `${providerId}/${modelId}`, fmt(Number(budget) || 0))}</p><button type="button" disabled={busy || !selected} onClick={() => void launch()}>{t.confirmLaunch}</button><button type="button" onClick={() => setConfirm(false)}>{t.cancel}</button></div> : <button type="button" disabled={busy || !selected || Number(budget) <= 0} onClick={() => setConfirm(true)}>{t.prepare}</button>}
+    {progress && <div role="status"><p>{t.progress(progress.completed, progress.total, progress.status, fmt(progress.estimatedCostUsd))}</p>{progress.status === "running" && <button type="button" onClick={() => void api.stopActiveBenchmark(progress.runId).catch((e) => setError(String(e)))}>{t.stop}</button>}</div>}
+    <h3>{t.history}</h3>
+    {!runs.length ? <p className="python-runtime__muted">{t.empty}</p> : <div className="model-stats__table-wrap"><table className="model-stats__table"><thead><tr><th>{t.colModelSuite}</th><th>{t.colStatus}</th><th>{t.colCases}</th><th>{t.colTokens}</th><th>{t.colCost}</th><th>{t.colTtft}</th><th>{t.colSpeed}</th><th>{t.colChecks}</th></tr></thead><tbody>{runs.map((r) => <tr key={r.runId}><th>{r.provider}/{r.model}<small>{r.suiteVersion}</small></th><td>{r.status}</td><td>{r.completedCases}/{r.totalCases}</td><td>{fmt(r.inputTokens + r.outputTokens)}</td><td>{fmt(r.estimatedCost)}</td><td>{r.medianTtftMs == null ? "—" : `${fmt(r.medianTtftMs)} ms`}</td><td>{r.medianOutputTokensPerSecond == null ? "—" : fmt(r.medianOutputTokensPerSecond)}</td><td>{r.verifiedChecks}</td></tr>)}</tbody></table></div>}
+    <p className="python-runtime__muted">{t.note}</p>
   </section>;
 }
