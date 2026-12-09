@@ -5,7 +5,7 @@
 - Plateformes : macOS, Windows et Linux.
 - RLM Prime est expérimental et disponible sur macOS, Windows et Linux. Sous Windows, son outil bash() demande Git for Windows. Il utilise un Python persistant et un worktree Git ; un dépôt avec au moins un commit est requis. Un worktree n’est pas un bac à sable de sécurité.
 - Les modèles nécessitent vos accès fournisseur ; les requêtes et le contexte utile sont envoyés aux services configurés.
-- Version 0.5.0 : desktop en français et anglais, choix dans Réglages > À propos, voix liée à la langue choisie. Suivi de la version Claude Code. La web app iPhone reste en français. Les accès par abonnement mobile peuvent être bloqués par le fournisseur (HTTP 403 ChatGPT observé) ; clés API disponibles, facturées séparément. Comptes, tickets, Factory et relais ChatGPT via le Mac ne font pas partie de cette version desktop.
+- Version 0.6.0 : connexion GitHub (Réglages > Compte), tickets de support avec journaux expurgés et suivi en direct, statut de correction comparé à votre version, outils admin (réponse, « Corriger » avec la skill /fix-bug), skills /nouveau-projet et /factory-finances. Claake Ask : abonnement ChatGPT via le Mac appairé et clés API Claude, ChatGPT, Gemini et Grok ; notification iPhone des nouveaux tickets pour les admins.
 
 ## Page unique
 
@@ -15,7 +15,7 @@
 - [Outils, skills et MCP](https://claakecode-web.vercel.app/#outils)
 - [RLM Prime et limites](https://claakecode-web.vercel.app/#rlm)
 - [Leçons et mesures](https://claakecode-web.vercel.app/#apprentissage)
-- [Version 0.5.0 : français et anglais](https://claakecode-web.vercel.app/#version)
+- [Version 0.6.0 : compte GitHub et tickets de support](https://claakecode-web.vercel.app/#version)
 - [Questions fréquentes](https://claakecode-web.vercel.app/#faq)
 - [Téléchargements](https://claakecode-web.vercel.app/#telecharger)
 
