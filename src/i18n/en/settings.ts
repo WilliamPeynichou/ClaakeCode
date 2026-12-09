@@ -1,2 +1,2 @@
-/** Settings pane and its sections. */
+/** Settings pane (SettingsPane.tsx). */
 export const settings = {};
