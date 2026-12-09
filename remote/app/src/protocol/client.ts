@@ -116,6 +116,7 @@ export class RemoteClient {
     this.pending.clear();
     this.failAskStreams(new Error("La connexion avec ton Mac a été arrêtée."));
     if (activeClient === this) activeClient = null;
+    this.update({ relay: "offline", mac: false });
   }
 
   /** Forgets this phone's pairing (the Mac keeps it until revoked there). */

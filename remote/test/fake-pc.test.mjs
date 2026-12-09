@@ -179,6 +179,29 @@ describe("fake Mac", () => {
     assert.ok(models.modelCatalog.length > 0 && models.providers.length > 0);
   });
 
+  test("Ask relays isolated SSE streams over the encrypted channel", async () => {
+    const status = await phone.cmd({ type: "presence", visible: true });
+    assert.deepEqual(status.askProviders, ["openai"]);
+    const ids = ["ask-one", "ask-two", "ask-denied"];
+    for (const requestId of ids) {
+      const envelope = await encryptJson(phone.key, { requestId, token: phone.session.deviceToken,
+        command: { type: "ask_provider_call", provider: requestId === "ask-denied" ? "google" : "openai",
+          body: { model: "gpt-6", instructions: "", input: [] } } });
+      phone.ws.send(JSON.stringify({ kind: "phone_cipher", deviceId: phone.session.deviceId, envelope }));
+    }
+    await phone.until(() => ids.every((id) => phone.payloads.some((p) => p.request_id === id && (p.done || p.error))));
+    for (const id of ids.slice(0, 2)) {
+      const frames = phone.payloads.filter((p) => p.type === "ask_provider_stream" && p.request_id === id);
+      assert.equal(frames.at(-1).done, true);
+      const sse = Buffer.concat(frames.filter((p) => p.chunk).map((p) => Buffer.from(p.chunk, "base64"))).toString("utf8");
+      assert.match(sse, /Salut depuis ton Mac 🍀/);
+      assert.match(sse, /data: \[DONE\]/);
+    }
+    const denied = phone.payloads.find((p) => p.request_id === "ask-denied");
+    assert.equal(denied.error.code, "provider_unavailable");
+    assert.equal(denied.chunk, undefined);
+  });
+
   test("send_message streams a full turn and persists it", async () => {
     const id = conversations[0].id;
     const before = await phone.cmd({ type: "load_conversation", conversation_id: id }, WS);
