@@ -92,6 +92,7 @@ Code map:
 │   │   ├── screenshot.png
 │   │   └── swarm.png
 │   └── workflows
+│       ├── ci.yml — sur chaque PR et main : cargo test --workspace (+ bubblewrap pour le test du bac à sable Linux), clippy (erreurs seules), tsc, tests voix et scripts, check-models
 │       └── release.yml
 ├── crates
 │   ├── claakecode-anthropic
@@ -123,7 +124,7 @@ Code map:
 │   │       │   ├── tool_summary.rs
 │   │       │   └── turn.rs
 │   │       ├── bash.rs
-│   │       ├── bench.rs — lots D4/D5 : tâches de banc (bench/tasks/<id>/task.json + repo/), run_task avec le vrai harness, promotion_verdict ; tests
+│   │       ├── bench.rs — lots D4/D5 : tâches de banc (bench/tasks/<id>/task.json + repo/), run_task avec le vrai harness ; promotion_verdict durci (validée si ≥ MIN_NET_WINS=2 réussites de plus sur les tâches ciblées et pas de perte de 2 sur les tâches témoins, rejetée si perte, sinon reste candidate = non concluante), control_tasks (tâches témoins hors tags) ; tests
 │   │       ├── compact.rs
 │   │       ├── database.rs
 │   │       ├── database_tool.rs
@@ -142,7 +143,7 @@ Code map:
 │   │       ├── question.rs
 │   │       ├── read.rs
 │   │       ├── run_engine.rs — lots C1-C2 : graphe d'étapes (Graph/Step/Guard/Run), validation, advance_with, step_instruction, system_block, run_path ; gardes jugées sur disque (judge/advance/head_commit) ; Verdict.recovered (D3) ; branché dans agent/turn.rs en fin de tour (C4), sur update_goal (C5) ; agent/test_support.rs = ScriptedProvider pour tester la boucle sans modèle ; tests
-│   │       ├── sandbox.rs — lot A2a : bac à sable d'écriture macOS (sandbox-exec) et Linux (bwrap, lot A2b : jamais compilé ni testé) pour bash, python et les gardes Command ; interrupteur global set_enabled, réglage sandbox_enabled ; tests
+│   │       ├── sandbox.rs — lot A2a : bac à sable d'écriture macOS (sandbox-exec) et Linux (bwrap, lot A2b : compile, test d’isolation vert sous Linux, pas encore essayé dans l’app packagée) pour bash, python et les gardes Command ; interrupteur global set_enabled, réglage sandbox_enabled ; tests
 │   │       ├── skill.rs — outil skill + priority_skill_section : le skill « CLAAKE.md » est injecté en tête du prompt de tout agent
 │   │       ├── model_turns.rs — mesures locales sans contenu, collecte run_turn (classique/sous-agents) et RLM, agrégats médians, effacement et tarifs manuels ; migration store v12
 │   │       ├── store.rs — SQLite ; colonne harness classic/rlm (migration v10) ; model_stats(since_ms, harness) pour le benchmark ; table model_turns v12 ; réglages learning_enabled + learning_disabled_conversations (D1)
@@ -302,6 +303,7 @@ Code map:
 │   │       └── AppIcon-83.5x83.5@2x.png
 │   └── src
 │               ├── benchmark.rs — benchmark actif opt-in, plafond budgétaire, arrêt et résultats séparés `active_benchmark_runs`
+│       ├── bench_runs.rs — commandes du banc et des leçons ; validate_lesson : 5 + 5 essais sur les tâches ciblées, 2 + 2 sur jusqu'à 3 tâches témoins, série partielle ou en erreur = statut inchangé
         ├── context.rs (poids du skill CLAAKE.md inclus)
 
 │       ├── conversations.rs

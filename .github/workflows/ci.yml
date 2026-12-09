@@ -1,0 +1,83 @@
+name: CI
+
+# Runs the whole test suite on every pull request and on main. Releases (release.yml) are only
+# built from a tag, so this is where a regression must be caught.
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rust:
+    name: Rust tests
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - name: Rust cache
+        uses: swatinem/rust-cache@v2
+
+      # Same packages as the Linux release build: Tauri (webkit2gtk) and whisper-rs (cmake, libclang).
+      # bubblewrap lets `sandbox_bwrap_blocks_writes_outside_workspace` really run (it is skipped
+      # when `bwrap` is missing).
+      - name: Install Linux dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            bubblewrap \
+            libwebkit2gtk-4.1-dev \
+            libappindicator3-dev \
+            librsvg2-dev \
+            libssl-dev \
+            libasound2-dev \
+            build-essential \
+            cmake \
+            libclang-dev
+
+      - name: Tests
+        env:
+          GGML_NATIVE: "OFF"
+        run: cargo test --workspace --locked
+
+      # Fails on clippy errors only: existing warnings are listed in the log but do not block yet.
+      - name: Clippy
+        env:
+          GGML_NATIVE: "OFF"
+        run: cargo clippy --workspace --all-targets --locked
+
+  frontend:
+    name: Frontend checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Setup Node
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install npm dependencies
+        run: npm ci
+
+      - name: TypeScript
+        run: npx tsc --noEmit
+
+      - name: Voice logic tests
+        run: npx --yes tsx@4 --test src/lib/voice.test.ts
+
+      - name: Release script tests
+        run: node --test scripts/verify-updater-release.test.mjs
+
+      - name: Model catalog check
+        run: node scripts/check-models.mjs

@@ -2518,6 +2518,13 @@ mod tests {
         let fingerprints = fingerprints(&root, &["a.rs", "b.rs"]);
         fs::set_permissions(root.join("b.rs"), fs::Permissions::from_mode(0o444))
             .expect("make b read-only");
+        // root (containers, some CI images) ignores the read-only bit: the write would succeed
+        // and the failure path under test could not be reached.
+        if fs::OpenOptions::new().write(true).open(root.join("b.rs")).is_ok() {
+            eprintln!("skipped: read-only files are writable for this user (root?)");
+            fs::remove_dir_all(root).ok();
+            return;
+        }
 
         let result = tool
             .edit(
