@@ -8,6 +8,7 @@ import {
   useState,
   forwardRef,
 } from "react";
+import { messages, useT } from "../lib/i18n";
 import { Icon } from "@iconify/react";
 import { api } from "../lib/ipc";
 import { fileIcon, folderIcon } from "../lib/fileIcon";
@@ -110,6 +111,7 @@ export const FileTree = forwardRef<FileTreeHandle, Props>(function FileTree(
   },
   ref,
 ) {
+  const t = useT();
   const [roots, setRoots] = useState<WorkspaceEntry[]>([]);
   const [expanded, setExpanded] = useState<Record<string, NodeState>>({});
   const [rootError, setRootError] = useState<string | null>(null);
@@ -653,7 +655,7 @@ export const FileTree = forwardRef<FileTreeHandle, Props>(function FileTree(
       try {
         setActionError(null);
         if (!navigator.clipboard) {
-          throw new Error("Clipboard is unavailable.");
+          throw new Error(messages().ide.fileTree.clipboardUnavailable);
         }
         const text = entries
           .map((item) =>
@@ -699,7 +701,7 @@ export const FileTree = forwardRef<FileTreeHandle, Props>(function FileTree(
 
         const paths = await readExternalClipboardPaths();
         if (!paths.length) {
-          setActionError("Clipboard has no files to paste.");
+          setActionError(messages().ide.fileTree.clipboardNoFiles);
           return;
         }
         await api.importPaths(
@@ -1192,7 +1194,7 @@ export const FileTree = forwardRef<FileTreeHandle, Props>(function FileTree(
         />
       ))}
       {!roots.length && !rootCreate && !rootError && (
-        <div className="tree-empty">No files</div>
+        <div className="tree-empty">{t.ide.fileTree.noFiles}</div>
       )}
       {menu && (
         <TreeContextMenu
@@ -1294,6 +1296,7 @@ const TreeNode = memo(function TreeNode({
   dropTargetRelative,
   dropHoverRelative,
 }: NodeProps) {
+  const t = useT();
   const isDir = entry.kind === "directory";
   const state = expanded[entry.relativePath];
   const open = Boolean(state?.expanded);
@@ -1407,7 +1410,7 @@ const TreeNode = memo(function TreeNode({
                 <Icon icon="solar:refresh-linear" width={14} height={14} />
               </span>
               <span className="tree-row__name" style={{ color: "var(--text-3)" }}>
-                loading...
+                {t.ide.fileTree.loading}
               </span>
             </div>
           )}
@@ -1691,6 +1694,7 @@ function TreeContextMenu({
   onDelete: () => void;
   onRefresh: () => void;
 }) {
+  const t = useT();
   const entry = menu.entry;
 
   return (
@@ -1704,58 +1708,58 @@ function TreeContextMenu({
       {entry && (
         <MenuItem
           icon={entry.kind === "directory" ? "solar:folder-open-linear" : "solar:file-text-linear"}
-          label={entry.kind === "directory" ? "Open folder" : "Open"}
+          label={entry.kind === "directory" ? t.ide.fileTree.openFolder : t.ide.fileTree.open}
           onClick={onOpen}
         />
       )}
-      <MenuItem icon="solar:document-add-linear" label="New file" onClick={onNewFile} />
+      <MenuItem icon="solar:document-add-linear" label={t.ide.fileTree.newFile} onClick={onNewFile} />
       <MenuItem
         icon="solar:add-folder-linear"
-        label="New folder"
+        label={t.ide.fileTree.newFolder}
         onClick={onNewFolder}
       />
       <MenuSeparator />
       {entry && (
         <>
-          <MenuItem icon="solar:copy-linear" label="Copy" onClick={onCopy} />
-          <MenuItem icon="solar:scissors-linear" label="Cut" onClick={onCut} />
+          <MenuItem icon="solar:copy-linear" label={t.ide.fileTree.copy} onClick={onCopy} />
+          <MenuItem icon="solar:scissors-linear" label={t.ide.fileTree.cut} onClick={onCut} />
           <MenuSeparator />
           <MenuItem
             icon="solar:link-linear"
-            label="Copy path"
+            label={t.ide.fileTree.copyPath}
             onClick={onCopyPath}
           />
           <MenuItem
             icon="solar:branching-paths-down-linear"
-            label="Copy relative path"
+            label={t.ide.fileTree.copyRelativePath}
             onClick={onCopyRelativePath}
           />
         </>
       )}
       <MenuItem
         icon="solar:clipboard-list-linear"
-        label={hasClipboard ? "Paste" : "Paste from clipboard"}
+        label={hasClipboard ? t.ide.fileTree.paste : t.ide.fileTree.pasteFromClipboard}
         onClick={onPaste}
       />
       {entry && (
         <>
           <MenuSeparator />
-          <MenuItem icon="solar:pen-linear" label="Rename" onClick={onRename} />
+          <MenuItem icon="solar:pen-linear" label={t.ide.fileTree.rename} onClick={onRename} />
           <MenuItem
             icon="solar:folder-open-linear"
-            label="Reveal in Finder"
+            label={t.ide.fileTree.reveal}
             onClick={onReveal}
           />
           <MenuItem
             icon="solar:trash-bin-trash-linear"
-            label="Delete"
+            label={t.ide.fileTree.delete}
             danger
             onClick={onDelete}
           />
         </>
       )}
       <MenuSeparator />
-      <MenuItem icon="solar:refresh-linear" label="Refresh" onClick={onRefresh} />
+      <MenuItem icon="solar:refresh-linear" label={t.ide.fileTree.refresh} onClick={onRefresh} />
     </div>
   );
 }
@@ -1942,8 +1946,8 @@ function dropTargetForEntry(
 }
 
 function deleteConfirmationText(entries: WorkspaceEntry[]): string {
-  if (entries.length === 1) return `Delete "${entries[0].name}"?`;
-  return `Delete ${entries.length} selected items?`;
+  if (entries.length === 1) return messages().ide.fileTree.deleteOne(entries[0].name);
+  return messages().ide.fileTree.deleteMany(entries.length);
 }
 
 function targetDirectoryFor(entry: WorkspaceEntry | null): string | null {

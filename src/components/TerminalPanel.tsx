@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { messages, useT } from "../lib/i18n";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { Icon } from "@iconify/react";
 import { FitAddon } from "@xterm/addon-fit";
@@ -63,6 +64,7 @@ export function TerminalPanel({
   onToggleFullHeight,
   onOpenTerminalPath,
 }: Props) {
+  const t = useT();
   const [sessions, setSessions] = useState<TerminalSession[]>(() => [
     createSession(1),
   ]);
@@ -135,7 +137,7 @@ export function TerminalPanel({
                 className="terminal-tab__close"
                 role="button"
                 tabIndex={-1}
-                title="Close terminal"
+                title={t.ide.terminal.closeTerminal}
                 onClick={(event) => {
                   event.stopPropagation();
                   closeSession(session.id);
@@ -151,7 +153,7 @@ export function TerminalPanel({
             type="button"
             className="terminal-action"
             onClick={addSession}
-            title="New terminal"
+            title={t.ide.terminal.newTerminal}
           >
             <Icon icon="solar:add-circle-linear" width={14} height={14} />
           </button>
@@ -159,8 +161,8 @@ export function TerminalPanel({
             type="button"
             className="terminal-action"
             onClick={closeAllSessions}
-            title="Close all terminals"
-            aria-label="Close all terminals"
+            title={t.ide.terminal.closeAll}
+            aria-label={t.ide.terminal.closeAll}
           >
             <Icon icon="solar:trash-bin-trash-linear" width={14} height={14} />
           </button>
@@ -169,7 +171,7 @@ export function TerminalPanel({
             className="terminal-action"
             data-active={fullHeight ? "true" : "false"}
             onClick={onToggleFullHeight}
-            title={fullHeight ? "Restore terminal height" : "Full height"}
+            title={fullHeight ? t.ide.terminal.restoreHeight : t.ide.terminal.fullHeight}
           >
             <Icon
               icon={
@@ -185,7 +187,7 @@ export function TerminalPanel({
             type="button"
             className="terminal-action"
             onClick={onClose}
-            title="Hide terminal"
+            title={t.ide.terminal.hide}
           >
             <Icon
               icon="solar:square-alt-arrow-down-linear"
@@ -443,7 +445,7 @@ function TerminalSurface({
         if (payload.sessionId !== session.id || payload.token !== token) return;
         tokenRef.current = null;
         onStatus(payload.exitCode === 0 ? "exited" : "error");
-        terminal.write("\r\n\x1b[2m[process exited]\x1b[0m\r\n");
+        terminal.write(`\r\n\x1b[2m[${messages().ide.terminal.processExited}]\x1b[0m\r\n`);
       },
     );
 
