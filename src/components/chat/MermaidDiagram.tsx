@@ -7,6 +7,7 @@ import {
   useState,
   type MouseEvent as ReactMouseEvent,
 } from "react";
+import { messages, useT } from "../../lib/i18n";
 
 type MermaidApi = typeof import("mermaid").default;
 
@@ -102,6 +103,7 @@ type Props = {
  * pan so users can inspect dense diagrams comfortably.
  */
 export const MermaidDiagram = memo(function MermaidDiagram({ source }: Props) {
+  const t = useT();
   const [state, setState] = useState<MermaidRenderState>({ status: "loading" });
   const [zoomed, setZoomed] = useState(false);
   const instanceIdRef = useRef<string | null>(null);
@@ -115,7 +117,7 @@ export const MermaidDiagram = memo(function MermaidDiagram({ source }: Props) {
   useEffect(() => {
     const normalizedSource = source.replace(/\n$/, "");
     if (!normalizedSource.trim()) {
-      setState({ status: "error", message: "Diagramme Mermaid vide." });
+      setState({ status: "error", message: messages().chat.mermaid.empty });
       return;
     }
 
@@ -149,7 +151,7 @@ export const MermaidDiagram = memo(function MermaidDiagram({ source }: Props) {
           data-state="ready"
           role="button"
           tabIndex={0}
-          title="Click to zoom"
+          title={t.chat.mermaid.clickToZoom}
           onClick={openZoom}
           onKeyDown={(event) => {
             if (event.key === "Enter" || event.key === " ") {
@@ -171,7 +173,7 @@ export const MermaidDiagram = memo(function MermaidDiagram({ source }: Props) {
   if (state.status === "error") {
     return (
       <div className="mermaid-diagram" data-state="error">
-        <div className="mermaid-diagram__error-title">Mermaid render error</div>
+        <div className="mermaid-diagram__error-title">{t.chat.mermaid.renderError}</div>
         <pre className="mermaid-diagram__error-message">{state.message}</pre>
       </div>
     );
@@ -179,7 +181,7 @@ export const MermaidDiagram = memo(function MermaidDiagram({ source }: Props) {
 
   return (
     <div className="mermaid-diagram" data-state="loading">
-      <span className="mermaid-diagram__loading">Rendering Mermaid diagram…</span>
+      <span className="mermaid-diagram__loading">{t.chat.mermaid.rendering}</span>
     </div>
   );
 });
@@ -197,6 +199,7 @@ function clamp(value: number, min: number, max: number): number {
 }
 
 function MermaidLightbox({ svg, onClose }: LightboxProps) {
+  const t = useT();
   const [scale, setScale] = useState(1);
   const [offset, setOffset] = useState({ x: 0, y: 0 });
   const [grabbing, setGrabbing] = useState(false);
@@ -273,22 +276,22 @@ function MermaidLightbox({ svg, onClose }: LightboxProps) {
       className="mermaid-zoom"
       role="dialog"
       aria-modal="true"
-      aria-label="Mermaid diagram preview"
+      aria-label={t.chat.mermaid.preview}
       onClick={onClose}
     >
       <div className="mermaid-zoom__toolbar" onClick={stop}>
-        <button type="button" onClick={zoomOut} title="Zoom out">
+        <button type="button" onClick={zoomOut} title={t.chat.mermaid.zoomOut}>
           <Icon icon="solar:minus-circle-linear" width={16} height={16} />
         </button>
         <span className="mermaid-zoom__scale">{Math.round(scale * 100)}%</span>
-        <button type="button" onClick={zoomIn} title="Zoom in">
+        <button type="button" onClick={zoomIn} title={t.chat.mermaid.zoomIn}>
           <Icon icon="solar:add-circle-linear" width={16} height={16} />
         </button>
-        <button type="button" onClick={reset} title="Reset view">
+        <button type="button" onClick={reset} title={t.chat.mermaid.resetView}>
           <Icon icon="solar:refresh-linear" width={16} height={16} />
         </button>
         <span className="mermaid-zoom__sep" aria-hidden />
-        <button type="button" onClick={onClose} title="Close (Esc)">
+        <button type="button" onClick={onClose} title={t.chat.mermaid.closeEsc}>
           <Icon icon="solar:close-circle-linear" width={16} height={16} />
         </button>
       </div>
@@ -311,7 +314,7 @@ function MermaidLightbox({ svg, onClose }: LightboxProps) {
         />
       </div>
       <div className="mermaid-zoom__hint" onClick={stop}>
-        Scroll to zoom · drag to pan · Esc to close
+        {t.chat.mermaid.hint}
       </div>
     </div>
   );

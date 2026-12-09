@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { Icon } from "@iconify/react";
 import type { ConversationSummary } from "../types";
 import { BlobAvatar, shortRelativeTime } from "./BlobAvatar";
+import { useT } from "../lib/i18n";
 
 type Props = {
   conversations: ConversationSummary[];
@@ -36,6 +37,7 @@ export function ConversationList({
   onDelete,
   emptyLabel,
 }: Props) {
+  const t = useT();
   const [editingId, setEditingId] = useState<string | null>(null);
   const editRef = useRef<HTMLSpanElement | null>(null);
 
@@ -51,13 +53,13 @@ export function ConversationList({
     <div className="sidebar__body">
       <div className="conv-list">
         {conversations.length === 0 && (
-          <div className="conv-empty">{emptyLabel ?? "No conversations yet."}</div>
+          <div className="conv-empty">{emptyLabel ?? t.chat.conversations.none}</div>
         )}
         {conversations.map((conv) => {
           const isEditing = editingId === conv.id;
           const isActive = activeId === conv.id;
           const isStreaming = streamingIds.has(conv.id);
-          const fullTitle = conv.title || "Untitled";
+          const fullTitle = conv.title || t.chat.conversations.untitled;
           const parts = splitTitle(fullTitle);
           return (
             <div
@@ -70,7 +72,7 @@ export function ConversationList({
               <span className="conv-row__avatar">
                 <BlobAvatar seed={conv.id} size={22} />
                 {isStreaming && (
-                  <span className="conv-row__spinner" aria-label="Streaming" />
+                  <span className="conv-row__spinner" aria-label={t.chat.conversations.streaming} />
                 )}
               </span>
               <span className="conv-row__text">
@@ -101,14 +103,14 @@ export function ConversationList({
                 </span>
                 {!isEditing && (
                   <span className="conv-row__sub">
-                    {parts.kicker ?? (conv.harness === "rlm" ? "Chat RLM" : "Conversation")}
+                    {parts.kicker ?? (conv.harness === "rlm" ? t.chat.conversations.rlmKicker : t.chat.conversations.conversation)}
                   </span>
                 )}
               </span>
               <span className="conv-row__actions">
                 <button
                   className="conv-row__btn"
-                  title="Rename"
+                  title={t.chat.conversations.rename}
                   onClick={(event) => {
                     event.stopPropagation();
                     setEditingId(conv.id);
@@ -129,10 +131,10 @@ export function ConversationList({
                 </button>
                 <button
                   className="conv-row__btn conv-row__btn--danger"
-                  title="Delete"
+                  title={t.chat.conversations.delete}
                   onClick={(event) => {
                     event.stopPropagation();
-                    if (confirm("Delete this conversation?")) {
+                    if (confirm(t.chat.conversations.confirmDelete)) {
                       onDelete(conv.id);
                     }
                   }}

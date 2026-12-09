@@ -11,6 +11,8 @@ import {
   useState,
 } from "react";
 import { Icon } from "@iconify/react";
+import { language, messages, useT } from "../../lib/i18n";
+import type { Messages } from "../../i18n/en";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
@@ -133,14 +135,17 @@ type ComposerDraft = {
 
 const MODES: {
   value: AgentMode;
-  label: string;
   icon: string;
 }[] = [
-  { value: "act", label: "Act", icon: "solar:bolt-circle-linear" },
-  { value: "ask", label: "Ask", icon: "solar:chat-round-dots-linear" },
-  { value: "plan", label: "Plan", icon: "solar:clipboard-list-linear" },
-  { value: "goal", label: "Goal", icon: "solar:flag-2-linear" },
+  { value: "act", icon: "solar:bolt-circle-linear" },
+  { value: "ask", icon: "solar:chat-round-dots-linear" },
+  { value: "plan", icon: "solar:clipboard-list-linear" },
+  { value: "goal", icon: "solar:flag-2-linear" },
 ];
+
+function modeLabel(t: Messages, mode: AgentMode): string {
+  return t.chat.composer[`mode_${mode}`];
+}
 
 const FAST_SERVICE_TIER_STORAGE_KEY = "claakecode.fastServiceTier";
 
@@ -332,7 +337,6 @@ const GOAL_CONTINUATION_PROMPT =
 const PROVIDERS_CHANGED_EVENT = "claakecode:providers-changed";
 const TOOL_SETTINGS_CHANGED_EVENT = "claakecode:tool-settings-changed";
 const AGENT_TEAMS_TOOL_NAME = "team_run";
-const AGENT_TEAMS_DISABLED_TITLE = "Please activate Agent teams in settings.";
 const IMPLEMENT_PLAN_PROMPT =
   "Implement completely this plan. Use the attached plan as the source of truth.";
 const IMPLEMENT_PLAN_WITH_SWARM_PROMPT = `${IMPLEMENT_PLAN_PROMPT} Launch with agent swarm only, let them build.`;
@@ -391,8 +395,9 @@ function thinkingLevelLabel(
   model: ModelEntry | null,
 ): string | undefined {
   if (!level) return undefined;
-  if (model?.provider === "kimi" && level.value !== "off") return "Thinking";
-  return level.label;
+  const c = messages().chat.composer;
+  if (model?.provider === "kimi" && level.value !== "off") return c.thinking;
+  return c[`level_${level.value}`];
 }
 
 function loadFastServiceTierPreference(): boolean {
@@ -445,6 +450,7 @@ export function ChatPane({
   headActions,
   belowHead,
 }: Props) {
+  const t = useT();
   const conversationViewsRef = useRef<Map<string, ChatViewState>>(new Map());
   const composerDraftsRef = useRef<Map<string, ComposerDraft>>(new Map());
   const [view, setView] = useState<ChatViewState>(() => {
@@ -767,7 +773,7 @@ export function ChatPane({
       THINKING_LEVELS.find((l) => l.value === thinking),
       displayModelEntry,
     ) ??
-    "Medium";
+    t.chat.composer.level_medium;
   const modeEntry = MODES.find((entry) => entry.value === effectiveMode) ?? MODES[0];
   const composerAttachments = useMemo(
     () => collectComposerAttachments(attachments, inlineMentions),
@@ -2236,8 +2242,8 @@ export function ChatPane({
       const placeholderLabel =
         placeholderId !== null
           ? pendingPlanWriteModeRef.current === "update"
-            ? "Updating the plan"
-            : "Writing plan"
+            ? messages().chat.composer.updatingPlan
+            : messages().chat.composer.writingPlan
           : null;
       if (placeholderId) {
         planWritingRef.current = { conversationId, placeholderId };
@@ -2252,7 +2258,7 @@ export function ChatPane({
             {
               kind: "plan-writing",
               id: placeholderId,
-              label: placeholderLabel ?? "Writing plan",
+              label: placeholderLabel ?? messages().chat.composer.writingPlan,
               text: "",
             },
           ],
@@ -2268,7 +2274,7 @@ export function ChatPane({
           options?.stopQuestions === true,
         );
         if (!answered) {
-          throw new Error("question is no longer waiting for an answer");
+          throw new Error(messages().chat.composer.questionGone);
         }
       } catch (err) {
         if (placeholderId) {
@@ -2879,7 +2885,7 @@ export function ChatPane({
     const name =
       subAgentNameFromSummary(block.summary) ||
       subAgent?.name ||
-      "Sub-agent";
+      messages().chat.toolSummary.subAgent;
     const fallbackView = appendQueuedMessagesToView(
       seedInitialSubAgentMessage(fallbackBaseView, block.id, initialMessage),
       subAgent?.queuedMessages,
@@ -3354,9 +3360,9 @@ export function ChatPane({
             <span className="chat-drop-overlay__mark">
               <Icon icon="solar:paperclip-bold" width={24} height={24} />
             </span>
-            <div className="chat-drop-overlay__title">Drop files to attach</div>
+            <div className="chat-drop-overlay__title">{t.chat.composer.dropTitle}</div>
             <div className="chat-drop-overlay__sub">
-              They&rsquo;ll be included as context in your next message.
+              {t.chat.composer.dropSub}
             </div>
           </div>
         </div>
@@ -3367,8 +3373,8 @@ export function ChatPane({
             type="button"
             className="chat-head__back"
             onClick={handleCloseSubAgent}
-            aria-label="Back to main chat"
-            title="Back"
+            aria-label={t.chat.composer.backToMain}
+            title={t.common.back}
           >
             <Icon icon="solar:alt-arrow-left-linear" width={16} height={16} />
           </button>
@@ -3420,11 +3426,11 @@ export function ChatPane({
                 )}
               </span>
               <span className="chat-empty__title">
-                {viewingSubAgent ? "Starting sub-agent" : "Say something"}
+                {viewingSubAgent ? t.chat.composer.startingSubAgent : t.chat.composer.saySomething}
               </span>
               {!viewingSubAgent && (
                 <span className="chat-empty__sub">
-                  Enter to send · Shift+Enter for newline
+                  {t.chat.composer.sendHint}
                 </span>
               )}
             </div>
@@ -3468,7 +3474,7 @@ export function ChatPane({
                   <PlanningNextMoveBlock
                     label={
                       displayView.rateLimitedUntilMs
-                        ? `Rate limited, retrying at ${new Date(displayView.rateLimitedUntilMs).toLocaleTimeString()}`
+                        ? t.chat.composer.rateLimited(new Date(displayView.rateLimitedUntilMs).toLocaleTimeString())
                         : undefined
                     }
                   />
@@ -3488,12 +3494,11 @@ export function ChatPane({
             )
             .map(({ record, block }) => (
               <div key={block.id} className="tool-card__pre" style={{ margin: 0 }}>
-                {record.name} demande à exécuter {block.name}
-                {block.summary ? ` : ${block.summary}` : ""}{" "}
+                {t.chat.composer.approvalRequest(record.name, block.name, block.summary)}{" "}
                 {([
-                  ["once", "Autoriser"],
-                  ["turn", "Autoriser pour ce tour"],
-                  ["reject", "Refuser"],
+                  ["once", t.chat.toolCard.approveOnce],
+                  ["turn", t.chat.toolCard.approveTurn],
+                  ["reject", t.chat.toolCard.reject],
                 ] as const).map(([decision, label]) => (
                   <button
                     key={decision}
@@ -3572,7 +3577,7 @@ export function ChatPane({
                       onClick={
                         image ? () => setPreviewImage(att.path) : undefined
                       }
-                      title={image ? "Click to preview" : att.path}
+                      title={image ? t.chat.composer.clickToPreview : att.path}
                     >
                       <span className="chip__icon">
                         <Icon
@@ -3590,7 +3595,7 @@ export function ChatPane({
                             prev.filter((x) => x.path !== att.path),
                           );
                         }}
-                        title="Remove attachment"
+                        title={t.chat.composer.removeAttachment}
                       >
                         <Icon
                           icon="solar:close-circle-linear"
@@ -3618,15 +3623,15 @@ export function ChatPane({
             <div
               className="mention-popover"
               role="listbox"
-              aria-label="Skill mentions"
+              aria-label={t.chat.composer.skillMentions}
             >
               {skillMatches.length === 0 ? (
                 <div className="mention-popover__empty">
                   {skillList === null
-                    ? "Loading skills…"
+                    ? t.chat.composer.loadingSkills
                     : enabledSkills.length === 0
-                      ? "No skills enabled"
-                      : "No matches"}
+                      ? t.chat.composer.noSkills
+                      : t.chat.composer.noMatches}
                 </div>
               ) : (
                 skillMatches.map((skill, idx) => {
@@ -3667,11 +3672,11 @@ export function ChatPane({
             <div
               className="mention-popover"
               role="listbox"
-              aria-label="File mentions"
+              aria-label={t.chat.composer.fileMentions}
             >
               {matches.length === 0 ? (
                 <div className="mention-popover__empty">
-                  {mentionFiles === null ? "Loading files…" : "No matches"}
+                  {mentionFiles === null ? t.chat.composer.loadingFiles : t.chat.composer.noMatches}
                 </div>
               ) : (
                 matches.map((file, idx) => {
@@ -3715,7 +3720,7 @@ export function ChatPane({
             className="composer__resize-handle"
             role="separator"
             aria-orientation="horizontal"
-            aria-label="Resize composer (double-click to reset)"
+            aria-label={t.chat.composer.resize}
             onMouseDown={handleComposerResizeMouseDown}
             onDoubleClick={handleComposerResizeDoubleClick}
           />
@@ -3725,9 +3730,9 @@ export function ChatPane({
               type="text"
               className="composer__input"
               style={{ minHeight: 0, height: 28, fontSize: 12 }}
-              placeholder="Commande de vérification (optionnel), ex. : npm test"
-              aria-label="Commande de vérification du Goal"
-              title="Le Goal ne peut être déclaré terminé que si cette commande réussit. Prise en compte au lancement d'un nouveau Goal."
+              placeholder={t.chat.composer.goalVerifyPlaceholder}
+              aria-label={t.chat.composer.goalVerifyLabel}
+              title={t.chat.composer.goalVerifyHint}
               defaultValue={getGoalVerifyCommand(conversationId)}
               onChange={(e) => setGoalVerifyCommand(conversationId, e.target.value)}
             />
@@ -3757,8 +3762,8 @@ export function ChatPane({
               value={text}
               placeholder={
                 view.status === "streaming" || isStreaming
-                  ? "Queue next prompt..."
-                  : "Message the agent… (@ to mention a file, / for skills)"
+                  ? t.chat.composer.queuePlaceholder
+                  : t.chat.composer.messagePlaceholder
               }
               onChange={handleTextChange}
               onKeyDown={handleKeyDown}
@@ -3796,7 +3801,7 @@ export function ChatPane({
                 <div
                   className="compact-pill"
                   role="dialog"
-                  aria-label="Compaction instruction"
+                  aria-label={t.chat.composer.compactInstruction}
                 >
                   <span className="compact-pill__icon" aria-hidden="true">
                     <Icon icon="solar:archive-linear" width={14} height={14} />
@@ -3809,14 +3814,14 @@ export function ChatPane({
                       setCompactInstruction(event.target.value)
                     }
                     onKeyDown={handleCompactInstructionKeyDown}
-                    placeholder="Optional focus, e.g. keep only X…"
-                    aria-label="Compaction instruction"
+                    placeholder={t.chat.composer.compactFocusPlaceholder}
+                    aria-label={t.chat.composer.compactInstruction}
                   />
                   <button
                     type="button"
                     className="compact-pill__submit"
                     onClick={() => void handleCompactInstructionSubmit()}
-                    aria-label="Compact conversation"
+                    aria-label={t.chat.composer.compactConversation}
                   >
                     <Icon
                       icon="solar:arrow-right-linear"
@@ -3828,7 +3833,7 @@ export function ChatPane({
                       role="tooltip"
                       aria-hidden="true"
                     >
-                      Compact conversation
+                      {t.chat.composer.compactConversation}
                     </span>
                   </button>
                 </div>
@@ -3836,7 +3841,7 @@ export function ChatPane({
                   type="button"
                   className="composer__iconbtn composer__compact-cancel"
                   onClick={() => setCompactInstructionOpen(false)}
-                  aria-label="Cancel compaction"
+                  aria-label={t.chat.composer.cancelCompaction}
                 >
                   <Icon icon="solar:close-circle-linear" width={18} height={18} />
                 </button>
@@ -3848,8 +3853,8 @@ export function ChatPane({
                 type="button"
                 className="composer__iconbtn"
                 onClick={() => void pickAttachments()}
-                title="Attach files"
-                aria-label="Attach files"
+                title={t.chat.composer.attachFiles}
+                aria-label={t.chat.composer.attachFiles}
               >
                 <Icon icon="solar:add-circle-linear" width={18} height={18} />
               </button>
@@ -3860,7 +3865,7 @@ export function ChatPane({
                   onClick={() => onOpenSettings("providers")}
                 >
                   <Icon icon="solar:plug-circle-linear" width={14} height={14} />
-                  <span>Connect a provider</span>
+                  <span>{t.chat.composer.connectProvider}</span>
                 </button>
               ) : (
                 <>
@@ -3878,9 +3883,9 @@ export function ChatPane({
                     setModelOpen(false);
                     setThinkingOpen(false);
                   }}
-                  title={selectorLocked ? "Mode locked while streaming" : "Mode"}
+                  title={selectorLocked ? t.chat.composer.modeLocked : t.chat.composer.mode}
                 >
-                  <span className="composer__picker-label">{modeEntry.label}</span>
+                  <span className="composer__picker-label">{modeLabel(t, modeEntry.value)}</span>
                   <Icon
                     icon="solar:alt-arrow-down-linear"
                     width={11}
@@ -3891,7 +3896,7 @@ export function ChatPane({
                   <div
                     className="composer__popover"
                     role="menu"
-                    aria-label="Mode"
+                    aria-label={t.chat.composer.mode}
                   >
                     {MODES.map((entry) => {
                       const selected = entry.value === effectiveMode;
@@ -3911,7 +3916,7 @@ export function ChatPane({
                         >
                           <span className="composer__popover-label">
                             <Icon icon={entry.icon} width={14} height={14} />
-                            <span>{entry.label}</span>
+                            <span>{modeLabel(t, entry.value)}</span>
                           </span>
                           {selected && (
                             <Icon
@@ -3940,10 +3945,10 @@ export function ChatPane({
                     setThinkingOpen(false);
                     setModeOpen(false);
                   }}
-                  title={selectorLocked ? "Model locked while streaming" : "Model"}
+                  title={selectorLocked ? t.chat.composer.modelLocked : t.chat.composer.model}
                 >
                   <span className="composer__picker-label">
-                    {displayModelEntry?.label ?? "No models"}
+                    {displayModelEntry?.label ?? t.chat.composer.noModels}
                   </span>
                   <Icon
                     icon="solar:alt-arrow-down-linear"
@@ -3955,7 +3960,7 @@ export function ChatPane({
                   <div
                     className="composer__popover composer__popover--models"
                     role="menu"
-                    aria-label="Model"
+                    aria-label={t.chat.composer.model}
                   >
                     {availableModels.map((m) => {
                       const selected = m.value === model;
@@ -3978,8 +3983,8 @@ export function ChatPane({
                               <Icon icon={providerIcon} width={13} height={13} />
                             )}
                             <span>{m.label}</span>
-                            {benchmark && benchmark.medianTokensPerSecond !== null && <small className="model-stats__picker-summary" title="Débit médian du tour entier (outils et attentes compris), 30 jours. Pas un classement de qualité.">
-                              {benchmark.medianTokensPerSecond.toLocaleString("fr-FR", { maximumFractionDigits: 1 })} tok/s · n={benchmark.speedSamples}
+                            {benchmark && benchmark.medianTokensPerSecond !== null && <small className="model-stats__picker-summary" title={t.chat.composer.speedHint}>
+                              {benchmark.medianTokensPerSecond.toLocaleString(language() === "fr" ? "fr-FR" : "en-US", { maximumFractionDigits: 1 })} tok/s · n={benchmark.speedSamples}
                             </small>}
                           </span>
                           {selected && (
@@ -4013,7 +4018,7 @@ export function ChatPane({
                     setModelOpen(false);
                     setModeOpen(false);
                   }}
-                  title={selectorLocked ? "Thinking locked while streaming" : "Thinking"}
+                  title={selectorLocked ? t.chat.composer.thinkingLocked : t.chat.composer.thinking}
                 >
                   <span className="composer__picker-label">{thinkingLabel}</span>
                   <Icon
@@ -4026,7 +4031,7 @@ export function ChatPane({
                   <div
                     className="composer__popover"
                     role="menu"
-                    aria-label="Thinking"
+                    aria-label={t.chat.composer.thinking}
                   >
                     {availableThinking.map((level) => {
                       const selected = level.value === thinking;
@@ -4067,8 +4072,8 @@ export function ChatPane({
                   }}
                   title={
                     use1mContext
-                      ? "1M context window (beta) enabled — requires Anthropic tier 4"
-                      : "Enable 1M context window (beta) — requires Anthropic tier 4"
+                      ? t.chat.composer.ctx1mOn
+                      : t.chat.composer.ctx1mOff
                   }
                   aria-pressed={use1mContext}
                 >
@@ -4092,15 +4097,15 @@ export function ChatPane({
                   disabled={selectorLocked}
                   onClick={handleFastServiceTierToggle}
                   aria-label={
-                    serviceTier === "fast" ? "Disable Fast" : "Enable Fast"
+                    serviceTier === "fast" ? t.chat.composer.disableFast : t.chat.composer.enableFast
                   }
                   aria-pressed={serviceTier === "fast"}
                   title={
                     selectorLocked
-                      ? "Fast locked while streaming"
+                      ? t.chat.composer.fastLocked
                       : serviceTier === "fast"
-                        ? "Fast on (uses more tokens)"
-                        : "Fast (uses more tokens)"
+                        ? t.chat.composer.fastOn
+                        : t.chat.composer.fastOff
                   }
                 >
                   <Icon icon="solar:bolt-bold-duotone" width={15} height={15} />
@@ -4109,7 +4114,7 @@ export function ChatPane({
                     role="tooltip"
                     aria-hidden="true"
                   >
-                    {serviceTier === "fast" ? "Fast on (uses more tokens)" : "Fast (uses more tokens)"}
+                    {serviceTier === "fast" ? t.chat.composer.fastOn : t.chat.composer.fastOff}
                   </span>
                 </button>
               )}
@@ -4124,12 +4129,12 @@ export function ChatPane({
                 className="composer__iconbtn composer__compact"
                 onClick={handleCompact}
                 disabled={compactDisabled}
-                aria-label="Compact context"
+                aria-label={t.chat.composer.compactContext}
                 aria-expanded={compactInstructionOpen}
               >
                 <Icon icon="solar:archive-linear" width={16} height={16} />
                 <span className="composer__iconbtn-tip" role="tooltip" aria-hidden="true">
-                  Compaction
+                  {t.chat.composer.compaction}
                 </span>
               </button>
               <ContextMeter state={visibleContextEstimate} />
@@ -4139,7 +4144,7 @@ export function ChatPane({
                   data-variant="stop"
                   onClick={() => void onStop()}
                 >
-                  <span className="composer__send-label">Stop</span>
+                  <span className="composer__send-label">{t.common.stop}</span>
                 </button>
               ) : (
                 <button
@@ -4150,7 +4155,7 @@ export function ChatPane({
                     !modelEntry
                   }
                 >
-                  <span className="composer__send-label">Send</span>
+                  <span className="composer__send-label">{t.common.send}</span>
                 </button>
               )}
             </div>
@@ -4179,9 +4184,10 @@ function TeamAgentRail({
   allModels: readonly ModelEntry[];
   onOpen: (record: SubAgentViewRecord) => void;
 }) {
+  const t = useT();
   if (agents.length === 0) return null;
   return (
-    <div className="team-agent-rail" aria-label="Agent Swarm">
+    <div className="team-agent-rail" aria-label={t.chat.teamRail.swarm}>
       <div className="team-agent-rail__track" role="list">
         {agents.map((agent) => {
           const label = compactModelLabel(agent.model ?? fallbackModel, allModels);
@@ -4208,7 +4214,7 @@ function TeamAgentRail({
               <span className="team-agent-chip__body">
                 <span className="team-agent-chip__name">{agent.name}</span>
                 <span className="team-agent-chip__meta">
-                  {agentStatusLabel(agent.status)} · {label}
+                  {agentStatusLabel(agent.status, t)} · {label}
                 </span>
               </span>
             </button>
@@ -4230,15 +4236,16 @@ function SubAgentRuntimeCard({
   fallbackModel: ModelRef;
   allModels: readonly ModelEntry[];
 }) {
+  const t = useT();
   const model = subAgent.model ?? fallbackModel;
   const modelEntry = model ? modelEntryFromRef(model, allModels) : null;
   const thinkingLabel = model
     ? thinkingLevelLabel(
         THINKING_LEVELS.find((level) => level.value === thinkingFromRef(model)),
         modelEntry,
-      ) ?? "Medium"
-    : "Unknown";
-  const modelLabel = modelEntry?.label ?? model?.name ?? "Unknown";
+      ) ?? t.chat.composer.level_medium
+    : t.chat.teamRail.unknown;
+  const modelLabel = modelEntry?.label ?? model?.name ?? t.chat.teamRail.unknown;
   return (
     <div className="composer composer--readonly">
       <div className="composer__actions">
@@ -4265,6 +4272,7 @@ function SubAgentRuntimeCard({
 }
 
 function ContextMeter({ state }: { state: ContextEstimateState }) {
+  const t = useT();
   const estimate = state.estimate;
   const hasEstimate = estimate !== null;
   const ratio = estimate
@@ -4295,13 +4303,13 @@ function ContextMeter({ state }: { state: ContextEstimateState }) {
       }
       tabIndex={hasEstimate ? 0 : -1}
       aria-hidden={hasEstimate ? undefined : true}
-      aria-label={estimate ? `Context ${percent}%` : undefined}
+      aria-label={estimate ? t.chat.context.label(percent) : undefined}
     >
       <span className="context-meter__ring" aria-hidden="true" />
       {estimate ? (
         <div className="context-meter__popover" role="tooltip">
           <div className="context-meter__head">
-            <span className="context-meter__title">Context</span>
+            <span className="context-meter__title">{t.chat.context.title}</span>
             <span className="context-meter__token-total">
               {estimate.exact ? "" : "~"}
               {formatFullTokenCount(estimate.usedTokens)} /{" "}
@@ -4309,7 +4317,7 @@ function ContextMeter({ state }: { state: ContextEstimateState }) {
             </span>
           </div>
           <div className="context-meter__summary">
-            <span>{percent}% Full</span>
+            <span>{t.chat.context.full(percent)}</span>
           </div>
           {breakdown.length > 0 && (
             <>
@@ -4344,7 +4352,7 @@ function ContextMeter({ state }: { state: ContextEstimateState }) {
                         }
                         aria-hidden="true"
                       />
-                      <span className="context-meter__label">{item.label}</span>
+                      <span className="context-meter__label">{breakdownLabel(t, item)}</span>
                     </span>
                     <span className="context-meter__value">
                       {formatCompactTokenCount(item.tokens)}
@@ -4403,6 +4411,11 @@ function contextEstimateFromTokenUsageEvent(
     error: null,
     breakdown: contextBreakdownFromTokenUsage(usage),
   };
+}
+
+function breakdownLabel(t: Messages, item: { key: string; label: string }): string {
+  const labels = t.chat.context as unknown as Record<string, string>;
+  return labels[`item_${item.key}`] ?? item.label;
 }
 
 function contextBreakdownFromTokenUsage(
@@ -4530,31 +4543,26 @@ function RewindChangesPreview({
   onRevertWorkspaceChangesChange: (value: boolean) => void;
   onClose: () => void;
 }) {
-  const fileLabel =
-    changes.length === 1
-      ? "1 file will roll back"
-      : `${changes.length} files will roll back`;
+  const t = useT();
   const detail = revertWorkspaceChanges
-    ? fileLabel
-    : changes.length === 1
-      ? "1 file will stay as-is"
-      : `${changes.length} files will stay as-is`;
+    ? t.chat.rewind.willRollBack(changes.length)
+    : t.chat.rewind.willStay(changes.length);
   return (
     <div className="rewind-preview">
       <div className="rewind-preview__head">
         <Icon icon="solar:rewind-back-bold-duotone" width={15} height={15} />
-        <span className="rewind-preview__title">Rollback</span>
+        <span className="rewind-preview__title">{t.chat.rewind.title}</span>
         <button
           type="button"
           className="rewind-preview__toggle"
           data-on={revertWorkspaceChanges ? "true" : "false"}
           role="switch"
           aria-checked={revertWorkspaceChanges}
-          aria-label="Revert workspace changes on rollback"
+          aria-label={t.chat.rewind.toggle}
           title={
             revertWorkspaceChanges
-              ? "File changes will be reverted"
-              : "File changes will be kept"
+              ? t.chat.rewind.reverted
+              : t.chat.rewind.kept
           }
           onClick={() =>
             onRevertWorkspaceChangesChange(!revertWorkspaceChanges)
@@ -4567,8 +4575,8 @@ function RewindChangesPreview({
           type="button"
           className="rewind-preview__close"
           onClick={onClose}
-          aria-label="Cancel rewind"
-          title="Cancel"
+          aria-label={t.chat.rewind.cancel}
+          title={t.common.cancel}
         >
           <Icon icon="solar:close-circle-linear" width={14} height={14} />
         </button>
@@ -4893,7 +4901,7 @@ function recordFromSubAgentToolBlock(
         blocks: [],
         status: block.status === "running" ? "streaming" : "idle",
         streamPhase: block.status === "running" ? "waiting" : "idle",
-        lastError: block.status === "error" ? block.output ?? "Agent error" : null,
+        lastError: block.status === "error" ? block.output ?? messages().chat.chatPane.agentError : null,
         turnStartedAtMs: null,
       };
   return {
@@ -4922,7 +4930,7 @@ function subAgentNameFromToolBlock(
   return (
     subAgentNameFromSummary(block.summary) ||
     block.subAgent?.name ||
-    (block.name.startsWith("subagent_") ? "Sub-agent" : null)
+    (block.name.startsWith("subagent_") ? messages().chat.toolSummary.subAgent : null)
   );
 }
 
@@ -4981,7 +4989,7 @@ function isSubAgentToolName(name: string): boolean {
 }
 
 function isGenericSubAgentName(value: string): boolean {
-  return /^(agent|sub-agent|teammate)$/i.test(value.trim());
+  return /^(agent|sub-agent|sous-agent|teammate|coéquipier)$/i.test(value.trim());
 }
 
 const TEAM_AGENT_COLORS = [
@@ -5045,18 +5053,18 @@ function fallbackAgentColor(value: string): string {
   return TEAM_AGENT_COLORS[hash % TEAM_AGENT_COLORS.length];
 }
 
-function agentStatusLabel(status: TeamAgentRosterItem["status"]): string {
+function agentStatusLabel(status: TeamAgentRosterItem["status"], t: Messages): string {
   switch (status) {
     case "running":
-      return "Running";
+      return t.chat.teamRail.status_running;
     case "error":
-      return "Error";
+      return t.chat.teamRail.status_error;
     case "stopped":
-      return "Stopped";
+      return t.chat.teamRail.status_stopped;
     case "finished":
-      return "Finished";
+      return t.chat.teamRail.status_finished;
     case "idle":
-      return "Slept";
+      return t.chat.teamRail.status_idle;
   }
 }
 
@@ -5163,7 +5171,7 @@ function applySubAgentEventToViews(
       lastError: null,
       turnStartedAtMs: null,
     } satisfies ChatViewState);
-  const name = event.agent_name || existing?.name || "Sub-agent";
+  const name = event.agent_name || existing?.name || messages().chat.toolSummary.subAgent;
   const title =
     event.agent_name || !existing || isGenericSubAgentName(existing.name)
       ? subAgentToolTitle(undefined, name)
@@ -5404,7 +5412,7 @@ function subAgentsFromMeta(
         if (!raw || typeof raw !== "object") continue;
         const record = raw as Record<string, unknown>;
         const agentId = typeof record.id === "string" ? record.id : undefined;
-        const name = typeof record.name === "string" ? record.name : "Sub-agent";
+        const name = typeof record.name === "string" ? record.name : messages().chat.toolSummary.subAgent;
         out.push({
           id: subAgentViewId(`${id}:${agentId ?? name}`, agentId),
           agentId,
@@ -5510,8 +5518,10 @@ function isGenericSubAgentTitle(value: string): boolean {
   return (
     normalized === "agent" ||
     normalized === "sub-agent" ||
+    normalized === "sous-agent" ||
     normalized === "agent · agent" ||
-    normalized === "agent · sub-agent"
+    normalized === "agent · sub-agent" ||
+    normalized === "agent · sous-agent"
   );
 }
 
@@ -5527,7 +5537,7 @@ function subAgentFromMeta(
   return {
     id: subAgentViewId(id, agentId),
     agentId,
-    name: typeof record.name === "string" ? record.name : "Sub-agent",
+    name: typeof record.name === "string" ? record.name : messages().chat.toolSummary.subAgent,
     model:
       record.model && typeof record.model === "object"
         ? (record.model as ModelRef)
@@ -5707,6 +5717,7 @@ function TeamMessageStack({
   messages: TeamMessageItem[];
   onOpenFile: (path: string) => void;
 }) {
+  const t = useT();
   return (
     <div className="team-message-stack">
       {messages.map((message, index) => (
@@ -5716,7 +5727,7 @@ function TeamMessageStack({
           </span>
           <div className="team-message__body">
             <span className="team-message__meta">
-              {teamMessageMeta(message)}
+              {teamMessageMeta(message, t)}
             </span>
             <div className="team-message__text">
               <Markdown text={message.message} onOpenFile={onOpenFile} />
@@ -5728,14 +5739,14 @@ function TeamMessageStack({
   );
 }
 
-function teamMessageMeta(message: TeamMessageItem): string {
+function teamMessageMeta(message: TeamMessageItem, t: Messages): string {
   const from = message.from?.trim();
   const to = message.to?.trim();
-  const fromLabel = from ? `@${from.replace(/^@/, "")}` : "teammate";
-  if (!to) return `Message from ${fromLabel}`;
+  const fromLabel = from ? `@${from.replace(/^@/, "")}` : t.chat.teamMessage.teammate;
+  if (!to) return t.chat.teamMessage.from(fromLabel);
   const toLabel =
-    to === "*" ? "all agents" : `@${to.replace(/^@/, "")}`;
-  return `Message ${fromLabel} -> ${toLabel}`;
+    to === "*" ? t.chat.teamMessage.allAgents : `@${to.replace(/^@/, "")}`;
+  return t.chat.teamMessage.toFrom(fromLabel, toLabel);
 }
 
 function teamMessagesFromText(text: string): TeamMessageItem[] | null {
@@ -5899,7 +5910,7 @@ function readFileAsBase64(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onerror = () =>
-      reject(reader.error ?? new Error("Unable to read pasted image"));
+      reject(reader.error ?? new Error(messages().chat.composer.pasteFailed));
     reader.onload = () => {
       const result = typeof reader.result === "string" ? reader.result : "";
       const comma = result.indexOf(",");
@@ -6269,6 +6280,7 @@ function BlockView({
   activeTeamNames?: ReadonlySet<string>;
   activeAgentName?: string;
 }) {
+  const t = useT();
   switch (block.kind) {
     case "user-text":
       const teamMessages = teamMessagesFromText(block.text);
@@ -6290,8 +6302,8 @@ function BlockView({
             }
             role={rewindDisabled ? undefined : "button"}
             tabIndex={rewindDisabled ? undefined : 0}
-            title={rewindDisabled ? undefined : "Click to edit from here"}
-            aria-label={rewindDisabled ? undefined : "Edit from this message"}
+            title={rewindDisabled ? undefined : t.chat.blocks.editFromHere}
+            aria-label={rewindDisabled ? undefined : t.chat.blocks.editFromMessage}
             onClick={rewindDisabled ? undefined : () => onRewindMessage(block)}
             onKeyDown={
               rewindDisabled
@@ -6370,7 +6382,7 @@ function BlockView({
         <div className="msg" data-role="assistant">
           <div className="compaction-marker">
             <Icon icon="solar:archive-check-linear" width={13} height={13} />
-            <span>Conversation compacted</span>
+            <span>{t.chat.blocks.conversationCompacted}</span>
             {formatCompactionMarkerTime(block.compactedAtMs) ? (
               <span className="compaction-marker__time">
                 {formatCompactionMarkerTime(block.compactedAtMs)}
@@ -6454,7 +6466,7 @@ function BlockView({
           <ToolCard
             name={block.name}
             status={block.status}
-            summary={preparingQuestion ? "Preparing question" : block.summary}
+            summary={preparingQuestion ? t.chat.blocks.preparingQuestion : block.summary}
             argsPretty={preparingQuestion ? undefined : block.argsPretty}
             output={preparingQuestion ? undefined : block.output}
             isError={block.isError}
@@ -6486,7 +6498,7 @@ function BlockView({
         <div className="msg" data-role="assistant">
           <div className="turn-duration">
             <Icon icon="solar:clock-circle-linear" width={13} height={13} />
-            <span>Worked for {formatTurnDuration(block.durationMs)}</span>
+            <span>{t.chat.blocks.workedFor(formatTurnDuration(block.durationMs))}</span>
           </div>
         </div>
       );
@@ -6495,7 +6507,7 @@ function BlockView({
         <div className="msg" data-role="assistant">
           <div className="agent-status-line">
             <span className="agent-status-line__name">@{block.agentName}</span>
-            <span className="agent-status-line__text">{block.status}</span>
+            <span className="agent-status-line__text">{t.chat.blocks.slept}</span>
           </div>
         </div>
       );
@@ -6548,6 +6560,7 @@ function PlanCard({
   onImplementFresh: (plan: PlanArtifact) => void;
   onImplementFreshWithSwarm: (plan: PlanArtifact) => void;
 }) {
+  const t = useT();
   const [step, setStep] = useState<"choose" | "runner">("choose");
   const [implementMode, setImplementMode] =
     useState<PlanImplementMode>("continue");
@@ -6579,14 +6592,14 @@ function PlanCard({
             width={15}
             height={15}
           />
-          <span>{artifact.title ?? "Plan created"}</span>
+          <span>{artifact.title ?? t.chat.blocks.planCreated}</span>
         </span>
         <button
           type="button"
           className="plan-card__view"
           onClick={() => onOpenFile(artifact.path)}
         >
-          View
+          {t.chat.blocks.view}
         </button>
       </div>
 
@@ -6598,7 +6611,7 @@ function PlanCard({
             onClick={() => onKeepUpdating(artifact)}
             disabled={disabled}
           >
-            <span>Keep updating</span>
+            <span>{t.chat.blocks.keepUpdating}</span>
           </button>
           <button
             type="button"
@@ -6607,7 +6620,7 @@ function PlanCard({
             onClick={() => startImplement("continue")}
             disabled={disabled}
           >
-            <span>Implement the plan</span>
+            <span>{t.chat.blocks.implement}</span>
           </button>
           <button
             type="button"
@@ -6616,7 +6629,7 @@ function PlanCard({
             onClick={() => startImplement("fresh")}
             disabled={disabled}
           >
-            <span>Implement the plan &amp; clear context</span>
+            <span>{t.chat.blocks.implementClear}</span>
           </button>
         </div>
       ) : (
@@ -6626,15 +6639,15 @@ function PlanCard({
               type="button"
               className="plan-card__back"
               onClick={() => setStep("choose")}
-              aria-label="Back"
-              title="Back"
+              aria-label={t.common.back}
+              title={t.common.back}
             >
               <Icon icon="solar:alt-arrow-left-linear" width={13} height={13} />
             </button>
             <span className="plan-card__runner-label">
               {implementMode === "continue"
-                ? "Implement the plan · choose runner"
-                : "Implement the plan & clear context · choose runner"}
+                ? t.chat.blocks.chooseRunner
+                : t.chat.blocks.chooseRunnerClear}
             </span>
           </div>
           <div className="plan-card__tiles">
@@ -6652,9 +6665,9 @@ function PlanCard({
                 />
               </span>
               <span className="plan-card__tile-text">
-                <span className="plan-card__tile-title">Normal</span>
+                <span className="plan-card__tile-title">{t.chat.blocks.normal}</span>
                 <span className="plan-card__tile-sub">
-                  Single agent works through the plan.
+                  {t.chat.blocks.normalSub}
                 </span>
               </span>
             </button>
@@ -6663,7 +6676,7 @@ function PlanCard({
               title={
                 agentTeamsEnabled
                   ? undefined
-                  : AGENT_TEAMS_DISABLED_TITLE
+                  : t.chat.composer.agentTeamsDisabled
               }
             >
               <button
@@ -6677,9 +6690,9 @@ function PlanCard({
                   <PlanSwarmGlyph />
                 </span>
                 <span className="plan-card__tile-text">
-                  <span className="plan-card__tile-title">Agent swarm</span>
+                  <span className="plan-card__tile-title">{t.chat.blocks.swarm}</span>
                   <span className="plan-card__tile-sub">
-                    Multiple teammates split the work in parallel.
+                    {t.chat.blocks.swarmSub}
                   </span>
                 </span>
               </button>
@@ -6700,6 +6713,7 @@ function CompactionSummaryBlock({
   streaming?: boolean;
   onOpenFile: (path: string) => void;
 }) {
+  const t = useT();
   const [open, setOpen] = useState(streaming ?? false);
   const wasStreamingRef = useRef(streaming ?? false);
   useEffect(() => {
@@ -6727,7 +6741,7 @@ function CompactionSummaryBlock({
             <Icon icon="solar:archive-linear" width={13} height={13} />
           </span>
         )}
-        <span className="tool-card__title">Compacted context</span>
+        <span className="tool-card__title">{t.chat.blocks.compactedContext}</span>
         <span className="tool-card__caret" data-open={open ? "true" : "false"}>
           <Icon
             icon={
@@ -6746,7 +6760,7 @@ function CompactionSummaryBlock({
             {text.trim() ? (
               <Markdown text={text} onOpenFile={onOpenFile} />
             ) : (
-              <span>Compacting context…</span>
+              <span>{t.chat.blocks.compactingContext}</span>
             )}
           </div>
         </div>
@@ -6763,12 +6777,13 @@ function formatTurnDuration(durationMs: number): string {
   const totalMinutes = Math.floor(totalSeconds / 60);
   const seconds = totalSeconds % 60;
   if (totalMinutes < 60) {
-    return seconds === 0 ? `${totalMinutes}m` : `${totalMinutes}m ${seconds}s`;
+    const m = messages().chat.blocks.minuteUnit;
+    return seconds === 0 ? `${totalMinutes}${m}` : `${totalMinutes}${m} ${seconds}s`;
   }
 
   const hours = Math.floor(totalMinutes / 60);
   const minutes = totalMinutes % 60;
-  return minutes === 0 ? `${hours}h` : `${hours}h ${minutes}m`;
+  return minutes === 0 ? `${hours}h` : `${hours}h ${minutes}${messages().chat.blocks.minuteUnit}`;
 }
 
 function formatCompactionMarkerTime(value?: number): string | null {

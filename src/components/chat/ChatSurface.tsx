@@ -2,6 +2,7 @@ import { Icon } from "@iconify/react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api } from "../../lib/ipc";
 import type { ChatMessage } from "../../types";
+import { useT } from "../../lib/i18n";
 
 export type ChatSurface = "chat" | "rlm";
 
@@ -21,6 +22,7 @@ export function ChatSurfaceTabs({
   /** Surfaces with a running turn somewhere (dot on the inactive tab). */
   streaming: Record<ChatSurface, boolean>;
 }) {
+  const t = useT();
   const listRef = useRef<HTMLDivElement>(null);
   // Sliding pill: measure the active tab and hand its box to CSS
   // (--ind-x / --ind-w); the indicator then glides with a spring easing.
@@ -53,7 +55,7 @@ export function ChatSurfaceTabs({
       <Icon icon={icon} width={14} height={14} />
       <span>{label}</span>
       {streaming[id] && surface !== id && (
-        <span className="chat-surface-tab__live" aria-label="turn running" />
+        <span className="chat-surface-tab__live" aria-label={t.chat.surface.turnRunning} />
       )}
     </button>
   );
@@ -62,10 +64,10 @@ export function ChatSurfaceTabs({
       ref={listRef}
       className="chat-surface-tabs"
       role="tablist"
-      aria-label="Chat type"
+      aria-label={t.chat.surface.chatType}
     >
-      {tab("chat", "Chat", "solar:chat-square-code-bold-duotone", "Agent chat")}
-      {tab("rlm", "RLM", "solar:cpu-bolt-bold-duotone", "RLM chat (experimental, Prime Agent): persistent Python, isolated worktree")}
+      {tab("chat", "Chat", "solar:chat-square-code-bold-duotone", t.chat.surface.agentChat)}
+      {tab("rlm", "RLM", "solar:cpu-bolt-bold-duotone", t.chat.surface.rlmHint)}
     </div>
   );
 }
@@ -80,16 +82,15 @@ export function RlmEmptyState({
   error: string | null;
   onCreate: () => void;
 }) {
+  const t = useT();
   return (
     <div className="rlm-empty">
       <span className="chat-empty__mark">
         <Icon icon="solar:cpu-bolt-bold-duotone" width={22} height={22} />
       </span>
-      <span className="chat-empty__title">RLM chat</span>
+      <span className="chat-empty__title">{t.chat.surface.rlmTitle}</span>
       <p className="rlm-empty__text">
-        Un agent Prime avec un Python persistant : les variables survivent d'un message à
-        l'autre. Chaque conversation travaille dans son propre worktree git et a son propre
-        historique, séparé du chat agent.
+        {t.chat.surface.rlmIntro}
       </p>
       <button
         type="button"
@@ -98,11 +99,12 @@ export function RlmEmptyState({
         disabled={creating}
       >
         <Icon icon="solar:add-square-linear" width={14} height={14} />
-        <span>{creating ? "Création du worktree…" : "Nouveau chat RLM"}</span>
+        <span>{creating ? t.chat.surface.creatingWorktree : t.chat.surface.newRlmChat}</span>
       </button>
       <p className="rlm-empty__muted">
-        Astuce : depuis le chat agent, le bouton <b>Auto Compute</b> ouvre un chat RLM qui
-        reprend la conversation.
+        {t.chat.surface.tipBefore}
+        <b>Auto Compute</b>
+        {t.chat.surface.tipAfter}
       </p>
       {error && <p className="rlm-empty__error">{error}</p>}
     </div>
@@ -230,6 +232,7 @@ export function RlmLearnActions({
   disabled: boolean;
   onLearn: () => void;
 }) {
+  const t = useT();
   const [enabled, setEnabled] = useState(true);
   useEffect(() => {
     let live = true;
@@ -250,20 +253,20 @@ export function RlmLearnActions({
     <>
       <label
         className="chat-head__action"
-        title="Apprentissage et rappel Claake. Prime peut encore charger sa mémoire native. Appliqué au prochain message."
+        title={t.chat.surface.learningToggleHint}
       >
         <input type="checkbox" checked={enabled} onChange={(e) => void toggle(e.target.checked)} />
-        <span>Apprentissage et rappel Claake</span>
+        <span>{t.chat.surface.learningToggle}</span>
       </label>
       <button
         type="button"
         className="chat-head__action"
         onClick={onLearn}
         disabled={disabled || !enabled}
-        title="Demande à l'agent de consolider ce qu'il a appris de ce chat dans sa mémoire (visible dans Settings > Python persistant)"
+        title={t.chat.surface.learnHint}
       >
         <Icon icon="solar:book-bookmark-linear" width={13} height={13} />
-        <span>Apprendre de ce chat</span>
+        <span>{t.chat.surface.learn}</span>
       </button>
     </>
   );

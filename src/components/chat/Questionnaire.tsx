@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Icon } from "@iconify/react";
 import type { QuestionAnswer } from "../../types";
+import { useT } from "../../lib/i18n";
 
 type QuestionMode = "single_choice" | "multiple_choice";
 
@@ -252,6 +253,7 @@ export function Questionnaire({
   disabled,
   allowStopQuestions = false,
 }: Props) {
+  const t = useT();
   const steps = useMemo(() => questionStepsFromItems(questions), [questions]);
   const persistedAnswered =
     questions.length > 0 && questions.every((q) => q.answered === true);
@@ -303,7 +305,7 @@ export function Questionnaire({
         <div className="tool-card__head">
           <span className="tool-card__spinner" />
           <span className="tool-card__title">
-            {questions.length > 1 ? "Preparing questions" : "Preparing question"}
+            {questions.length > 1 ? t.chat.questionnaire.preparingMany : t.chat.questionnaire.preparingOne}
           </span>
         </div>
       </div>
@@ -315,7 +317,7 @@ export function Questionnaire({
         <div className="tool-card__head">
           <span className={anyError ? "tool-card__err-dot" : "tool-card__glyph"} />
           <span className="tool-card__title">
-            {questions[0]?.summary ?? "Question unavailable"}
+            {questions[0]?.summary ?? t.chat.questionnaire.unavailable}
           </span>
         </div>
       </div>
@@ -392,7 +394,7 @@ export function Questionnaire({
     setOpen(false);
   };
 
-  const rawPrompt = payload?.question ?? current.item.summary ?? "Question";
+  const rawPrompt = payload?.question ?? current.item.summary ?? t.chat.questionnaire.question;
   const prompt = cleanPrompt(rawPrompt);
 
   return (
@@ -414,7 +416,7 @@ export function Questionnaire({
             />
           </span>
           <span className="tool-card__title">
-            {steps.length > 1 ? "Questions Answered" : "Question Answered"}
+            {steps.length > 1 ? t.chat.questionnaire.answeredMany : t.chat.questionnaire.answeredOne}
           </span>
           <span className="tool-card__caret" data-open={open ? "true" : "false"}>
             <Icon
@@ -501,7 +503,7 @@ export function Questionnaire({
         <input
           type="text"
           className="questionnaire__custom-input"
-          placeholder="Or type your own answer…"
+          placeholder={t.chat.questionnaire.customPlaceholder}
           value={currentCustom}
           onChange={(event) => {
             const value = event.target.value;
@@ -532,7 +534,7 @@ export function Questionnaire({
                 onClick={() => goTo(clampedIndex - 1)}
                 disabled={clampedIndex === 0}
               >
-                Back
+                {t.chat.questionnaire.back}
               </button>
             )}
             {!sent &&
@@ -544,7 +546,7 @@ export function Questionnaire({
                     onClick={() => send(false)}
                     disabled={!canSend}
                   >
-                    <span className="questionnaire__send-label">Send</span>
+                    <span className="questionnaire__send-label">{t.chat.questionnaire.send}</span>
                   </button>
                   {allowStopQuestions && (
                     <button
@@ -554,7 +556,7 @@ export function Questionnaire({
                       disabled={!canSend}
                     >
                       <span className="questionnaire__send-label">
-                        Send and stop questions
+                        {t.chat.questionnaire.sendAndStop}
                       </span>
                     </button>
                   )}
@@ -566,7 +568,7 @@ export function Questionnaire({
                   data-primary="true"
                   onClick={() => goTo(clampedIndex + 1)}
                 >
-                  Next
+                  {t.chat.questionnaire.next}
                 </button>
               ))}
             {sent && steps.length > 1 && (
@@ -577,7 +579,7 @@ export function Questionnaire({
                 onClick={() => goTo(clampedIndex + 1)}
                 disabled={clampedIndex === steps.length - 1}
               >
-                Next
+                {t.chat.questionnaire.next}
               </button>
             )}
           </div>

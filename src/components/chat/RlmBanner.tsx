@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "../../lib/ipc";
+import { useT } from "../../lib/i18n";
 
 /** Tells the user where the RLM agent works and what isolation actually means. */
 export function RlmBanner({
@@ -9,6 +10,7 @@ export function RlmBanner({
   workspacePath: string;
   conversationId: string;
 }) {
+  const t = useT();
   const [worktree, setWorktree] = useState<string | null | undefined>(undefined);
   useEffect(() => {
     let alive = true;
@@ -23,14 +25,15 @@ export function RlmBanner({
   if (worktree === undefined) return null;
   return (
     <div className="rlm-banner" role="note">
-      <strong>RLM · confiance locale</strong>
+      <strong>{t.chat.rlmBanner.title}</strong>
       {worktree ? (
         <span>
-          L'agent travaille dans un worktree isolé : <code title={worktree}>{worktree}</code>. Vos
-          fichiers ne sont pas modifiés, mais l'agent s'exécute avec vos droits (pas de sandbox).
+          {t.chat.rlmBanner.isolatedBefore}
+          <code title={worktree}>{worktree}</code>
+          {t.chat.rlmBanner.isolatedAfter}
         </span>
       ) : (
-        <span>Aucun worktree associé : cette conversation ne peut pas lancer l'agent.</span>
+        <span>{t.chat.rlmBanner.noWorktree}</span>
       )}
     </div>
   );

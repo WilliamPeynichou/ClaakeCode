@@ -4,6 +4,7 @@ import { DotmSquare2 } from "./DotmSquare2";
 import { Claaky } from "../claaky/Claaky";
 import { useClaakyEnabled } from "../claaky/useClaakyEnabled";
 import { Markdown } from "./Markdown";
+import { useT } from "../../lib/i18n";
 
 type Props = {
   content: string;
@@ -20,6 +21,7 @@ export function AIThinkingBlock({
   durationMs,
   onOpenFile,
 }: Props) {
+  const t = useT();
   const claakyOn = useClaakyEnabled();
   const contentRef = useRef<HTMLDivElement>(null);
   const [isOpen, setIsOpen] = useState(() => isStreaming && content.trim().length > 0);
@@ -29,8 +31,8 @@ export function AIThinkingBlock({
   const contentOpen = hasContent && isOpen;
   const durationLabel =
     durationMs !== undefined
-      ? `Thought for ${(Math.floor(Math.max(0, durationMs) / 100) / 10).toFixed(1)}s`
-      : "Thought";
+      ? t.chat.thinking.thoughtFor((Math.floor(Math.max(0, durationMs) / 100) / 10).toFixed(1))
+      : t.chat.thinking.thought;
 
   useEffect(() => {
     if (prevStreamingRef.current && !isStreaming) {
@@ -85,7 +87,7 @@ export function AIThinkingBlock({
           className="thinking-block__label"
           data-streaming={isStreaming ? "true" : "false"}
         >
-          {isStreaming ? "Thinking" : durationLabel}
+          {isStreaming ? t.chat.thinking.thinking : durationLabel}
         </span>
       </button>
 
