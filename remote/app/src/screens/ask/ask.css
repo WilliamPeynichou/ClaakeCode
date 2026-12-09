@@ -118,14 +118,10 @@
 .ask-sub + .ask-sub { border-top: 0.5px solid var(--separator); }
 .ask-sub__logo {
   display: grid; place-items: center; flex: none; width: 32px; height: 32px; border-radius: 9px;
-  color: #fff; font-weight: 700; font-size: 15px; background: #6b7c5c;
+  background: #fff; color: #000; box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.14);
 }
-.ask-sub__logo[data-provider="anthropic"] { background: #c96442; }
-.ask-sub__logo[data-provider="openai"] { background: #1f1f1f; }
-.ask-sub__logo[data-provider="google"] { background: #3b78e7; }
-.ask-sub__logo[data-provider="kimi"] { background: #111827; }
-.ask-sub__logo[data-provider="mistral"] { background: #fa520f; }
-@media (prefers-color-scheme: dark) { .ask-sub__logo[data-provider="openai"], .ask-sub__logo[data-provider="kimi"] { background: #3a3a3c; } }
+.ask-sub__logo svg { width: 20px; height: 20px; }
+@media (prefers-color-scheme: dark) { .ask-sub__logo { background: #2c2c2e; color: #fff; box-shadow: none; } }
 .ask-sub__action {
   flex: none; height: 30px; padding: 0 14px; border-radius: 15px;
   background: var(--accent); color: var(--on-accent); font-size: 14px; font-weight: 600;
