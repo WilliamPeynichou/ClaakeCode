@@ -3,6 +3,7 @@ import { Icon } from "@iconify/react";
 import type { TicketAdminDetail, TicketAdminSummary, TicketStatus } from "../types";
 import { api } from "../lib/ipc";
 import { useT } from "../lib/i18n";
+import { useTicketRefresh } from "../lib/ticketEvents";
 
 const STATUSES: TicketStatus[] = ["new", "seen", "in_progress", "resolved", "rejected"];
 
@@ -31,6 +32,18 @@ export function AdminTicketsSection({ onFix }: Props) {
   useEffect(() => {
     void load();
   }, [load]);
+
+  useTicketRefresh(async () => {
+    await load();
+    const id = detail?.id;
+    if (!id) return;
+    try {
+      const refreshed = await api.adminTicketGet(id);
+      setDetail((current) => current?.id === id ? refreshed : current);
+    } catch (err) {
+      setError(String(err));
+    }
+  });
 
   const openTicket = async (id: string) => {
     try {

@@ -4,6 +4,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import type { AccountStatus, TicketMessage, TicketPublic } from "../types";
 import { api } from "../lib/ipc";
 import { useT } from "../lib/i18n";
+import { useTicketRefresh } from "../lib/ticketEvents";
 
 const MAX_SCREENSHOTS = 3;
 const MAX_DESCRIPTION = 5000;
@@ -33,6 +34,7 @@ export function SupportSection({ account }: Props) {
   useEffect(() => {
     void loadTickets();
   }, [loadTickets, account?.signedIn]);
+  useTicketRefresh(loadTickets);
 
   useEffect(() => {
     if (!includeLogs) return;
@@ -182,6 +184,7 @@ function Thread({ ticketId, signedIn }: { ticketId: string; signedIn: boolean })
   useEffect(() => {
     if (signedIn) void load();
   }, [load, signedIn]);
+  useTicketRefresh(load, signedIn);
 
   if (!signedIn) return <p className="settings-pane__database-help">{t.messagesAccountOnly}</p>;
 
