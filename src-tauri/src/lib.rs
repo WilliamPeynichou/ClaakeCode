@@ -156,6 +156,7 @@ mod swarm;
 mod terminal;
 #[cfg(test)]
 mod tests;
+mod ticket_events;
 mod turns;
 mod typesafe;
 mod updater;
@@ -325,6 +326,7 @@ pub fn run() {
             }
             start_remote_if_enabled(app.handle());
             account::spawn_ticket_watcher(app.handle().clone());
+            ticket_events::spawn(app.handle().clone());
             conversations::spawn_skill_repository_auto_update(app.handle().clone());
             companion_entry::setup(app.handle())?;
 

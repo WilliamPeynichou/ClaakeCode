@@ -103,7 +103,7 @@ impl std::fmt::Display for ApiError {
 
 impl std::error::Error for ApiError {}
 
-fn base_url() -> String {
+pub(super) fn base_url() -> String {
     public_relay_url_for_ws(&relay_ws_url())
 }
 
@@ -161,6 +161,11 @@ fn is_unauthorized(error: &anyhow::Error) -> bool {
 fn valid_id(id: &str) -> Result<&str> {
     let ok = !id.is_empty() && id.len() <= 64 && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
     if ok { Ok(id) } else { anyhow::bail!("invalid ticket id") }
+}
+
+/// Private credentials for the single app-level ticket event service.
+pub(super) fn event_token(store: &AppStore) -> Option<String> {
+    read_file(store).token
 }
 
 fn bearer(store: &AppStore) -> Result<String> {
@@ -263,6 +268,7 @@ async fn sign_in(store: &AppStore) -> Result<AccountStatus> {
     let data = call(Request { method: reqwest::Method::POST, path: "/v1/auth/desktop/token".into(), token: None, device_id: None, body: Some(json!({ "code": code, "nonce": nonce })) }).await?;
     let token = data["token"].as_str().context("the server sent no token")?.to_string();
     update_file(store, |file| file.token = Some(token))?;
+    crate::ticket_events::account_changed();
     remember_user(store, &data["user"])
 }
 
@@ -271,13 +277,15 @@ pub(super) async fn account_sign_out(state: State<'_, DesktopState>) -> std::res
     if let Some(token) = read_file(&state.store).token {
         let _ = call(Request { method: reqwest::Method::POST, path: "/v1/auth/desktop/logout".into(), token: Some(&token), device_id: None, body: None }).await;
     }
-    update_file(&state.store, |file| {
+    let status = update_file(&state.store, |file| {
         file.token = None;
         file.login = None;
         file.is_admin = false;
         status_of(file)
     })
-    .map_err(error_to_string)
+    .map_err(error_to_string);
+    crate::ticket_events::account_changed();
+    status
 }
 
 // ---------------------------------------------------------------- tickets
@@ -436,7 +444,7 @@ fn newly_resolved(known: &HashMap<String, String>, tickets: &[Value]) -> Vec<Val
         .collect()
 }
 
-async fn check_resolved(app: &AppHandle) -> Result<()> {
+pub(super) async fn check_resolved(app: &AppHandle) -> Result<()> {
     let store = &app.state::<DesktopState>().store;
     let tickets = fetch_my_tickets(store).await?;
     let resolved = update_file(store, |file| {

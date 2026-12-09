@@ -90,6 +90,8 @@ export function installTauriMock(options: MockOptions) {
         { ...ticketBase, id: "t-done", description: "Crash au démarrage", status: "resolved", createdAtMs: now - 9000, updatedAtMs: now - 100, fixedInVersion: "0.5.1" },
       ]
     : [];
+  // Ticket threads by id, shared by the owner and admin views.
+  const ticketMessages: Record<string, any[]> = {};
   let statsCleared = false;
   let prices: any[] = [];
   let claakyOn = true;
@@ -324,10 +326,10 @@ export function installTauriMock(options: MockOptions) {
       return ticket;
     },
     tickets_mine: () => [...tickets].reverse(),
-    ticket_messages: () => [],
+    ticket_messages: ({ id }) => [...(ticketMessages[id] ?? [])],
     ticket_reply: () => null,
     admin_tickets_list: ({ status }) => tickets.filter((t) => !status || t.status === status),
-    admin_ticket_get: ({ id }) => ({ ...tickets.find((t) => t.id === id), logs: "log line", attachments: [], messages: [] }),
+    admin_ticket_get: ({ id }) => ({ ...tickets.find((t) => t.id === id), logs: "log line", attachments: [], messages: [...(ticketMessages[id] ?? [])] }),
     admin_ticket_update: ({ input }) => {
       const t = tickets.find((x) => x.id === input.id);
       if (t) {
@@ -350,7 +352,8 @@ export function installTauriMock(options: MockOptions) {
     "plugin:event|unlisten": () => null,
   };
 
-  (window as any).__mock = { calls };
+  // Tests change server-side tickets, then push the desktop `tickets-changed` hint.
+  (window as any).__mock = { calls, tickets, ticketMessages, emit };
   (window as any).__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener: () => {} };
   (window as any).__TAURI_INTERNALS__ = {
     metadata: { currentWindow: { label: "main" }, currentWebview: { windowLabel: "main", label: "main" } },
