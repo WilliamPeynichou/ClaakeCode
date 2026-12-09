@@ -1933,6 +1933,20 @@ export function Workspace({
     return () => window.removeEventListener("claakecode:claaky-action", onAction);
   }, [createConversation, createRlmConversation]);
 
+  // "Corriger" in Settings > Tickets: a new RLM chat with /fix-bug queued in its composer.
+  useEffect(() => {
+    const onFix = (event: Event) => {
+      const ticketId = (event as CustomEvent<{ ticketId: string }>).detail.ticketId;
+      void createRlmConversation().then((next) => {
+        if (!next) return;
+        queueComposerText(next.activeConversation.id, `/fix-bug ${ticketId}`);
+        closeSettings();
+      });
+    };
+    window.addEventListener("claakecode:fix-bug", onFix);
+    return () => window.removeEventListener("claakecode:fix-bug", onFix);
+  }, [createRlmConversation, closeSettings]);
+
   // Auto Compute: one click opens a new RLM chat seeded with the current agent chat, on the
   // same model, and starts the turn. The agent chat itself is left untouched.
   const [autoComputing, setAutoComputing] = useState(false);

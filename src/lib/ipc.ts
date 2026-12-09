@@ -15,6 +15,13 @@ import type {
   DatabaseSettings,
   DatabaseSourceConfig,
   RemoteStatus,
+  AccountStatus,
+  TicketAdminDetail,
+  TicketAdminSummary,
+  TicketInput,
+  TicketMessage,
+  TicketPublic,
+  TicketStatus,
   RewriteWorkspaceRestoreCheck,
   FileDocument,
   GitCreateWorktreeOutput,
@@ -674,6 +681,45 @@ export const api = {
   },
   prodGetSettings() {
     return invoke<ProdSettings>("prod_get_settings");
+  },
+  accountStatus() {
+    return invoke<AccountStatus>("account_status");
+  },
+  accountSignIn() {
+    return invoke<AccountStatus>("account_sign_in");
+  },
+  accountSignOut() {
+    return invoke<AccountStatus>("account_sign_out");
+  },
+  ticketLogsPreview() {
+    return invoke<string>("ticket_logs_preview");
+  },
+  ticketCreate(input: TicketInput) {
+    return invoke<TicketPublic>("ticket_create", { input });
+  },
+  ticketsMine() {
+    return invoke<TicketPublic[]>("tickets_mine");
+  },
+  ticketMessages(id: string) {
+    return invoke<TicketMessage[]>("ticket_messages", { id });
+  },
+  ticketReply(id: string, text: string) {
+    return invoke<void>("ticket_reply", { input: { id, text } });
+  },
+  adminTicketsList(status?: TicketStatus) {
+    return invoke<TicketAdminSummary[]>("admin_tickets_list", { status });
+  },
+  adminTicketGet(id: string) {
+    return invoke<TicketAdminDetail>("admin_ticket_get", { id });
+  },
+  adminTicketUpdate(input: { id: string; status?: TicketStatus; fixedInVersion?: string; messagingEnabled?: boolean }) {
+    return invoke<TicketAdminSummary>("admin_ticket_update", { input });
+  },
+  adminTicketReply(id: string, text: string) {
+    return invoke<void>("admin_ticket_reply", { input: { id, text } });
+  },
+  adminTicketFix(id: string) {
+    return invoke<string>("admin_ticket_fix", { id });
   },
   typesafeGetSettings() {
     return invoke<TypeSafeSettings>("typesafe_get_settings");

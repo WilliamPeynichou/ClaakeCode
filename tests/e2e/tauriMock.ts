@@ -19,6 +19,10 @@ export type MockOptions = {
   upstreamUnreachable?: boolean;
   /** Remote revisions by repository id, used by upstream checks and updates. */
   remoteRevisions?: Record<string, string>;
+  /** Signed-in GitHub account at start; `admin` makes it a super admin. */
+  account?: { login: string; admin?: boolean };
+  /** Tickets already on the server (admin list; also "my tickets" for the signed-in account). */
+  seedTickets?: boolean;
 };
 
 export type SeedRepository = {
@@ -77,6 +81,15 @@ export function installTauriMock(options: MockOptions) {
     { id: "m-csv", kind: "memory", title: "runs.csv encoding", content: "File is latin-1.", path: "general",
       scope: "c-rlm-old", scopeLabel: "Old RLM chat", source: "agent", createdAt: "2026-10-02T10:00:00.000Z", updatedAt: "2026-10-02T10:00:00.000Z", version: 1 },
   ];
+  let account: { login: string; admin?: boolean } | null = options.account ?? null;
+  const ticketBase = { kind: "bug", status: "new", fixedInVersion: null as string | null, messagingEnabled: false,
+    login: "someone" as string | null, appVersion: "0.5.0", os: "macos aarch64", hasLogs: false, attachmentCount: 0, fixBranch: null };
+  const tickets: any[] = options.seedTickets
+    ? [
+        { ...ticketBase, id: "t-old", description: "Le bouton Envoyer ne fait rien", createdAtMs: now - 5000, updatedAtMs: now - 5000 },
+        { ...ticketBase, id: "t-done", description: "Crash au démarrage", status: "resolved", createdAtMs: now - 9000, updatedAtMs: now - 100, fixedInVersion: "0.5.1" },
+      ]
+    : [];
   let statsCleared = false;
   let prices: any[] = [];
   let claakyOn = true;
@@ -296,6 +309,40 @@ export function installTauriMock(options: MockOptions) {
       shortcut: "Control+Alt+Space", defaultMode: "ask", allowedModels: [], defaultModel: null, launchAtLogin: false,
     }),
     save_model_prices: ({ prices: next }) => { prices = next; return null; },
+    // Account and tickets (Worker API behind the Rust commands).
+    account_status: () => (account ? { signedIn: true, login: account.login, isAdmin: !!account.admin } : { signedIn: false, login: null, isAdmin: false }),
+    account_sign_in: () => {
+      account = { login: options.account?.login ?? "octocat", admin: options.account?.admin };
+      return { signedIn: true, login: account.login, isAdmin: !!account.admin };
+    },
+    account_sign_out: () => { account = null; return { signedIn: false, login: null, isAdmin: false }; },
+    ticket_logs_preview: () => "WARN claakecode: fake log line for [email]",
+    ticket_create: ({ input }) => {
+      const ticket = { ...ticketBase, id: `t${tickets.length + 1}`, kind: input.kind, description: input.description,
+        status: "new", createdAtMs: now + tickets.length, updatedAtMs: now, login: null, hasLogs: input.includeLogs, attachmentCount: input.screenshotPaths.length };
+      tickets.push(ticket);
+      return ticket;
+    },
+    tickets_mine: () => [...tickets].reverse(),
+    ticket_messages: () => [],
+    ticket_reply: () => null,
+    admin_tickets_list: ({ status }) => tickets.filter((t) => !status || t.status === status),
+    admin_ticket_get: ({ id }) => ({ ...tickets.find((t) => t.id === id), logs: "log line", attachments: [], messages: [] }),
+    admin_ticket_update: ({ input }) => {
+      const t = tickets.find((x) => x.id === input.id);
+      if (t) {
+        if (input.status) t.status = input.status;
+        if (input.fixedInVersion !== undefined) t.fixedInVersion = input.fixedInVersion || null;
+        if (input.messagingEnabled !== undefined) t.messagingEnabled = input.messagingEnabled;
+      }
+      return t;
+    },
+    admin_ticket_reply: () => null,
+    admin_ticket_fix: ({ id }) => {
+      const t = tickets.find((x) => x.id === id);
+      if (t) t.status = "in_progress";
+      return `/tmp/.claakecode/tickets/${id}.md`;
+    },
     "plugin:event|listen": ({ event, handler }) => {
       listeners.set(event, [...(listeners.get(event) ?? []), handler]);
       return handler;

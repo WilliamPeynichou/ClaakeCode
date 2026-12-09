@@ -1170,3 +1170,46 @@ export type RecentWorkspace = {
   name: string;
   lastOpenedMs: number;
 };
+
+// ─── Account and tickets ───────────────────────────────────────────────────
+
+export type AccountStatus = { signedIn: boolean; login: string | null; isAdmin: boolean };
+
+export type TicketStatus = "new" | "seen" | "in_progress" | "resolved" | "rejected";
+
+export type TicketPublic = {
+  id: string;
+  kind: "bug" | "contact";
+  description: string;
+  status: TicketStatus;
+  fixedInVersion: string | null;
+  messagingEnabled: boolean;
+  createdAtMs: number;
+  updatedAtMs: number;
+};
+
+export type TicketMessage = { id: string; from: "user" | "admin"; text: string; createdAtMs: number };
+
+export type TicketAdminSummary = TicketPublic & {
+  login: string | null;
+  appVersion: string;
+  os: string;
+  hasLogs: boolean;
+  attachmentCount: number;
+  fixBranch: string | null;
+};
+
+export type TicketAttachment = { name: string; mediaType: "image/png" | "image/jpeg"; dataBase64: string };
+
+export type TicketAdminDetail = TicketAdminSummary & {
+  logs: string | null;
+  attachments: TicketAttachment[];
+  messages: TicketMessage[];
+};
+
+export type TicketInput = {
+  kind: "bug" | "contact";
+  description: string;
+  screenshotPaths: string[];
+  includeLogs: boolean;
+};

@@ -1997,7 +1997,7 @@ fn sanitize_device_name(value: &str) -> String {
     }
 }
 
-fn relay_ws_url() -> String {
+pub(super) fn relay_ws_url() -> String {
     std::env::var(RELAY_URL_ENV)
         .map(|value| normalize_relay_url(&value))
         .unwrap_or_else(|_| DEFAULT_RELAY_WS_URL.to_string())
@@ -2020,7 +2020,7 @@ fn normalize_relay_url(value: &str) -> String {
     format!("wss://{}/ws", trimmed.trim_end_matches('/'))
 }
 
-fn public_relay_url_for_ws(ws_url: &str) -> String {
+pub(super) fn public_relay_url_for_ws(ws_url: &str) -> String {
     let mut url = ws_url.to_string();
     if let Some(rest) = url.strip_prefix("wss://") {
         url = format!("https://{rest}");

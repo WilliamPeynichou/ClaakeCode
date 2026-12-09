@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { ClaakeCodeMark } from "./components/ClaakeCodeMark";
 import { NewModelsPopup } from "./components/NewModelsPopup";
+import { TicketResolvedToast } from "./components/TicketResolvedToast";
 import { Welcome } from "./components/Welcome";
 import { Workspace } from "./components/Workspace";
 import { UpdaterLockScreen } from "./components/UpdaterLockScreen";
@@ -170,6 +171,7 @@ export default function App() {
     return (
       <>
       <NewModelsPopup />
+      <TicketResolvedToast />
       <Welcome
         onPick={openWorkspace}
         error={bootError}
@@ -182,6 +184,7 @@ export default function App() {
   return (
     <>
     <NewModelsPopup />
+    <TicketResolvedToast />
     <Workspace
       bootstrap={state.bootstrap}
       onSwitchWorkspace={backToWelcome}
