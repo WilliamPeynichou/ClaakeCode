@@ -571,7 +571,8 @@ pub(super) async fn check_resolved(app: &AppHandle) -> Result<()> {
     for ticket in resolved {
         let body = resolved_message(&ticket);
         let app_id = app.config().identifier.clone();
-        let _ = tauri::async_runtime::spawn_blocking(move || notify_system(&app_id, "Claake Code", &body));
+        // Fire and forget: the blocking task runs whether or not the handle is awaited.
+        drop(tauri::async_runtime::spawn_blocking(move || notify_system(&app_id, "Claake Code", &body)));
         let _ = app.emit(
             "ticket-resolved",
             json!({ "id": ticket["id"], "fixedInVersion": ticket["fixedInVersion"], "fixAvailability": ticket["fixAvailability"] }),
