@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../../lib/ipc";
+import { messages, useT } from "../../lib/i18n";
 import { availableModelsForProviders, useModelCatalogVersion } from "../../lib/models";
 import type { MistralModel, OpenRouterModel } from "../../types";
 import {
@@ -18,6 +19,7 @@ import {
  * lancement à l'ouverture de session. Persistés par le backend (companion_save_settings).
  */
 export function CompanionSettingsBlock() {
+  const t = useT().sections.companion;
   const [settings, setSettings] = useState<CompanionSettings>(DEFAULT_COMPANION_SETTINGS);
   const [loaded, setLoaded] = useState(false);
   const [configured, setConfigured] = useState<string[]>([]);
@@ -60,7 +62,7 @@ export function CompanionSettingsBlock() {
     try {
       const saved = await saveCompanionSettings(next);
       setSettings(saved);
-      setMessage({ kind: "ok", text: "Réglages enregistrés." });
+      setMessage({ kind: "ok", text: messages().sections.companion.saved });
     } catch (err) {
       setSettings(previous);
       setMessage({ kind: "error", text: String(err) });
@@ -85,10 +87,9 @@ export function CompanionSettingsBlock() {
 
   return (
     <section className="companion-settings">
-      <h2 className="companion-settings__title">Claaky sur le bureau</h2>
+      <h2 className="companion-settings__title">{t.title}</h2>
       <p className="python-runtime__muted">
-        Claaky reste sur le bureau. Un raccourci ou un clic ouvre sa bulle de chat : le mode Ask
-        répond seul, le mode code ouvre Claake Code et lui transmet la tâche.
+        {t.intro}
       </p>
       {message && (
         <p
@@ -100,7 +101,7 @@ export function CompanionSettingsBlock() {
       )}
       <div className="companion-settings__row">
         <label className="settings-pane__field-label" htmlFor="companion-shortcut">
-          Raccourci global
+          {t.shortcut}
         </label>
         <input
           id="companion-shortcut"
@@ -115,11 +116,11 @@ export function CompanionSettingsBlock() {
           }}
           placeholder="Control+Alt+Space"
         />
-        <span className="python-runtime__muted">Format : Control+Alt+Space (⌃ ⌥ Espace sur macOS). Ouvre ou referme Claaky.</span>
+        <span className="python-runtime__muted">{t.shortcutHint}</span>
       </div>
       <div className="companion-settings__row">
         <label className="settings-pane__field-label" htmlFor="companion-default-mode">
-          Mode par défaut
+          {t.defaultMode}
         </label>
         <select
           id="companion-default-mode"
@@ -128,19 +129,19 @@ export function CompanionSettingsBlock() {
           value={settings.defaultMode}
           onChange={(e) => void persist({ ...settings, defaultMode: e.target.value as CompanionMode })}
         >
-          <option value="ask">Ask (réponse autonome)</option>
-          <option value="code">Code (Claake Code)</option>
+          <option value="ask">{t.modeAsk}</option>
+          <option value="code">{t.modeCode}</option>
         </select>
       </div>
       <div className="companion-settings__row">
-        <span className="settings-pane__field-label">Modèles accessibles au compagnon</span>
+        <span className="settings-pane__field-label">{t.allowedModels}</span>
         <p className="python-runtime__muted">
-          Aucun coché = tous les modèles configurés sont accessibles.
+          {t.allowedHint}
         </p>
         <div className="companion-settings__models">
           {models.length === 0 && (
             <span className="python-runtime__muted">
-              Configurez un fournisseur dans Réglages pour choisir des modèles.
+              {t.configureProvider}
             </span>
           )}
           {models.map((model) => (
@@ -158,7 +159,7 @@ export function CompanionSettingsBlock() {
       </div>
       <div className="companion-settings__row">
         <label className="settings-pane__field-label" htmlFor="companion-default-model">
-          Modèle par défaut
+          {t.defaultModel}
         </label>
         <select
           id="companion-default-model"
@@ -169,7 +170,7 @@ export function CompanionSettingsBlock() {
             void persist({ ...settings, defaultModel: e.target.value || null })
           }
         >
-          <option value="">Modèle de Claake Code</option>
+          <option value="">{t.claakeModel}</option>
           {selectableDefaults.map((model) => (
             <option key={model.value} value={model.value}>
               {model.label}
@@ -185,7 +186,7 @@ export function CompanionSettingsBlock() {
             checked={settings.launchAtLogin}
             onChange={(e) => void persist({ ...settings, launchAtLogin: e.target.checked })}
           />
-          <span>Lancer Claake Code à l'ouverture de session</span>
+          <span>{t.launchAtLogin}</span>
         </label>
       </div>
       <div className="companion-settings__row">
@@ -196,7 +197,7 @@ export function CompanionSettingsBlock() {
             openCompanionBubble().catch((err) => setMessage({ kind: "error", text: String(err) }));
           }}
         >
-          Ouvrir Claaky sur le bureau
+          {t.openOnDesktop}
         </button>
       </div>
     </section>

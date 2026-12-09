@@ -2,18 +2,19 @@ import { useState } from "react";
 import { Claaky, type ClaakyState } from "./Claaky";
 import { setClaakyEnabled, useClaakyEnabled } from "./useClaakyEnabled";
 import { CompanionSettingsBlock } from "../companion/CompanionSettingsBlock";
-
-const STATES: { state: ClaakyState; label: string }[] = [
-  { state: "idle", label: "Attend" },
-  { state: "thinking", label: "Réfléchit" },
-  { state: "working", label: "Code" },
-  { state: "planning", label: "Planifie" },
-  { state: "done", label: "Terminé" },
-  { state: "error", label: "Erreur" },
-  { state: "sleeping", label: "Dort" },
-];
+import { useT } from "../../lib/i18n";
 
 export function ClaakySettingsSection() {
+  const t = useT().sections.claaky;
+  const STATES: { state: ClaakyState; label: string }[] = [
+    { state: "idle", label: t.stateIdle },
+    { state: "thinking", label: t.stateThinking },
+    { state: "working", label: t.stateWorking },
+    { state: "planning", label: t.statePlanning },
+    { state: "done", label: t.stateDone },
+    { state: "error", label: t.stateError },
+    { state: "sleeping", label: t.stateSleeping },
+  ];
   const enabled = useClaakyEnabled();
   const [error, setError] = useState<string | null>(null);
   const [preview, setPreview] = useState<ClaakyState>("idle");
@@ -33,8 +34,7 @@ export function ClaakySettingsSection() {
         <div className="settings-pane__header-text">
           <h1 className="settings-pane__title">Claaky</h1>
           <p className="settings-pane__subtitle">
-            Votre compagnon : vous lui parlez, c'est lui qui code. Il remplace les animations de
-            chargement et accueille l'écran vide.
+            {t.subtitle}
           </p>
         </div>
       </header>
@@ -42,15 +42,13 @@ export function ClaakySettingsSection() {
         {error && <p className="python-runtime__error" role="alert">{error}</p>}
         <label className="claaky-settings__toggle">
           <input type="checkbox" checked={enabled} onChange={() => void toggle()} />
-          <span>Afficher Claaky et lui donner la parole</span>
+          <span>{t.toggle}</span>
         </label>
         <p className="python-runtime__muted">
-          Désactivé : les anciens indicateurs de chargement reviennent et l'agent n'adopte plus le
-          nom Claaky. Ses règles, ses outils et sa langue ne changent pas dans les deux cas.
+          {t.toggleHint}
         </p>
         <p className="python-runtime__muted">
-          Cliquez sur une pose pour la voir en grand : chaque pose correspond à ce que fait l'agent
-          (réfléchit, code, planifie, a terminé, erreur, dort après 90 s sans activité).
+          {t.poseHint}
         </p>
         <div className="claaky-settings__preview">
           <Claaky state={preview} size={168} />
@@ -63,7 +61,7 @@ export function ClaakySettingsSection() {
               className="claaky-settings__state"
               data-active={preview === state ? "true" : "false"}
               onClick={() => setPreview(state)}
-              aria-label={`Voir la pose : ${label}`}
+              aria-label={t.viewPose(label)}
             >
               <Claaky state={state} size={56} decorative animated={false} textured={false} />
               <span className="python-runtime__muted">{label}</span>

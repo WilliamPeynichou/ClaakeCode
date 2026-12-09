@@ -2,24 +2,26 @@ import { useCallback, useEffect, useState } from "react";
 import { Icon } from "@iconify/react";
 import { api, type PythonRuntimeStatus, type RlmMemoryEntry } from "../lib/ipc";
 import { LessonsSection } from "./LessonsSection";
+import { messages, useT } from "../lib/i18n";
 
 function formatBytes(bytes: number) {
-  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} Ko`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} Mo`;
+  const t = messages().sections.python;
+  if (bytes < 1024 * 1024) return t.bytesKb(Math.round(bytes / 1024));
+  return t.bytesMb((bytes / (1024 * 1024)).toFixed(1));
 }
-
-const KIND_LABEL: Record<RlmMemoryEntry["kind"], string> = {
-  memory: "Mémoire",
-  skill: "Skill",
-  prompt: "Prompt",
-  subagent: "Sous-agent",
-};
 
 /**
  * What the RLM agent has learned and saved (Prime's persisted harness): readable, editable and
  * deletable here. Variables Python are volatile; these entries survive restarts and new chats.
  */
 function RlmMemoryList() {
+  const t = useT().sections.python;
+  const KIND_LABEL: Record<RlmMemoryEntry["kind"], string> = {
+    memory: t.kindMemory,
+    skill: t.kindSkill,
+    prompt: t.kindPrompt,
+    subagent: t.kindSubagent,
+  };
   const [entries, setEntries] = useState<RlmMemoryEntry[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [scope, setScope] = useState("all");
@@ -65,31 +67,28 @@ function RlmMemoryList() {
   return (
     <section className="python-runtime__packages rlm-memory" aria-labelledby="rlm-memory-title">
       <div className="python-runtime__packages-head">
-        <h2 id="rlm-memory-title">Mémoire de l'agent ({shown.length})</h2>
+        <h2 id="rlm-memory-title">{t.memoryTitle(shown.length)}</h2>
         <div className="rlm-memory__tools">
-          <select value={scope} onChange={(e) => setScope(e.target.value)} aria-label="Portée">
-            <option value="all">Toutes les portées</option>
+          <select value={scope} onChange={(e) => setScope(e.target.value)} aria-label={t.scope}>
+            <option value="all">{t.allScopes}</option>
             {scopes.map(([id, label]) => (
               <option key={id} value={id}>
-                {id === "global" ? "Globale" : `Chat : ${label}`}
+                {id === "global" ? t.scopeGlobal : t.scopeChat(label)}
               </option>
             ))}
           </select>
           <button type="button" className="settings-pane__btn" onClick={() => void load()}>
             <Icon icon="solar:refresh-linear" width={13} height={13} />
-            <span>Recharger</span>
+            <span>{t.reload}</span>
           </button>
         </div>
       </div>
       <p className="python-runtime__muted">
-        Ce que l'agent a retenu et sauvegardé : il le relit dans les chats suivants. Les variables
-        Python, elles, disparaissent au redémarrage du noyau. Rien ici n'entraîne le modèle. « Apprendre
-        de ce chat » (onglet RLM) demande une consolidation tout de suite ; sinon Prime consolide selon
-        ses propres règles.
+        {t.memoryIntro}
       </p>
       {error && <p className="python-runtime__error" role="alert">{error}</p>}
       {entries && shown.length === 0 && (
-        <p className="python-runtime__muted">Rien de sauvegardé pour l'instant.</p>
+        <p className="python-runtime__muted">{t.memoryEmpty}</p>
       )}
       <ul className="rlm-memory__list">
         {shown.map((e) => {
@@ -100,10 +99,10 @@ function RlmMemoryList() {
               <div className="rlm-memory__meta">
                 <span className="rlm-memory__badge">{KIND_LABEL[e.kind]}</span>
                 <span className="rlm-memory__badge" data-scope={e.scope === "global" ? "global" : "chat"}>
-                  {e.scope === "global" ? "Globale" : `Chat : ${e.scopeLabel}`}
+                  {e.scope === "global" ? t.scopeGlobal : t.scopeChat(e.scopeLabel)}
                 </span>
                 <span className="python-runtime__muted">
-                  {e.source === "user" ? "modifiée par vous" : e.source || "agent"} ·{" "}
+                  {e.source === "user" ? t.editedByYou : e.source || t.agent} ·{" "}
                   {e.updatedAt ? new Date(e.updatedAt).toLocaleString() : "—"} · v{e.version}
                 </span>
               </div>
@@ -112,20 +111,20 @@ function RlmMemoryList() {
                   <input
                     value={draft.title}
                     onChange={(ev) => setDraft({ ...draft, title: ev.target.value })}
-                    aria-label="Titre"
+                    aria-label={t.titleField}
                   />
                   <textarea
                     rows={5}
                     value={draft.content}
                     onChange={(ev) => setDraft({ ...draft, content: ev.target.value })}
-                    aria-label="Contenu"
+                    aria-label={t.contentField}
                   />
                   <div className="rlm-memory__row">
                     <button type="button" className="settings-pane__btn" onClick={() => void save(e)}>
-                      Enregistrer
+                      {t.save}
                     </button>
                     <button type="button" className="settings-pane__btn" onClick={() => setEditing(null)}>
-                      Annuler
+                      {t.cancel}
                     </button>
                   </div>
                 </div>
@@ -142,15 +141,15 @@ function RlmMemoryList() {
                         setDraft({ title: e.title, content: e.content });
                       }}
                     >
-                      Modifier
+                      {t.edit}
                     </button>
                     {confirming === key ? (
                       <>
                         <button type="button" className="settings-pane__btn" onClick={() => void remove(e)}>
-                          Confirmer la suppression
+                          {t.confirmDelete}
                         </button>
                         <button type="button" className="settings-pane__btn" onClick={() => setConfirming(null)}>
-                          Annuler
+                          {t.cancel}
                         </button>
                       </>
                     ) : (
@@ -158,7 +157,7 @@ function RlmMemoryList() {
                       <button
                         type="button"
                         className="settings-pane__btn"
-                        title="Copie cette entrée dans les leçons Claake, à vérifier"
+                        title={t.proposeTitle}
                         onClick={() =>
                           void api.importPrimeMemory(e.title, e.content).then(
                             () => setError(null),
@@ -166,10 +165,10 @@ function RlmMemoryList() {
                           )
                         }
                       >
-                        Proposer comme leçon
+                        {t.propose}
                       </button>
                       <button type="button" className="settings-pane__btn" onClick={() => setConfirming(key)}>
-                        Supprimer
+                        {t.delete}
                       </button>
                       </>
                     )}
@@ -190,6 +189,7 @@ function RlmMemoryList() {
  */
 /** Global "Apprentissage et rappel Claake" switch (D1). Always shown, even if the runtime status fails. */
 function LearningToggle() {
+  const t = useT().sections.python;
   const [learning, setLearning] = useState(true);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
@@ -210,12 +210,11 @@ function LearningToggle() {
       <h2 id="rlm-learning-title">
         <label>
           <input type="checkbox" checked={learning} onChange={(e) => void toggle(e.target.checked)} />{" "}
-          Apprentissage et rappel Claake
+          {t.learningToggle}
         </label>
       </h2>
       <p className="python-runtime__muted">
-        Coupé : l'agent RLM ne lit ni n'écrit sa mémoire persistante. Appliqué au prochain message, y compris dans les chats déjà ouverts.
-        Prime peut encore charger sa propre mémoire native.
+        {t.learningHint}
       </p>
       {error && <p className="python-runtime__error" role="alert">{error}</p>}
     </section>
@@ -223,6 +222,7 @@ function LearningToggle() {
 }
 
 export function PythonRuntimeSection() {
+  const t = useT().sections.python;
   const [status, setStatus] = useState<PythonRuntimeStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -264,10 +264,9 @@ export function PythonRuntimeSection() {
     <>
       <header className="settings-pane__header">
         <div className="settings-pane__header-text">
-          <h1 className="settings-pane__title">Python persistant</h1>
+          <h1 className="settings-pane__title">{t.title}</h1>
           <p className="settings-pane__subtitle">
-            Environnement Python du moteur Prime : les variables et l'état survivent d'un message à
-            l'autre dans chaque conversation RLM.
+            {t.subtitle}
           </p>
         </div>
         <div className="settings-pane__actions">
@@ -278,17 +277,17 @@ export function PythonRuntimeSection() {
             disabled={busy}
           >
             <Icon icon="solar:refresh-linear" width={13} height={13} />
-            <span>Actualiser</span>
+            <span>{t.refresh}</span>
           </button>
           <button
             type="button"
             className="settings-pane__btn"
             onClick={() => void restart()}
             disabled={busy || !status?.running}
-            title="Arrête le moteur et tous les noyaux Python. Les conversations reprennent au prochain message, mais les variables en mémoire sont perdues."
+            title={t.restartTitle}
           >
             <Icon icon="solar:restart-linear" width={13} height={13} />
-            <span>Redémarrer</span>
+            <span>{t.restart}</span>
           </button>
         </div>
       </header>
@@ -297,42 +296,41 @@ export function PythonRuntimeSection() {
         <LearningToggle />
         <LessonsSection />
         {!status ? (
-          <p className="python-runtime__muted">Chargement…</p>
+          <p className="python-runtime__muted">{t.loading}</p>
         ) : (
           <>
             <dl className="python-runtime__grid">
-              <dt>Moteur</dt>
+              <dt>{t.engine}</dt>
               <dd>
                 <span className="python-runtime__dot" data-on={status.running ? "true" : "false"} />
-                {status.running ? "En marche" : "Arrêté (démarre au premier message RLM)"}
+                {status.running ? t.running : t.stopped}
               </dd>
-              <dt>Sessions actives</dt>
+              <dt>{t.activeSessions}</dt>
               <dd>{status.activeSessions}</dd>
-              <dt>Python</dt>
-              <dd>{env?.installed ? env.pythonVersion ?? "inconnu" : "Pas encore installé"}</dd>
-              <dt>Taille</dt>
+              <dt>{t.python}</dt>
+              <dd>{env?.installed ? env.pythonVersion ?? t.unknown : t.notInstalled}</dd>
+              <dt>{t.size}</dt>
               <dd>{env?.installed ? formatBytes(env.sizeBytes) : "—"}</dd>
-              <dt>Emplacement</dt>
+              <dt>{t.location}</dt>
               <dd>
                 <code>{env?.venvPath}</code>
               </dd>
-              <dt>Providers</dt>
+              <dt>{t.providers}</dt>
               <dd>{status.connectedProviders.length ? status.connectedProviders.join(", ") : "—"}</dd>
             </dl>
             <p className="python-runtime__muted">
-              Exécution locale avec vos droits, sans sandbox. Chaque conversation RLM travaille dans
-              son propre worktree.
+              {t.localExec}
             </p>
             <RlmMemoryList />
             <div className="python-runtime__packages">
               <div className="python-runtime__packages-head">
-                <h2>Packages ({env?.packages.length ?? 0})</h2>
+                <h2>{t.packages(env?.packages.length ?? 0)}</h2>
                 <input
                   type="search"
-                  placeholder="Filtrer…"
+                  placeholder={t.filterPlaceholder}
                   value={filter}
                   onChange={(e) => setFilter(e.target.value)}
-                  aria-label="Filtrer les packages"
+                  aria-label={t.filterLabel}
                 />
               </div>
               {env?.installed ? (
@@ -346,7 +344,7 @@ export function PythonRuntimeSection() {
                 </ul>
               ) : (
                 <p className="python-runtime__muted">
-                  L'environnement est créé au premier usage de Python par l'agent RLM.
+                  {t.envHint}
                 </p>
               )}
             </div>

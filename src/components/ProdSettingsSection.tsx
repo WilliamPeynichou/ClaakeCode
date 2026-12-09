@@ -16,6 +16,7 @@ import {
   prodProviderDotTone,
   prodStatusForProvider,
 } from "../lib/prodSettings";
+import { useT } from "../lib/i18n";
 
 export type ProdSectionProps = {
   providers: ProdProviderDefinition[];
@@ -56,6 +57,7 @@ export function ProdSection({
   onRunAction,
   onOpenInstallUrl,
 }: ProdSectionProps) {
+  const t = useT().sections.prod;
   const [selectedProviderId, setSelectedProviderId] = useState<string>(
     providers[0]?.id ?? "",
   );
@@ -86,9 +88,7 @@ export function ProdSection({
         <div className="settings-pane__header-text">
           <h1 className="settings-pane__title">Prod</h1>
           <p className="settings-pane__subtitle">
-            {loading
-              ? "Checking deployment CLIs…"
-              : `${connectedCount}/${providers.length} deployment providers connected`}
+            {loading ? t.checkingClis : t.connectedCount(connectedCount, providers.length)}
           </p>
         </div>
         <div className="settings-pane__actions">
@@ -109,7 +109,7 @@ export function ProdSection({
               disabled={loading || busyProviderId !== null}
             >
               <Icon icon="solar:download-minimalistic-linear" width={13} height={13} />
-              <span>Install all ({installableCount})</span>
+              <span>{t.installAll(installableCount)}</span>
             </button>
           )}
           <button
@@ -119,13 +119,13 @@ export function ProdSection({
             disabled={loading || busyProviderId !== null}
           >
             <Icon icon="solar:refresh-linear" width={13} height={13} />
-            <span>{loading ? "Refreshing…" : "Refresh"}</span>
+            <span>{loading ? t.refreshing : t.refresh}</span>
           </button>
         </div>
       </header>
 
       <div className="settings-pane__body settings-pane__body--prod">
-        <div className="settings-pane__prod-tabs" role="tablist" aria-label="Deployment providers">
+        <div className="settings-pane__prod-tabs" role="tablist" aria-label={t.tabsLabel}>
           {providers.map((provider) => {
             const providerStatus = prodStatusForProvider(settings, provider.id);
             return (
@@ -178,9 +178,9 @@ export function ProdSection({
           ) : (
             <div className="settings-pane__empty settings-pane__empty--main">
               <Icon icon="solar:cloud-check-linear" width={22} height={22} />
-              <span className="settings-pane__empty-title">No prod providers</span>
+              <span className="settings-pane__empty-title">{t.noProviders}</span>
               <span className="settings-pane__empty-sub">
-                The v1 catalogue could not be loaded.
+                {t.noProvidersHint}
               </span>
             </div>
           )}
@@ -221,6 +221,7 @@ function ProdProviderEditor({
   onRunAction: (provider: ProdProviderDefinition, action: ProdProviderAction) => void;
   onOpenInstallUrl: (url: string) => void;
 }) {
+  const t = useT().sections.prod;
   const [tokenDraft, setTokenDraft] = useState("");
   const [tokenVisible, setTokenVisible] = useState(false);
   const [confirmActionId, setConfirmActionId] = useState<string | null>(null);
@@ -229,8 +230,8 @@ function ProdProviderEditor({
   const cliMissing = status.cliStatus === "missing";
   const tokenSupported = Boolean(provider.tokenEnvVar);
   const authModes = useMemo(
-    () => provider.authModes.map((mode) => (mode === "oauth" ? "OAuth/browser" : "Token")).join(" + "),
-    [provider.authModes],
+    () => provider.authModes.map((mode) => (mode === "oauth" ? t.authOauth : t.authToken)).join(" + "),
+    [provider.authModes, t],
   );
   const error = localError ?? status.error;
 
@@ -306,17 +307,15 @@ function ProdProviderEditor({
         <div className="settings-pane__database-help">
           <Icon icon="solar:shield-warning-linear" width={14} height={14} />
           <span>
-            Login and logout run in the visible terminal so you can complete browser or
-            device-code steps yourself. Status detection runs silently in the background.
-            Quick actions are public commands; tokens are never injected into the terminal.
+            {t.terminalNote}
           </span>
         </div>
 
         <div className="settings-pane__database-summary">
-          <span className="settings-pane__chip" data-tone="pending">{authModes || "Best effort"}</span>
+          <span className="settings-pane__chip" data-tone="pending">{authModes || t.bestEffort}</span>
           {provider.authCheckCommand && (
             <span className="settings-pane__chip" data-tone="pending">
-              Check: <code>{provider.authCheckCommand}</code>
+              {t.check}<code>{provider.authCheckCommand}</code>
             </span>
           )}
           {status.identity && (
@@ -328,7 +327,7 @@ function ProdProviderEditor({
           {status.tokenConfigured && (
             <span className="settings-pane__chip" data-tone="ok">
               <span className="settings-pane__chip-dot" />
-              Token saved{status.tokenPreview ? ` (${status.tokenPreview})` : ""}
+              {t.tokenSaved}{status.tokenPreview ? ` (${status.tokenPreview})` : ""}
             </span>
           )}
         </div>
@@ -340,13 +339,13 @@ function ProdProviderEditor({
         {cliMissing && (
           <div className="settings-pane__database-warning settings-pane__prod-install-warning">
             <span>
-              The <code>{provider.cli}</code> CLI was not detected.{" "}
+              {t.cliNotDetectedPre}<code>{provider.cli}</code>{t.cliNotDetectedPost}
               {provider.installCommand ? (
                 <>
-                  Install it with <code>{provider.installCommand}</code>.
+                  {t.installWith}<code>{provider.installCommand}</code>.
                 </>
               ) : (
-                <>Install it before connecting.</>
+                <>{t.installBefore}</>
               )}
             </span>
             <div className="settings-pane__prod-install-actions">
@@ -363,7 +362,7 @@ function ProdProviderEditor({
                     width={13}
                     height={13}
                   />
-                  <span>{busy ? "Installing…" : "Install CLI"}</span>
+                  <span>{busy ? t.installing : t.installCli}</span>
                 </button>
               )}
               {provider.installUrl && (
@@ -373,7 +372,7 @@ function ProdProviderEditor({
                   onClick={() => onOpenInstallUrl(provider.installUrl)}
                 >
                   <Icon icon="solar:external-link-linear" width={13} height={13} />
-                  <span>Install docs</span>
+                  <span>{t.installDocs}</span>
                 </button>
               )}
             </div>
@@ -382,8 +381,8 @@ function ProdProviderEditor({
 
         <div className="settings-pane__database-block settings-pane__prod-auth-block">
           <div className="settings-pane__tool-group-head">
-            <h2>Connection</h2>
-            <span>Hidden browser/token flow</span>
+            <h2>{t.connection}</h2>
+            <span>{t.hiddenFlow}</span>
           </div>
           {tokenSupported && (
             <label className="settings-pane__tool-credential settings-pane__prod-token-field">
@@ -396,8 +395,8 @@ function ProdProviderEditor({
                   value={tokenDraft}
                   placeholder={
                     status.tokenConfigured
-                      ? "Stored securely — enter a new token to replace"
-                      : "Optional token / API key"
+                      ? t.tokenStoredPlaceholder
+                      : t.tokenPlaceholder
                   }
                   autoComplete="off"
                   spellCheck={false}
@@ -412,8 +411,8 @@ function ProdProviderEditor({
                     type="button"
                     className="settings-pane__icon-btn"
                     onClick={() => setTokenVisible((current) => !current)}
-                    title={tokenVisible ? "Hide token" : "Show token"}
-                    aria-label={tokenVisible ? "Hide token" : "Show token"}
+                    title={tokenVisible ? t.hideToken : t.showToken}
+                    aria-label={tokenVisible ? t.hideToken : t.showToken}
                     disabled={disabled || !tokenDraft}
                   >
                     <Icon
@@ -435,7 +434,7 @@ function ProdProviderEditor({
                 disabled={disabled || busy || savingToken || tokenDraft.trim().length === 0}
               >
                 <Icon icon={savingToken ? "solar:refresh-linear" : "solar:diskette-linear"} width={13} height={13} />
-                <span>{savingToken ? "Saving…" : "Save token"}</span>
+                <span>{savingToken ? t.saving : t.saveToken}</span>
               </button>
             )}
             {status.tokenConfigured && tokenSupported && (
@@ -446,7 +445,7 @@ function ProdProviderEditor({
                 disabled={disabled || busy || savingToken}
               >
                 <Icon icon="solar:trash-bin-trash-linear" width={13} height={13} />
-                <span>Clear token</span>
+                <span>{t.clearToken}</span>
               </button>
             )}
             {connected ? (
@@ -457,7 +456,7 @@ function ProdProviderEditor({
                 disabled={disabled || cliMissing}
               >
                 <Icon icon="solar:logout-2-linear" width={13} height={13} />
-                <span>Logout in terminal</span>
+                <span>{t.logoutTerminal}</span>
               </button>
             ) : (
               <>
@@ -469,7 +468,7 @@ function ProdProviderEditor({
                   disabled={disabled || cliMissing}
                 >
                   <Icon icon="solar:login-2-linear" width={13} height={13} />
-                  <span>Login in terminal</span>
+                  <span>{t.loginTerminal}</span>
                 </button>
                 {status.tokenConfigured && tokenSupported && (
                   <button
@@ -483,7 +482,7 @@ function ProdProviderEditor({
                       width={13}
                       height={13}
                     />
-                    <span>{busy ? "Verifying…" : "Verify token"}</span>
+                    <span>{busy ? t.verifying : t.verifyToken}</span>
                   </button>
                 )}
               </>
@@ -493,8 +492,8 @@ function ProdProviderEditor({
 
         <div className="settings-pane__database-block settings-pane__prod-actions-block">
           <div className="settings-pane__tool-group-head">
-            <h2>Quick actions</h2>
-            <span>Injected into the visible terminal</span>
+            <h2>{t.quickActions}</h2>
+            <span>{t.injected}</span>
           </div>
           <div className="settings-pane__prod-action-grid">
             {provider.actions.map((action) => {
@@ -514,14 +513,14 @@ function ProdProviderEditor({
                     width={13}
                     height={13}
                   />
-                  <span>{confirming ? "Confirm" : action.label}</span>
+                  <span>{confirming ? t.confirm : action.label}</span>
                 </button>
               );
             })}
           </div>
           {!connected && (
             <div className="settings-pane__prod-actions-hint">
-              Connect this provider to enable terminal actions.
+              {t.connectHint}
             </div>
           )}
         </div>

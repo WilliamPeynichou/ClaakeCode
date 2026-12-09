@@ -6,26 +6,16 @@ import { ModelPricesEditor } from "./ModelPricesEditor";
 import { MeasuredModelTable } from "./MeasuredModelTable";
 import { UsageTimeline } from "./UsageTimeline";
 import { ActiveBenchmarkSection } from "./ActiveBenchmarkSection";
+import { language, messages, useT } from "../lib/i18n";
+import type { Messages } from "../i18n/en";
 import { api, type ModelStatsFilter, type ModelStatsReport, type ModelStatsRow } from "../lib/ipc";
 
 /**
- * Settings « Performance des modèles » (benchmark B3, docs/plansNouvellesFeatures.md).
+ * Settings “Model performance” (benchmark B3, docs/plansNouvellesFeatures.md).
  * Measures the user's real usage, not model quality: n is always shown and small samples flagged.
  */
 
-const PERIODS: { label: string; value: "7" | "30" | "month" | "year" | "all" }[] = [
-  { label: "7 jours", value: "7" },
-  { label: "30 jours", value: "30" },
-  { label: "Mois", value: "month" },
-  { label: "Année", value: "year" },
-  { label: "Tout", value: "all" },
-];
-
-const HARNESSES: { label: string; value: ModelStatsFilter["harness"] }[] = [
-  { label: "Tous", value: null },
-  { label: "Chat", value: "classic" },
-  { label: "RLM", value: "rlm" },
-];
+type Period = "7" | "30" | "month" | "year" | "all";
 
 type Column = {
   id: string;
@@ -37,63 +27,66 @@ type Column = {
   bar?: boolean;
 };
 
-const intFormat = new Intl.NumberFormat("fr-FR");
+const locale = () => (language() === "fr" ? "fr-FR" : "en-US");
+const intFormat = { format: (value: number) => new Intl.NumberFormat(locale()).format(value) };
 const compact = (value: number) =>
-  value >= 10_000 ? `${(value / 1000).toLocaleString("fr-FR", { maximumFractionDigits: 1 })} k` : intFormat.format(Math.round(value));
-const percent = (value: number) => `${(value * 100).toLocaleString("fr-FR", { maximumFractionDigits: 1 })} %`;
+  value >= 10_000
+    ? `${(value / 1000).toLocaleString(locale(), { maximumFractionDigits: 1 })} ${messages().sections.modelStats.kCompact}`
+    : intFormat.format(Math.round(value));
+const percent = (value: number) => `${(value * 100).toLocaleString(locale(), { maximumFractionDigits: 1 })} %`;
 const ratio = (num: number, den: number) => (den > 0 ? num / den : null);
 
-const COLUMNS: Column[] = [
+const buildColumns = (t: Messages["sections"]["modelStats"]): Column[] => [
   {
     id: "responses",
-    label: "Réponses (n)",
-    title: "Réponses du modèle avec usage enregistré. Un tour avec outils compte plusieurs réponses.",
+    label: t.colResponses,
+    title: t.colResponsesTitle,
     value: (r) => r.responses,
     format: (v) => intFormat.format(v),
     bar: true,
   },
   {
     id: "conversations",
-    label: "Conversations",
-    title: "Conversations où le modèle a répondu au moins une fois.",
+    label: t.colConversations,
+    title: t.colConversationsTitle,
     value: (r) => r.conversations,
     format: (v) => intFormat.format(v),
   },
   {
     id: "prompt",
-    label: "Contexte / réponse",
-    title: "Tokens d'entrée moyens par réponse, cache compris.",
+    label: t.colPrompt,
+    title: t.colPromptTitle,
     value: (r) => ratio(r.promptTokens, r.responses),
     format: compact,
     bar: true,
   },
   {
     id: "output",
-    label: "Sortie / réponse",
-    title: "Tokens de sortie moyens par réponse.",
+    label: t.colOutput,
+    title: t.colOutputTitle,
     value: (r) => ratio(r.outputTokens, r.responses),
     format: compact,
     bar: true,
   },
   {
     id: "reasoning",
-    label: "Raisonnement",
-    title: "Part des tokens de sortie consacrée au raisonnement (si le provider la renvoie).",
+    label: t.colReasoning,
+    title: t.colReasoningTitle,
     value: (r) => ratio(r.reasoningTokens, r.outputTokens),
     format: percent,
   },
   {
     id: "cache",
-    label: "Cache",
-    title: "Part du contexte lue depuis le cache du provider.",
+    label: t.colCache,
+    title: t.colCacheTitle,
     value: (r) => ratio(r.cacheReadTokens, r.promptTokens),
     format: percent,
     bar: true,
   },
   {
     id: "toolErrors",
-    label: "Outils en erreur",
-    title: "Appels d'outils demandés par ce modèle qui ont échoué.",
+    label: t.colToolErrors,
+    title: t.colToolErrorsTitle,
     value: (r) => ratio(r.toolErrors, r.toolCalls),
     format: percent,
   },
@@ -102,7 +95,21 @@ const COLUMNS: Column[] = [
 const rowKey = (r: ModelStatsRow) => `${r.harness}|${r.provider}|${r.model}`;
 
 export function ModelStatsSection() {
-  const [period, setPeriod] = useState<(typeof PERIODS)[number]["value"]>("30");
+  const t = useT().sections.modelStats;
+  const COLUMNS = useMemo(() => buildColumns(t), [t]);
+  const PERIODS: { label: string; value: Period }[] = [
+    { label: t.period7, value: "7" },
+    { label: t.period30, value: "30" },
+    { label: t.periodMonth, value: "month" },
+    { label: t.periodYear, value: "year" },
+    { label: t.periodAll, value: "all" },
+  ];
+  const HARNESSES: { label: string; value: ModelStatsFilter["harness"] }[] = [
+    { label: t.harnessAll, value: null },
+    { label: "Chat", value: "classic" },
+    { label: "RLM", value: "rlm" },
+  ];
+  const [period, setPeriod] = useState<Period>("30");
   const [month, setMonth] = useState(() => {
     const now = new Date();
     return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
@@ -176,12 +183,12 @@ export function ModelStatsSection() {
     setStatus(null);
     try {
       const dest = await save({
-        defaultPath: "performance-modeles.csv",
+        defaultPath: t.csvDefaultName,
         filters: [{ name: "CSV", extensions: ["csv"] }],
       });
       if (!dest) return;
       await api.exportModelStatsCsv(filter, dest);
-      setStatus("Export CSV enregistré.");
+      setStatus(t.csvSaved);
     } catch (err) {
       setError(String(err));
     }
@@ -195,16 +202,15 @@ export function ModelStatsSection() {
     <>
       <header className="settings-pane__header">
         <div className="settings-pane__header-text">
-          <h1>Performance des modèles</h1>
+          <h1>{t.title}</h1>
           <p className="settings-pane__subtitle">
-            Chiffres tirés de votre usage réel, calculés en local. Ce n'est pas un classement de
-            qualité : ils dépendent des tâches, des prompts et du réseau.
+            {t.subtitle}
           </p>
         </div>
         <div className="settings-pane__actions">
           <button type="button" className="settings-pane__btn" onClick={() => void load()} disabled={loading}>
             <Icon icon="solar:refresh-linear" width={13} height={13} />
-            <span>Actualiser</span>
+            <span>{t.refresh}</span>
           </button>
           <button
             type="button"
@@ -213,13 +219,13 @@ export function ModelStatsSection() {
             disabled={loading || (!report?.rows.length && !report?.measured?.length)}
           >
             <Icon icon="solar:download-linear" width={13} height={13} />
-            <span>Exporter CSV</span>
+            <span>{t.exportCsv}</span>
           </button>
         </div>
       </header>
       <div className="settings-pane__body python-runtime model-stats">
         <div className="model-stats__filters">
-          <div className="model-stats__segmented" role="group" aria-label="Période">
+          <div className="model-stats__segmented" role="group" aria-label={t.period}>
             {PERIODS.map((p) => (
               <button
                 key={p.label}
@@ -233,20 +239,20 @@ export function ModelStatsSection() {
             ))}
           </div>
           {calendar && <div className="model-stats__calendar">
-            <button type="button" className="settings-pane__btn" aria-label={calendar === "month" ? "Mois précédent" : "Année précédente"}
+            <button type="button" className="settings-pane__btn" aria-label={calendar === "month" ? t.prevMonth : t.prevYear}
               disabled={!shiftModelStatsCalendar(calendar, calendarValue, -1)}
               onClick={() => { const next = shiftModelStatsCalendar(calendar, calendarValue, -1); if (next) (calendar === "month" ? setMonth : setYear)(next); }}>←</button>
             <label>
-              <span>{calendar === "month" ? "Mois calendaire" : "Année calendaire"}</span>
+              <span>{calendar === "month" ? t.calendarMonth : t.calendarYear}</span>
               <input type={calendar === "month" ? "month" : "number"} min={calendar === "month" ? "0001-01" : 1}
                 max={calendar === "month" ? "9998-12" : 9998} step={1} value={calendarValue}
                 onChange={(event) => (calendar === "month" ? setMonth : setYear)(event.target.value)} />
             </label>
-            <button type="button" className="settings-pane__btn" aria-label={calendar === "month" ? "Mois suivant" : "Année suivante"}
+            <button type="button" className="settings-pane__btn" aria-label={calendar === "month" ? t.nextMonth : t.nextYear}
               disabled={!shiftModelStatsCalendar(calendar, calendarValue, 1)}
               onClick={() => { const next = shiftModelStatsCalendar(calendar, calendarValue, 1); if (next) (calendar === "month" ? setMonth : setYear)(next); }}>→</button>
           </div>}
-          <div className="model-stats__segmented" role="group" aria-label="Harness">
+          <div className="model-stats__segmented" role="group" aria-label={t.harness}>
             {HARNESSES.map((h) => (
               <button
                 key={h.label}
@@ -261,46 +267,46 @@ export function ModelStatsSection() {
           </div>
           {report && (
             <span className="python-runtime__muted">
-              {intFormat.format(report.totalResponses)} réponses au total
+              {t.totalResponses(intFormat.format(report.totalResponses))}
             </span>
           )}
         </div>
 
         <p className="python-runtime__muted" aria-live="polite">
-          {range ? <>Du {new Date(range.startAtMs).toLocaleString("fr-FR")} inclus au {new Date(range.endAtMs).toLocaleString("fr-FR")} exclu</>
-            : calendar ? "Sélectionnez une période valide (année de 0001 à 9998)."
-            : period === "all" ? "Tout l’historique" : `${period} derniers jours glissants`}
-          {" · Fuseau local : "}{Intl.DateTimeFormat().resolvedOptions().timeZone}
+          {range ? t.rangeText(new Date(range.startAtMs).toLocaleString(locale()), new Date(range.endAtMs).toLocaleString(locale()))
+            : calendar ? t.invalidPeriod
+            : period === "all" ? t.allHistory : t.lastDays(period)}
+          {t.timezone}{Intl.DateTimeFormat().resolvedOptions().timeZone}
         </p>
-        {loading && <p className="python-runtime__muted" role="status">Chargement des statistiques…</p>}
+        {loading && <p className="python-runtime__muted" role="status">{t.loadingStats}</p>}
         {error && <p className="python-runtime__error" role="alert">{error}</p>}
         {status && <p className="python-runtime__muted" role="status">{status}</p>}
 
-        {report && !report.rows.length && <p className="python-runtime__muted">Pas encore de données historiques pour ce filtre.</p>}
+        {report && !report.rows.length && <p className="python-runtime__muted">{t.noHistorical}</p>}
         {report && <>
           {calendar && <UsageTimeline period={calendar} value={calendarValue} harness={harness} />}
           <MeasuredModelTable rows={report.measured ?? []} prices={report.prices ?? []} minReliable={minReliable} />
-          <details><summary>Tarifs et coûts estimés</summary><ModelPricesEditor key={JSON.stringify(report.prices ?? [])} initial={report.prices ?? []} onSaved={() => { void load(); window.dispatchEvent(new Event("claakecode:model-stats-changed")); }} /></details>
+          <details><summary>{t.pricesSummary}</summary><ModelPricesEditor key={JSON.stringify(report.prices ?? [])} initial={report.prices ?? []} onSaved={() => { void load(); window.dispatchEvent(new Event("claakecode:model-stats-changed")); }} /></details>
           <div className="settings-pane__actions">
             {confirmClear ? <>
               <button type="button" className="settings-pane__btn" disabled={clearing} onClick={async () => {
                 setClearing(true);
                 try { await api.clearModelStats(); setConfirmClear(false); await load(); window.dispatchEvent(new Event("claakecode:model-stats-changed")); }
                 catch (e) { setError(String(e)); } finally { setClearing(false); }
-              }}>Confirmer l’effacement</button>
-              <button type="button" className="settings-pane__btn" onClick={() => setConfirmClear(false)}>Annuler</button>
-            </> : <button type="button" className="settings-pane__btn" onClick={() => setConfirmClear(true)}>Effacer les statistiques</button>}
+              }}>{t.confirmClear}</button>
+              <button type="button" className="settings-pane__btn" onClick={() => setConfirmClear(false)}>{t.cancel}</button>
+            </> : <button type="button" className="settings-pane__btn" onClick={() => setConfirmClear(true)}>{t.clear}</button>}
           </div>
-          <p className="python-runtime__muted">Effacement de toutes les statistiques, tous filtres confondus, sans supprimer vos chats ni vos tarifs. Les compteurs historiques restent masqués ; les prochains tours sont mesurés.</p>
+          <p className="python-runtime__muted">{t.clearNote}</p>
         </>}
         <ActiveBenchmarkSection />
-        <h2>Historique des réponses (rétroactif)</h2>
+        <h2>{t.retroTitle}</h2>
         {!report ? null : rows.length === 0 ? (
           <div className="model-stats__empty">
-            <strong>Pas encore de données sur cette période</strong>
+            <strong>{t.emptyTitle}</strong>
             <p className="python-runtime__muted">
-              Les statistiques apparaissent après quelques échanges avec un modèle dans le chat.
-              {filter.harness === "rlm" && " Le chat RLM n'enregistre pas encore l'usage des tokens."}
+              {t.emptyHint}
+              {filter.harness === "rlm" && t.emptyRlm}
             </p>
           </div>
         ) : (
@@ -308,7 +314,7 @@ export function ModelStatsSection() {
             <table className="model-stats__table">
               <thead>
                 <tr>
-                  <th scope="col">Modèle</th>
+                  <th scope="col">{t.model}</th>
                   {COLUMNS.map((c) => (
                     <th
                       key={c.id}
@@ -337,9 +343,9 @@ export function ModelStatsSection() {
                           {lowSample && (
                             <span
                               className="model-stats__warn"
-                              title={`Moins de ${minReliable} réponses : chiffres peu fiables.`}
+                              title={t.lowTitle(minReliable)}
                             >
-                              n faible
+                              {t.lowN}
                             </span>
                           )}
                         </span>
@@ -368,16 +374,15 @@ export function ModelStatsSection() {
 
         <ul className="model-stats__notes python-runtime__muted">
           <li>
-            Sous {minReliable} réponses, une ligne est marquée « n faible » : les écarts peuvent
-            venir du hasard.
+            {t.note1(minReliable)}
           </li>
           <li>
-            Période exacte pour les nouveaux tours, selon leur heure de démarrage. Historique approximatif : la période filtre la dernière activité des conversations, pas la date de chaque réponse ; leurs anciens messages peuvent donc être inclus.
+            {t.note2}
           </li>
           <li>
-            Ce tableau historique ne mesure pas les durées. Les mesures précises des nouveaux tours sont affichées au-dessus, sans les additionner à cet historique.
+            {t.note3}
           </li>
-          <li>Aucun compteur n’est envoyé sur le réseau. La table de mesures ne stocke ni prompts ni réponses ; l’agrégation rétroactive lit l’historique existant en local.</li>
+          <li>{t.note4}</li>
         </ul>
       </div>
     </>

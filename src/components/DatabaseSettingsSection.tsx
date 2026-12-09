@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { Icon } from "@iconify/react";
 import { open, save } from "@tauri-apps/plugin-dialog";
+import { useT } from "../lib/i18n";
+import type { Messages } from "../i18n/en";
 import type {
   DatabaseActivityEntry,
   DatabaseConnectionFields,
@@ -65,18 +67,21 @@ const DATABASE_ENGINE_OPTIONS: {
   },
 ];
 
-const DATABASE_CREDENTIAL_MODE_OPTIONS: {
-  value: DatabaseCredentialMode;
-  label: string;
-}[] = [
-  { value: "connectionString", label: "Connection string" },
-  { value: "fields", label: "Separate fields" },
+type DatabaseMessages = Messages["sections"]["database"];
+
+const databaseCredentialModeOptions = (
+  t: DatabaseMessages,
+): { value: DatabaseCredentialMode; label: string }[] => [
+  { value: "connectionString", label: t.credModeConnectionString },
+  { value: "fields", label: t.credModeFields },
 ];
 
-const DATABASE_SSL_OPTIONS: { value: DatabaseSslMode; label: string }[] = [
-  { value: "disabled", label: "Disabled" },
-  { value: "required", label: "Required" },
-  { value: "strict", label: "Strict + certificate" },
+const databaseSslOptions = (
+  t: DatabaseMessages,
+): { value: DatabaseSslMode; label: string }[] => [
+  { value: "disabled", label: t.sslDisabled },
+  { value: "required", label: t.sslRequired },
+  { value: "strict", label: t.sslStrict },
 ];
 
 type PickerOption = { value: string; label: string; icon?: string };
@@ -126,6 +131,7 @@ export function DatabaseSection({
   onRefreshActivity,
   onClearActivity,
 }: DatabaseSectionProps) {
+  const t = useT().sections.database;
   const [addingEngine, setAddingEngine] = useState<DatabaseEngine>("postgres");
   const [envOpen, setEnvOpen] = useState(false);
   const [envText, setEnvText] = useState("");
@@ -139,13 +145,13 @@ export function DatabaseSection({
     <>
       <header className="settings-pane__header">
         <div className="settings-pane__header-text">
-          <h1 className="settings-pane__title">Database sources</h1>
+          <h1 className="settings-pane__title">{t.title}</h1>
           <p className="settings-pane__subtitle">
             {loading
-              ? "Loading…"
+              ? t.loading
               : sourceCount === 0
-                ? "Declare SQL and Supabase REST sources for the agent."
-                : `${activeCount}/${sourceCount} exposed to the agent`}
+                ? t.subtitleEmpty
+                : t.subtitleCount(activeCount, sourceCount)}
           </p>
         </div>
         <div className="settings-pane__actions">
@@ -153,9 +159,9 @@ export function DatabaseSection({
             <span
               className="settings-pane__status"
               data-tone={
-                status === "Saved" ||
-                status === "Connection OK" ||
-                status === "Activity cleared"
+                status === t.statusSaved ||
+                status === t.statusConnectionOk ||
+                status === t.statusActivityCleared
                   ? "ok"
                   : "error"
               }
@@ -170,7 +176,7 @@ export function DatabaseSection({
             disabled={loading || saving}
           >
             <Icon icon="solar:refresh-linear" width={13} height={13} />
-            <span>{loading ? "Refreshing…" : "Refresh"}</span>
+            <span>{loading ? t.refreshing : t.refresh}</span>
           </button>
           <button
             type="button"
@@ -184,7 +190,7 @@ export function DatabaseSection({
               width={13}
               height={13}
             />
-            <span>{saving ? "Saving…" : "Save"}</span>
+            <span>{saving ? t.saving : t.save}</span>
           </button>
         </div>
       </header>
@@ -192,9 +198,9 @@ export function DatabaseSection({
       <div className="settings-pane__body settings-pane__body--database">
         <aside className="settings-pane__nav-list settings-pane__database-list">
           <div className="settings-pane__nav-list-head">
-            <span>Sources</span>
+            <span>{t.sources}</span>
             <span className="settings-pane__servers-meta">
-              {activeCount}/{sourceCount} active
+              {t.activeMeta(activeCount, sourceCount)}
             </span>
           </div>
           <div className="settings-pane__database-add">
@@ -214,7 +220,7 @@ export function DatabaseSection({
               disabled={loading || saving}
             >
               <Icon icon="solar:add-circle-linear" width={13} height={13} />
-              <span>Add</span>
+              <span>{t.add}</span>
             </button>
           </div>
           <div className="settings-pane__database-env-import">
@@ -228,7 +234,7 @@ export function DatabaseSection({
                 width={13}
                 height={13}
               />
-              <span>Import from .env (paste)</span>
+              <span>{t.importEnv}</span>
             </button>
             {envOpen && (
               <div className="settings-pane__database-env-body">
@@ -236,7 +242,7 @@ export function DatabaseSection({
                   className="settings-pane__textarea"
                   rows={6}
                   spellCheck={false}
-                  placeholder="POSTGRES_URL=postgres://user:pass@host/db&#10;SUPABASE_URL=https://xyz.supabase.co&#10;SUPABASE_ANON_KEY=…"
+                  placeholder={t.envPlaceholder}
                   value={envText}
                   onChange={(event) => {
                     setEnvText(event.target.value);
@@ -254,7 +260,7 @@ export function DatabaseSection({
                     disabled={envText.trim().length === 0}
                   >
                     <Icon icon="solar:magnifer-linear" width={13} height={13} />
-                    <span>Detect</span>
+                    <span>{t.detect}</span>
                   </button>
                   <button
                     type="button"
@@ -267,12 +273,12 @@ export function DatabaseSection({
                     disabled={envText.length === 0 && envDetections.length === 0}
                   >
                     <Icon icon="solar:eraser-linear" width={13} height={13} />
-                    <span>Clear</span>
+                    <span>{t.clear}</span>
                   </button>
                 </div>
                 {envScanned && envDetections.length === 0 && (
                   <div className="settings-pane__database-env-empty">
-                    No database connection detected in the pasted content.
+                    {t.envNone}
                   </div>
                 )}
                 {envDetections.length > 0 && (
@@ -299,15 +305,14 @@ export function DatabaseSection({
                           disabled={loading || saving}
                         >
                           <Icon icon="solar:download-linear" width={13} height={13} />
-                          <span>Create source</span>
+                          <span>{t.createSource}</span>
                         </button>
                       </li>
                     ))}
                   </ul>
                 )}
                 <p className="settings-pane__database-env-note">
-                  Paste only the lines you trust. Nothing is read from the
-                  workspace and the `.env` file is never modified.
+                  {t.envNote}
                 </p>
               </div>
             )}
@@ -330,7 +335,7 @@ export function DatabaseSection({
                     aria-hidden
                   />
                   <span className="settings-pane__nav-list-item-name">
-                    {source.name || "Untitled"}
+                    {source.name || t.untitled}
                   </span>
                   <span className="settings-pane__database-engine-pill">
                     {databaseEngineShortLabel(source.engine)}
@@ -340,7 +345,7 @@ export function DatabaseSection({
             })}
             {!loading && settings.sources.length === 0 && (
               <div className="settings-pane__nav-list-empty">
-                No database sources yet — choose a type and click Add.
+                {t.listEmpty}
               </div>
             )}
           </div>
@@ -365,10 +370,10 @@ export function DatabaseSection({
             <div className="settings-pane__empty settings-pane__empty--main">
               <Icon icon="solar:database-linear" width={22} height={22} />
               <span className="settings-pane__empty-title">
-                {sourceCount === 0 ? "No sources configured" : "Select a source"}
+                {sourceCount === 0 ? t.emptyNone : t.emptySelect}
               </span>
               <span className="settings-pane__empty-sub">
-                Database credentials stay in local settings and are hidden by default.
+                {t.emptySub}
               </span>
             </div>
           )}
@@ -403,6 +408,7 @@ function DatabaseSourceEditor({
   onRefreshActivity: () => void;
   onClearActivity: () => void;
 }) {
+  const t = useT().sections.database;
   const [confirmDelete, setConfirmDelete] = useState(false);
   const duplicateName = allSources.some(
     (item) => item.id !== source.id && item.name.trim() === source.name.trim(),
@@ -427,21 +433,21 @@ function DatabaseSourceEditor({
           type="text"
           className="settings-pane__detail-title-input"
           value={source.name}
-          placeholder="Source name"
+          placeholder={t.sourceNamePlaceholder}
           onChange={(event) => onChange({ name: event.target.value })}
           disabled={disabled}
-          aria-label="Database source name"
+          aria-label={t.sourceNameAria}
         />
         <span className="settings-pane__chip" data-tone={source.enabled ? statusTone : "off"}>
           <span className="settings-pane__chip-dot" />
-          {source.enabled ? statusLabel : "disabled"}
+          {source.enabled ? statusLabel : t.statusDisabled}
         </span>
         <button
           type="button"
           className="settings-pane__switch"
           role="switch"
           aria-checked={source.enabled}
-          aria-label={source.enabled ? "Disable source" : "Enable source"}
+          aria-label={source.enabled ? t.disableSource : t.enableSource}
           data-on={source.enabled ? "true" : "false"}
           disabled={disabled}
           onClick={() => onChange({ enabled: !source.enabled })}
@@ -456,50 +462,50 @@ function DatabaseSourceEditor({
             {databaseEngineLabel(source.engine)}
           </span>
           <span className="settings-pane__chip" data-tone={source.readOnly ? "ok" : "pending"}>
-            {source.readOnly ? "Read-only" : "Read + write + DDL"}
+            {source.readOnly ? t.readOnly : t.readWriteDdl}
           </span>
           <span
             className="settings-pane__chip"
             data-tone={source.requireConfirmationForDestructive ? "ok" : "error"}
           >
             {source.requireConfirmationForDestructive
-              ? "Destructive confirmation on"
-              : "Destructive confirmation off"}
+              ? t.destructiveOn
+              : t.destructiveOff}
           </span>
         </div>
 
         {duplicateName && (
           <div className="settings-pane__editor-error">
             <Icon icon="solar:danger-triangle-linear" width={13} height={13} />
-            <span>Source names must be unique; agents use the name to select a source.</span>
+            <span>{t.duplicateName}</span>
           </div>
         )}
 
         <div className="settings-pane__database-help">
           <Icon icon="solar:shield-warning-linear" width={14} height={14} />
           <span>
-            Credentials are stored locally and hidden by default. Remove database variables
-            from project <code>.env</code> files once the source is configured here; no
-            workspace file is read or modified automatically.
+            {t.helpBefore}
+            <code>.env</code>
+            {t.helpAfter}
           </span>
         </div>
 
         <div className="settings-pane__database-grid">
           <label className="settings-pane__field">
-            <span>Engine</span>
+            <span>{t.fieldEngine}</span>
             <input value={databaseEngineLabel(source.engine)} disabled />
           </label>
           <label className="settings-pane__field">
-            <span>Default schema</span>
+            <span>{t.fieldDefaultSchema}</span>
             <input
               value={source.defaultSchema ?? ""}
-              placeholder={source.engine === "postgres" ? "public" : "optional"}
+              placeholder={source.engine === "postgres" ? "public" : t.fieldOptional}
               onChange={(event) => onChange({ defaultSchema: event.target.value })}
               disabled={disabled}
             />
           </label>
           <label className="settings-pane__field">
-            <span>Default row limit</span>
+            <span>{t.fieldRowLimit}</span>
             <input
               type="number"
               min={1}
@@ -512,7 +518,7 @@ function DatabaseSourceEditor({
             />
           </label>
           <label className="settings-pane__field">
-            <span>Timeout (ms)</span>
+            <span>{t.fieldTimeout}</span>
             <input
               type="number"
               min={100}
@@ -535,27 +541,27 @@ function DatabaseSourceEditor({
         )}
 
         <label className="settings-pane__field">
-          <span>Note</span>
+          <span>{t.fieldNote}</span>
           <textarea
             value={source.note}
             rows={3}
-            placeholder="Optional context for you. Agents only receive safe source metadata."
+            placeholder={t.notePlaceholder}
             onChange={(event) => onChange({ note: event.target.value })}
             disabled={disabled}
           />
         </label>
 
         <ToggleRow
-          label="Read-only mode"
-          hint="When enabled, agent query execution is restricted to read operations."
+          label={t.readOnlyMode}
+          hint={t.readOnlyHint}
           checked={source.readOnly}
           disabled={disabled}
           onToggle={() => onChange({ readOnly: !source.readOnly })}
         />
 
         <ToggleRow
-          label="Confirm destructive operations"
-          hint="Ask before writes, DDL, drops, or large deletes. Disabling this gives the agent lower-friction write access."
+          label={t.confirmDestructive}
+          hint={t.confirmDestructiveHint}
           checked={source.requireConfirmationForDestructive}
           disabled={disabled}
           onToggle={() =>
@@ -586,11 +592,11 @@ function DatabaseSourceEditor({
             disabled={disabled || testing}
           >
             <Icon icon="solar:plug-circle-linear" width={13} height={13} />
-            <span>{testing ? "Testing…" : "Test connection"}</span>
+            <span>{testing ? t.testing : t.testConnection}</span>
           </button>
           {confirmDelete ? (
             <>
-              <span className="settings-pane__muted">Delete this source?</span>
+              <span className="settings-pane__muted">{t.deleteQuestion}</span>
               <button
                 type="button"
                 className="settings-pane__btn"
@@ -601,14 +607,14 @@ function DatabaseSourceEditor({
                 }}
                 disabled={disabled}
               >
-                Confirm delete
+                {t.confirmDelete}
               </button>
               <button
                 type="button"
                 className="settings-pane__btn"
                 onClick={() => setConfirmDelete(false)}
               >
-                Cancel
+                {t.cancel}
               </button>
             </>
           ) : (
@@ -620,7 +626,7 @@ function DatabaseSourceEditor({
               disabled={disabled}
             >
               <Icon icon="solar:trash-bin-trash-linear" width={13} height={13} />
-              <span>Delete source</span>
+              <span>{t.deleteSource}</span>
             </button>
           )}
         </div>
@@ -645,6 +651,7 @@ function DirectSqlFields({
   disabled: boolean;
   onChange: (patch: Partial<DatabaseSourceConfig>) => void;
 }) {
+  const t = useT().sections.database;
   const mode = source.credentialMode ?? "connectionString";
   const fields = source.fields ?? defaultDatabaseFields(source.engine);
   const updateFields = (patch: Partial<DatabaseConnectionFields>) => {
@@ -656,11 +663,11 @@ function DirectSqlFields({
   return (
     <div className="settings-pane__database-block">
       <div className="settings-pane__tool-group-head">
-        <h2>Credentials</h2>
-        <span>TLS is required by default for network sources</span>
+        <h2>{t.credentials}</h2>
+        <span>{t.tlsDefault}</span>
       </div>
-      <div className="settings-pane__tool-provider-switch" role="group" aria-label="Credential mode">
-        {DATABASE_CREDENTIAL_MODE_OPTIONS.map((option) => (
+      <div className="settings-pane__tool-provider-switch" role="group" aria-label={t.credentialMode}>
+        {databaseCredentialModeOptions(t).map((option) => (
           <button
             type="button"
             key={option.value}
@@ -674,7 +681,7 @@ function DirectSqlFields({
       </div>
       {mode === "connectionString" ? (
         <SecretField
-          label="Connection string"
+          label={t.credModeConnectionString}
           value={source.connectionString ?? ""}
           placeholder={connectionStringPlaceholder(source.engine)}
           onChange={(value) => onChange({ connectionString: value })}
@@ -684,7 +691,7 @@ function DirectSqlFields({
         <>
           <div className="settings-pane__database-grid settings-pane__database-grid--credentials">
             <label className="settings-pane__field">
-              <span>Host</span>
+              <span>{t.host}</span>
               <input
                 value={fields.host}
                 placeholder="localhost"
@@ -693,7 +700,7 @@ function DirectSqlFields({
               />
             </label>
             <label className="settings-pane__field">
-              <span>Port</span>
+              <span>{t.port}</span>
               <input
                 type="number"
                 min={1}
@@ -707,48 +714,48 @@ function DirectSqlFields({
               />
             </label>
             <label className="settings-pane__field">
-              <span>User</span>
+              <span>{t.user}</span>
               <input
                 value={fields.user}
-                placeholder="database user"
+                placeholder={t.userPlaceholder}
                 autoComplete="off"
                 onChange={(event) => updateFields({ user: event.target.value })}
                 disabled={disabled}
               />
             </label>
             <label className="settings-pane__field">
-              <span>Database</span>
+              <span>{t.database}</span>
               <input
                 value={fields.database}
-                placeholder="database name"
+                placeholder={t.databasePlaceholder}
                 onChange={(event) => updateFields({ database: event.target.value })}
                 disabled={disabled}
               />
             </label>
           </div>
           <SecretField
-            label="Password"
+            label={t.password}
             value={fields.password}
-            placeholder="Stored locally"
+            placeholder={t.storedLocally}
             onChange={(value) => updateFields({ password: value })}
             disabled={disabled}
           />
           <label className="settings-pane__field">
-            <span>SSL / TLS</span>
+            <span>{t.sslTls}</span>
             <LocalPicker
               value={fields.sslMode}
-              options={DATABASE_SSL_OPTIONS}
+              options={databaseSslOptions(t)}
               onSelect={(value) => updateFields({ sslMode: value as DatabaseSslMode })}
             />
           </label>
           {fields.sslMode === "disabled" && (
             <div className="settings-pane__database-warning">
-              TLS is disabled for this network source. Only use this for trusted local networks.
+              {t.tlsWarning}
             </div>
           )}
           {fields.sslMode === "strict" && (
             <label className="settings-pane__field">
-              <span>Certificate / CA path</span>
+              <span>{t.certPath}</span>
               <input
                 value={fields.sslCertificate ?? ""}
                 placeholder="/path/to/ca.pem"
@@ -772,6 +779,7 @@ function SqliteFields({
   disabled: boolean;
   onChange: (patch: Partial<DatabaseSourceConfig>) => void;
 }) {
+  const t = useT().sections.database;
   const sqlite = source.sqlite ?? { filePath: "", createIfMissing: false };
   const updateSqlite = (patch: Partial<typeof sqlite>) => {
     onChange({ sqlite: { ...sqlite, ...patch } });
@@ -798,11 +806,11 @@ function SqliteFields({
   return (
     <div className="settings-pane__database-block">
       <div className="settings-pane__tool-group-head">
-        <h2>SQLite file</h2>
-        <span>Existing file or create on test/use</span>
+        <h2>{t.sqliteFile}</h2>
+        <span>{t.sqliteFileHint}</span>
       </div>
       <label className="settings-pane__field">
-        <span>File path</span>
+        <span>{t.filePath}</span>
         <div className="settings-pane__database-file-row">
           <input
             value={sqlite.filePath}
@@ -811,16 +819,16 @@ function SqliteFields({
             disabled={disabled}
           />
           <button type="button" className="settings-pane__btn" onClick={pickFile} disabled={disabled}>
-            Browse
+            {t.browse}
           </button>
           <button type="button" className="settings-pane__btn" onClick={pickNewFile} disabled={disabled}>
-            New file
+            {t.newFile}
           </button>
         </div>
       </label>
       <ToggleRow
-        label="Create if missing"
-        hint="Allow the backend to create the SQLite file when testing or querying."
+        label={t.createIfMissing}
+        hint={t.createIfMissingHint}
         checked={sqlite.createIfMissing}
         disabled={disabled}
         onToggle={() => updateSqlite({ createIfMissing: !sqlite.createIfMissing })}
@@ -838,6 +846,7 @@ function SupabaseRestFields({
   disabled: boolean;
   onChange: (patch: Partial<DatabaseSourceConfig>) => void;
 }) {
+  const t = useT().sections.database;
   const rest = source.supabaseRest ?? defaultSupabaseRest();
   const updateRest = (patch: Partial<typeof rest>) => {
     onChange({ supabaseRest: { ...rest, ...patch } });
@@ -847,10 +856,10 @@ function SupabaseRestFields({
     <div className="settings-pane__database-block">
       <div className="settings-pane__tool-group-head">
         <h2>Supabase REST</h2>
-        <span>PostgREST tables, views, and optional RPC</span>
+        <span>{t.supabaseHint}</span>
       </div>
       <label className="settings-pane__field">
-        <span>Project URL</span>
+        <span>{t.projectUrl}</span>
         <input
           value={rest.projectUrl}
           placeholder="https://project-ref.supabase.co"
@@ -859,33 +868,32 @@ function SupabaseRestFields({
         />
       </label>
       <SecretField
-        label="Anon key"
+        label={t.anonKey}
         value={rest.anonKey}
         placeholder="eyJ..."
         onChange={(value) => updateRest({ anonKey: value })}
         disabled={disabled}
       />
       <SecretField
-        label="Service role key"
+        label={t.serviceRoleKey}
         value={rest.serviceRoleKey}
-        placeholder="Optional; bypasses RLS"
+        placeholder={t.serviceRolePlaceholder}
         onChange={(value) => updateRest({ serviceRoleKey: value })}
         disabled={disabled}
       />
       <div className="settings-pane__database-warning">
-        Service role keys bypass Supabase Row Level Security. Keep service-role use off unless
-        you intentionally want privileged operations.
+        {t.serviceRoleWarning}
       </div>
       <ToggleRow
-        label="Use service role key"
-        hint="Use the privileged key for agent REST calls instead of the anon key."
+        label={t.useServiceRole}
+        hint={t.useServiceRoleHint}
         checked={rest.useServiceRole}
         disabled={disabled || !rest.serviceRoleKey}
         onToggle={() => updateRest({ useServiceRole: !rest.useServiceRole })}
       />
       <ToggleRow
-        label="Allow RPC / SQL functions"
-        hint="Let the agent call exposed Supabase RPC functions when it needs server-side SQL."
+        label={t.allowRpc}
+        hint={t.allowRpcHint}
         checked={rest.allowRpc}
         disabled={disabled}
         onToggle={() => updateRest({ allowRpc: !rest.allowRpc })}
@@ -907,6 +915,7 @@ function SecretField({
   onChange: (value: string) => void;
   disabled?: boolean;
 }) {
+  const t = useT().sections.database;
   const [revealed, setRevealed] = useState(false);
 
   useEffect(() => {
@@ -931,8 +940,8 @@ function SecretField({
             type="button"
             className="settings-pane__icon-btn"
             onClick={() => setRevealed((current) => !current)}
-            title={revealed ? "Hide secret" : "Show secret"}
-            aria-label={revealed ? "Hide secret" : "Show secret"}
+            title={revealed ? t.hideSecret : t.showSecret}
+            aria-label={revealed ? t.hideSecret : t.showSecret}
             disabled={disabled || !value}
           >
             <Icon
@@ -993,16 +1002,17 @@ function DatabaseActivityList({
   onRefresh: () => void;
   onClear: () => void;
 }) {
+  const t = useT().sections.database;
   return (
     <section className="settings-pane__database-activity">
       <div className="settings-pane__tool-group-head">
-        <h2>Activity log</h2>
-        <span>{loading ? "loading…" : `${activity.length} recent`}</span>
+        <h2>{t.activityLog}</h2>
+        <span>{loading ? t.loadingLower : t.recent(activity.length)}</span>
       </div>
       <div className="settings-pane__database-activity-actions">
         <button type="button" className="settings-pane__btn" onClick={onRefresh} disabled={loading}>
           <Icon icon="solar:refresh-linear" width={13} height={13} />
-          <span>Refresh</span>
+          <span>{t.refresh}</span>
         </button>
         <button
           type="button"
@@ -1011,7 +1021,7 @@ function DatabaseActivityList({
           onClick={onClear}
           disabled={loading || activity.length === 0}
         >
-          Clear log
+          {t.clearLog}
         </button>
       </div>
       <div className="settings-pane__database-activity-list">
@@ -1022,25 +1032,32 @@ function DatabaseActivityList({
                 className="settings-pane__chip"
                 data-tone={entry.status === "success" ? "ok" : entry.status === "pending" ? "pending" : "error"}
               >
-                {entry.status}
+                {activityStatusLabel(t, entry.status)}
               </span>
               <span>{formatTimestamp(entry.timestampMs)}</span>
               {entry.durationMs != null && <span>{entry.durationMs} ms</span>}
-              {entry.rowsAffected != null && <span>{entry.rowsAffected} affected</span>}
-              {entry.rowsReturned != null && <span>{entry.rowsReturned} rows</span>}
+              {entry.rowsAffected != null && <span>{t.affected(entry.rowsAffected)}</span>}
+              {entry.rowsReturned != null && <span>{t.rows(entry.rowsReturned)}</span>}
             </div>
-            <code>{entry.queryPreview || entry.operation || "Database operation"}</code>
+            <code>{entry.queryPreview || entry.operation || t.dbOperation}</code>
             {entry.error && <div className="settings-pane__provider-error">{entry.error}</div>}
           </div>
         ))}
         {!loading && activity.length === 0 && (
           <div className="settings-pane__muted">
-            No activity yet. Executed agent queries will appear here with previews only.
+            {t.noActivity}
           </div>
         )}
       </div>
     </section>
   );
+}
+
+function activityStatusLabel(t: DatabaseMessages, status: DatabaseActivityEntry["status"]): string {
+  if (status === "success") return t.actSuccess;
+  if (status === "error") return t.actError;
+  if (status === "cancelled") return t.actCancelled;
+  return t.actPending;
 }
 
 function LocalPicker({ value, options, onSelect }: {
