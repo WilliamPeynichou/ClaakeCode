@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useT } from "../lib/i18n";
 import { Icon } from "@iconify/react";
 import { api } from "../lib/ipc";
 import { fileIcon } from "../lib/fileIcon";
@@ -21,6 +22,7 @@ type Props = {
 const SEARCH_DELAY_MS = 180;
 
 export function SearchPane({ workspacePath, refreshToken, onOpenFile }: Props) {
+  const t = useT();
   const [query, setQuery] = useState("");
   const [result, setResult] = useState<WorkspaceSearchResult | null>(null);
   const [loading, setLoading] = useState(false);
@@ -102,7 +104,7 @@ export function SearchPane({ workspacePath, refreshToken, onOpenFile }: Props) {
         <input
           ref={inputRef}
           value={query}
-          placeholder="Search"
+          placeholder={t.common.search}
           spellCheck={false}
           onChange={(event) => setQuery(event.target.value)}
           onKeyDown={(event) => {
@@ -116,7 +118,7 @@ export function SearchPane({ workspacePath, refreshToken, onOpenFile }: Props) {
           <button
             type="button"
             className="search-pane__clear"
-            title="Clear"
+            title={t.ide.search.clear}
             onClick={() => setQuery("")}
           >
             <Icon icon="solar:close-circle-linear" width={14} height={14} />
@@ -126,12 +128,12 @@ export function SearchPane({ workspacePath, refreshToken, onOpenFile }: Props) {
 
       <div className="search-pane__meta">
         {loading
-          ? "Searching..."
+          ? t.ide.search.searching
           : error
             ? error
             : hasQuery
-              ? `${files.length} files, ${result?.totalMatches ?? 0} matches`
-              : "Search in files"}
+              ? t.ide.search.summary(files.length, result?.totalMatches ?? 0)
+              : t.ide.search.inFiles}
       </div>
 
       <div className="search-pane__results">
@@ -148,7 +150,7 @@ export function SearchPane({ workspacePath, refreshToken, onOpenFile }: Props) {
               </span>
               <span className="search-result__path">{file.relativePath}</span>
               <span className="search-result__count">
-                {file.matchCount || (file.pathMatch ? "path" : 0)}
+                {file.matchCount || (file.pathMatch ? t.ide.search.path : 0)}
               </span>
             </button>
 
@@ -168,12 +170,12 @@ export function SearchPane({ workspacePath, refreshToken, onOpenFile }: Props) {
                 ))}
               </div>
             ) : (
-              <div className="search-result__path-match">Path match</div>
+              <div className="search-result__path-match">{t.ide.search.pathMatch}</div>
             )}
           </div>
         ))}
         {hasQuery && !loading && !error && files.length === 0 && (
-          <div className="search-pane__empty">No results</div>
+          <div className="search-pane__empty">{t.ide.search.noResults}</div>
         )}
       </div>
     </div>

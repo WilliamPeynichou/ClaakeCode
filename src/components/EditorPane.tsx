@@ -1,4 +1,5 @@
 import Editor, { loader, type OnMount } from "@monaco-editor/react";
+import { useT } from "../lib/i18n";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import * as monacoNs from "monaco-editor";
 import type * as Monaco from "monaco-editor";
@@ -111,6 +112,7 @@ export function EditorPane({
   onSettingsClose,
   problems,
 }: Props) {
+  const t = useT();
   const claakyOn = useClaakyEnabled();
   const editorRef = useRef<Monaco.editor.IStandaloneCodeEditor | null>(null);
   const searchDecorationsRef =
@@ -353,7 +355,7 @@ export function EditorPane({
                 event.stopPropagation();
                 onClose(index);
               }}
-              title="Close tab"
+              title={t.ide.editor.closeTab}
             >
               <Icon icon="solar:close-circle-linear" width={13} height={13} />
             </button>
@@ -364,19 +366,19 @@ export function EditorPane({
             className="tab"
             data-active={settingsActive ? "true" : "false"}
             onClick={onSettingsActivate}
-            title="Settings"
+            title={t.ide.editor.settings}
           >
             <span className="tab__icon">
               <Icon icon="solar:settings-linear" width={14} height={14} />
             </span>
-            <span className="tab__name">Settings</span>
+            <span className="tab__name">{t.ide.editor.settings}</span>
             <button
               className="tab__close"
               onClick={(event) => {
                 event.stopPropagation();
                 onSettingsClose?.();
               }}
-              title="Close tab"
+              title={t.ide.editor.closeTab}
             >
               <Icon icon="solar:close-circle-linear" width={13} height={13} />
             </button>
@@ -387,19 +389,19 @@ export function EditorPane({
             className="tab"
             data-active={remoteActive ? "true" : "false"}
             onClick={onRemoteActivate}
-            title="Remote"
+            title={t.ide.editor.remote}
           >
             <span className="tab__icon">
               <Icon icon="solar:smartphone-2-linear" width={14} height={14} />
             </span>
-            <span className="tab__name">Remote</span>
+            <span className="tab__name">{t.ide.editor.remote}</span>
             <button
               className="tab__close"
               onClick={(event) => {
                 event.stopPropagation();
                 onRemoteClose?.();
               }}
-              title="Close tab"
+              title={t.ide.editor.closeTab}
             >
               <Icon icon="solar:close-circle-linear" width={13} height={13} />
             </button>
@@ -414,8 +416,8 @@ export function EditorPane({
             onClick={toggleMarkdownPreview}
             title={
               activePreview
-                ? "Show raw markdown source"
-                : "Show rendered markdown preview"
+                ? t.ide.editor.showSource
+                : t.ide.editor.showPreview
             }
           >
             <Icon
@@ -427,7 +429,7 @@ export function EditorPane({
               width={13}
               height={13}
             />
-            <span>{activePreview ? "Source" : "Preview"}</span>
+            <span>{activePreview ? t.ide.editor.source : t.ide.editor.preview}</span>
           </button>
         )}
       </div>
@@ -458,9 +460,9 @@ export function EditorPane({
                 <span className="brand-tile" aria-hidden="true">
                   <ClaakeCodeMark size={56} decorative />
                 </span>
-                <span className="editor-empty__title">Nothing open</span>
+                <span className="editor-empty__title">{t.ide.editor.nothingOpen}</span>
                 <span className="editor-empty__sub">
-                  Click a file in the sidebar to get started
+                  {t.ide.editor.getStarted}
                 </span>
               </div>
             )
@@ -535,8 +537,8 @@ export function EditorPane({
             </div>
           ) : !activeTab.doc.editable ? (
             <div className="editor-noneditable">
-              <div>This file can&rsquo;t be edited here.</div>
-              <code>{activeTab.doc.reason ?? "binary or too large"}</code>
+              <div>{t.ide.editor.cannotEdit}</div>
+              <code>{activeTab.doc.reason ?? t.ide.editor.binaryOrLarge}</code>
               <small style={{ color: "var(--text-3)" }}>
                 {activeTab.doc.relativePath} &middot;{" "}
                 {formatBytes(activeTab.doc.size)}

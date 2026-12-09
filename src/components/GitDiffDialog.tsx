@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useT } from "../lib/i18n";
 import { createPortal } from "react-dom";
 import { DiffEditor } from "@monaco-editor/react";
 import { listen } from "@tauri-apps/api/event";
@@ -26,6 +27,7 @@ export function GitDiffDialog({
   file: GitStatusFile;
   onClose: () => void;
 }) {
+  const t = useT();
   const [diff, setDiff] = useState<GitFileDiff | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [stale, setStale] = useState(false);
@@ -76,22 +78,22 @@ export function GitDiffDialog({
       <div
         className="git-diff"
         role="dialog"
-        aria-label={`Changes in ${file.path}`}
+        aria-label={t.ide.gitDiff.changesIn(file.path)}
         onClick={(event) => event.stopPropagation()}
       >
         <header className="git-diff__head">
           <span className="git-diff__title" title={title}>{title}</span>
-          <span className="git-diff__hint">HEAD → next commit</span>
-          <button type="button" className="git-panel__head-btn" onClick={onClose} aria-label="Close">×</button>
+          <span className="git-diff__hint">{t.ide.gitDiff.hint}</span>
+          <button type="button" className="git-panel__head-btn" onClick={onClose} aria-label={t.common.close}>×</button>
         </header>
-        {stale && <div className="git-diff__notice">Could not refresh: this preview may be out of date. {error}</div>}
+        {stale && <div className="git-diff__notice">{t.ide.gitDiff.stale(error)}</div>}
         <div className="git-diff__body">
           {error && !diff ? (
             <div className="git-diff__message">{error}</div>
           ) : !diff ? (
-            <div className="git-diff__message">Loading…</div>
+            <div className="git-diff__message">{t.common.loading}</div>
           ) : diff.kind !== "text" ? (
-            <div className="git-diff__message">{diff.message ?? "No preview available."}</div>
+            <div className="git-diff__message">{diff.message ?? t.ide.gitDiff.noPreview}</div>
           ) : (
             <DiffEditor
               original={diff.original ?? ""}

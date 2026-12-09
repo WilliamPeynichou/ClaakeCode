@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useT } from "../lib/i18n";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import type { UnlistenFn } from "@tauri-apps/api/event";
 
@@ -24,6 +25,7 @@ export function isWindowsPlatform(): boolean {
 /// On any other platform we return `null` so the macOS traffic lights and
 /// Linux WM controls keep handling the window themselves.
 export function WindowControls() {
+  const t = useT();
   const [enabled] = useState<boolean>(() => isWindowsPlatform());
   const [maximized, setMaximized] = useState<boolean>(false);
 
@@ -81,14 +83,14 @@ export function WindowControls() {
     <div
       className="titlebar__window-controls"
       data-tauri-drag-region="false"
-      aria-label="Window controls"
+      aria-label={t.ide.windowControls.label}
     >
       <button
         type="button"
         className="titlebar__window-control"
         onClick={onMinimize}
-        title="Minimize"
-        aria-label="Minimize"
+        title={t.ide.windowControls.minimize}
+        aria-label={t.ide.windowControls.minimize}
       >
         <MinimizeGlyph />
       </button>
@@ -96,8 +98,8 @@ export function WindowControls() {
         type="button"
         className="titlebar__window-control"
         onClick={onToggleMaximize}
-        title={maximized ? "Restore" : "Maximize"}
-        aria-label={maximized ? "Restore" : "Maximize"}
+        title={maximized ? t.ide.windowControls.restore : t.ide.windowControls.maximize}
+        aria-label={maximized ? t.ide.windowControls.restore : t.ide.windowControls.maximize}
       >
         {maximized ? <RestoreGlyph /> : <MaximizeGlyph />}
       </button>
@@ -105,8 +107,8 @@ export function WindowControls() {
         type="button"
         className="titlebar__window-control titlebar__window-control--close"
         onClick={onClose}
-        title="Close"
-        aria-label="Close"
+        title={t.common.close}
+        aria-label={t.common.close}
       >
         <CloseGlyph />
       </button>

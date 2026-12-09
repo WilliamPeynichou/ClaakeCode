@@ -6,6 +6,7 @@ import {
   useState,
   startTransition,
 } from "react";
+import { messages, useT } from "../lib/i18n";
 import { flushSync } from "react-dom";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
@@ -106,6 +107,7 @@ export function Workspace({
   onSwitchWorkspace,
   onBootstrapReplace,
 }: Props) {
+  const t = useT();
   const workspacePath = bootstrap.workspace.path;
   const { theme, toggleTheme } = useTheme();
 
@@ -2022,10 +2024,10 @@ export function Workspace({
           className="chat-head__action"
           onClick={() => void autoCompute()}
           disabled={autoComputing || activeConv.history.length === 0}
-          title="Auto Compute : ouvre un chat RLM (Python persistant) qui reprend cette conversation"
+          title={t.ide.workspace.autoComputeTitle}
         >
           <Icon icon="solar:cpu-bolt-linear" width={13} height={13} />
-          <span>{autoComputing ? "Ouverture…" : "Auto Compute"}</span>
+          <span>{autoComputing ? t.ide.workspace.opening : "Auto Compute"}</span>
         </button>
       </div>
     ) : surface === "rlm" && activeSurface === "rlm" ? (
@@ -2044,18 +2046,18 @@ export function Workspace({
             disabled={
               streamingConversationIds.has(activeConv.id) || !lastAssistantText(activeConv.history)
             }
-            title="Copie la dernière réponse dans la zone de saisie du chat d'origine, sans l'envoyer"
+            title={t.ide.workspace.sendBackTitle}
             onClick={() => {
               const sourceId = autoComputeSourceOf(activeConv.id);
               const text = lastAssistantText(activeConv.history);
               if (!sourceId || !text) return;
-              queueComposerText(sourceId, `Résultat d'Auto Compute :\n\n${text}`);
+              queueComposerText(sourceId, messages().ide.workspace.autoComputeResult(text));
               // The tab follows the conversation that becomes active.
               void selectConversation(sourceId);
             }}
           >
             <Icon icon="solar:undo-left-linear" width={13} height={13} />
-            <span>Renvoyer au chat d'origine</span>
+            <span>{t.ide.workspace.sendBack}</span>
           </button>
         )}
       </div>
@@ -2071,7 +2073,7 @@ export function Workspace({
     async (targetPath: string): Promise<void> => {
       if (streamingConversationIds.size > 0) {
         throw new Error(
-          "A conversation is still streaming. Stop active turns before switching workspace.",
+          messages().ide.workspace.streamingBlocksWorkspaceSwitch,
         );
       }
       const nextBootstrap = await api.openWorkspace(targetPath);
@@ -2280,10 +2282,10 @@ export function Workspace({
               setRemoteActive(true);
               setSettingsActive(false);
             }}
-            title="Remote access"
+            title={t.ide.workspace.remoteAccess}
           >
             <Icon icon="solar:smartphone-2-linear" width={14} height={14} />
-            Remote
+            {t.ide.editor.remote}
             {remoteStatus?.devices.some((device) => device.connected) && (
               <span className="titlebar__btn-dot" aria-hidden />
             )}
@@ -2292,7 +2294,7 @@ export function Workspace({
             className="titlebar__btn"
             data-on={terminalVisible ? "true" : "false"}
             onClick={toggleTerminal}
-            title={terminalVisible ? "Hide terminal" : "Show terminal"}
+            title={terminalVisible ? t.ide.workspace.hideTerminal : t.ide.workspace.showTerminal}
           >
             <Icon
               icon={
@@ -2309,15 +2311,15 @@ export function Workspace({
             className="titlebar__btn"
             data-on={settingsActive ? "true" : "false"}
             onClick={() => openSettings()}
-            title="Settings"
+            title={t.common.settings}
           >
             <Icon icon="solar:settings-linear" width={14} height={14} />
-            Settings
+            {t.common.settings}
           </button>
           <button
             className="titlebar__btn"
             onClick={() => void openCompanionBubble()}
-            title="Ouvrir Claaky sur le bureau"
+            title={t.ide.workspace.openClaaky}
           >
             <Icon icon="solar:ghost-smile-linear" width={14} height={14} />
             Claaky
@@ -2325,16 +2327,16 @@ export function Workspace({
           <button
             className="titlebar__btn"
             onClick={onSwitchWorkspace}
-            title="Switch workspace"
+            title={t.ide.workspace.switchWorkspace}
           >
             <Icon icon="solar:folder-with-files-linear" width={14} height={14} />
-            Switch
+            {t.ide.workspace.switchLabel}
           </button>
           <button
             className="titlebar__btn"
             onClick={toggleTheme}
-            title={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
-            aria-label="Toggle theme"
+            title={theme === "dark" ? t.ide.workspace.toLight : t.ide.workspace.toDark}
+            aria-label={t.ide.workspace.toggleTheme}
           >
             <Icon
               icon={theme === "dark" ? "solar:sun-linear" : "solar:moon-linear"}
@@ -2375,7 +2377,7 @@ export function Workspace({
                 <button
                   type="button"
                   className="sidebar__head-btn"
-                  title="New file"
+                  title={t.ide.fileTree.newFile}
                   onClick={() => startRootCreate("file")}
                 >
                   <Icon icon="solar:document-add-linear" width={15} height={15} />
@@ -2383,7 +2385,7 @@ export function Workspace({
                 <button
                   type="button"
                   className="sidebar__head-btn"
-                  title="New folder"
+                  title={t.ide.fileTree.newFolder}
                   onClick={() => startRootCreate("directory")}
                 >
                   <Icon
@@ -2396,7 +2398,7 @@ export function Workspace({
                   type="button"
                   className="sidebar__head-btn"
                   data-active={fileSearchOpen ? "true" : "false"}
-                  title={fileSearchOpen ? "Show files" : "Search files"}
+                  title={fileSearchOpen ? t.ide.workspace.showFiles : t.ide.workspace.searchFiles}
                   onClick={() => setFileSearchOpen((value) => !value)}
                 >
                   <Icon
@@ -2436,7 +2438,7 @@ export function Workspace({
               <div
                 className="sidebar__import-error"
                 onClick={() => setImportError(null)}
-                title="click to dismiss"
+                title={t.ide.workspace.clickToDismiss}
               >
                 {importError}
               </div>
@@ -2462,7 +2464,7 @@ export function Workspace({
                     width={13}
                     height={13}
                   />
-                  <span>{surface === "rlm" ? "RLM" : "Conversations"}</span>
+                  <span>{surface === "rlm" ? "RLM" : t.ide.workspace.conversations}</span>
                 </button>
                 <button
                   type="button"
@@ -2483,7 +2485,7 @@ export function Workspace({
                     className="sidebar__head-btn"
                     onClick={createInSurface}
                     disabled={surface === "rlm" && rlmCreating}
-                    title={surface === "rlm" ? "New RLM chat" : "New conversation"}
+                    title={surface === "rlm" ? t.ide.workspace.newRlmChat : t.ide.workspace.newConversation}
                   >
                     <Icon
                       icon="solar:add-square-linear"
@@ -2510,7 +2512,7 @@ export function Workspace({
             >
               <ConversationList
                 conversations={surfaceConversations}
-                emptyLabel={surface === "rlm" ? "Aucun chat RLM" : undefined}
+                emptyLabel={surface === "rlm" ? t.ide.workspace.noRlmChat : undefined}
                 activeId={activeConv.id}
                 streamingIds={streamingConversationIds}
                 onSelect={selectConversation}
@@ -2630,7 +2632,7 @@ export function Workspace({
                 type="button"
                 className="terminal-restore__button"
                 onClick={showTerminal}
-                title="Show terminal"
+                title={t.ide.workspace.showTerminal}
               >
                 <Icon icon="solar:square-alt-arrow-up-linear" width={14} height={14} />
               </button>

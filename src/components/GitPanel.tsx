@@ -7,6 +7,7 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from "react";
+import { messages, useT } from "../lib/i18n";
 import { createPortal } from "react-dom";
 import { Icon } from "@iconify/react";
 import { api } from "../lib/ipc";
@@ -95,6 +96,7 @@ export function GitPanel({
   onSwitchWorkspace,
   hasStreamingConversation,
 }: Props) {
+  const t = useT();
   const [snapshot, setSnapshot] = useState<GitRepositorySnapshot | null>(null);
   const [loading, setLoading] = useState(true);
   const [busyKey, setBusyKey] = useState<string | null>(null);
@@ -332,7 +334,7 @@ export function GitPanel({
       () => api.gitInit(workspacePath),
       (snap) => {
         setSnapshot(snap);
-        return { kind: "success", text: "Repository initialized." };
+        return { kind: "success", text: messages().ide.gitPanel.repoInitialized };
       },
     );
   }, [runAction, workspacePath]);
@@ -357,12 +359,12 @@ export function GitPanel({
   const handleCommit = useCallback(() => {
     const message = commitMessage.trim();
     if (!message) {
-      showNotice({ kind: "error", text: "Provide a commit message." });
+      showNotice({ kind: "error", text: messages().ide.gitPanel.provideCommitMessage });
       return;
     }
     const paths = Array.from(selected);
     if (paths.length === 0) {
-      showNotice({ kind: "error", text: "Select at least one file to commit." });
+      showNotice({ kind: "error", text: messages().ide.gitPanel.selectOneToCommit });
       return;
     }
     void runAction(
@@ -395,7 +397,7 @@ export function GitPanel({
   const handleCreateWorktree = useCallback(async () => {
     const branch = wtBranchName.trim();
     if (!branch) {
-      showNotice({ kind: "error", text: "Provide a branch name." });
+      showNotice({ kind: "error", text: messages().ide.gitPanel.provideBranchName });
       return;
     }
     const base = wtBaseBranch.trim() || null;
@@ -429,7 +431,7 @@ export function GitPanel({
       showNotice({
         kind: "error",
         sticky: true,
-        text: `Worktree ${created.worktreePath} created — auto-switch blocked: ${stringifyError(err)}`,
+        text: messages().ide.gitPanel.worktreeCreatedBlocked(created.worktreePath, stringifyError(err)),
       });
     }
   }, [
@@ -448,7 +450,7 @@ export function GitPanel({
       if (hasStreamingConversation) {
         showNotice({
           kind: "error",
-          text: "A conversation is streaming. Stop it before switching worktrees.",
+          text: messages().ide.gitPanel.streamingBlocksSwitch,
           sticky: true,
         });
         return;
@@ -459,7 +461,7 @@ export function GitPanel({
         showNotice({
           kind: "error",
           sticky: true,
-          text: `Switch blocked: ${stringifyError(err)}`,
+          text: messages().ide.gitPanel.switchBlocked(stringifyError(err)),
         });
       }
     },
@@ -471,7 +473,7 @@ export function GitPanel({
       if (wt.isCurrent) {
         showNotice({
           kind: "error",
-          text: "Cannot remove the worktree you're currently in. Switch first.",
+          text: messages().ide.gitPanel.cannotRemoveCurrent,
         });
         return;
       }
@@ -498,7 +500,7 @@ export function GitPanel({
   const handleCreateBranch = useCallback(() => {
     const name = newBranchName.trim();
     if (!name) {
-      showNotice({ kind: "error", text: "Provide a branch name." });
+      showNotice({ kind: "error", text: messages().ide.gitPanel.provideBranchName });
       return;
     }
     const base = newBranchBase.trim() || null;
@@ -596,11 +598,11 @@ export function GitPanel({
     const title = prTitle.trim();
     const target = prTarget.trim();
     if (!title) {
-      showNotice({ kind: "error", text: "Provide a PR title." });
+      showNotice({ kind: "error", text: messages().ide.gitPanel.providePrTitle });
       return;
     }
     if (!target) {
-      showNotice({ kind: "error", text: "Provide a target branch." });
+      showNotice({ kind: "error", text: messages().ide.gitPanel.provideTarget });
       return;
     }
     void runAction(
@@ -622,7 +624,7 @@ export function GitPanel({
       showNotice({
         kind: "error",
         sticky: true,
-        text: `Unable to open ${prResult.url}: ${stringifyError(err)}`,
+        text: messages().ide.gitPanel.unableToOpen(prResult.url, stringifyError(err)),
       });
     });
   }, [prResult, showNotice]);
@@ -673,7 +675,7 @@ export function GitPanel({
     return (
       <div className="git-panel git-panel--state">
         <span className="git-panel__spinner" />
-        <span className="git-panel__state-text">Reading repository…</span>
+        <span className="git-panel__state-text">{t.ide.gitPanel.reading}</span>
       </div>
     );
   }
@@ -684,11 +686,10 @@ export function GitPanel({
     return (
       <div className="git-panel git-panel--state">
         <Icon icon="solar:danger-triangle-linear" width={18} height={18} />
-        <span className="git-panel__state-title">Git isn't available</span>
+        <span className="git-panel__state-title">{t.ide.gitPanel.gitUnavailable}</span>
         <span className="git-panel__state-text">
-          Claake Code couldn't find a working <code>git</code> binary on your{" "}
-          <code>PATH</code> or in standard install locations. Install Git,
-          restart Claake Code if needed, and this panel will come back online.
+          {t.ide.gitPanel.noGitBefore}<code>git</code>{t.ide.gitPanel.noGitMid}{" "}
+          <code>PATH</code>{t.ide.gitPanel.noGitAfter}
         </span>
         {snapshot.error && (
           <span className="git-panel__state-error">{snapshot.error}</span>
@@ -701,10 +702,9 @@ export function GitPanel({
     return (
       <div className="git-panel git-panel--state">
         <GitMark size={18} />
-        <span className="git-panel__state-title">Not a Git repository</span>
+        <span className="git-panel__state-title">{t.ide.gitPanel.notRepo}</span>
         <span className="git-panel__state-text">
-          This workspace isn't tracked yet. Initialize a new repository to
-          start versioning your work.
+          {t.ide.gitPanel.notTracked}
         </span>
         <button
           type="button"
@@ -716,7 +716,7 @@ export function GitPanel({
             <span className="git-panel__spinner git-panel__spinner--inline" />
           ) : null}
           <span>
-            {busyKey === "init" ? "Initializing…" : "Initialize repository"}
+            {busyKey === "init" ? t.ide.gitPanel.initializing : t.ide.gitPanel.initRepo}
           </span>
         </button>
         {snapshot.error && (
@@ -739,17 +739,15 @@ export function GitPanel({
       <div className="git-panel__head">
         <span
           className="git-panel__head-branch"
-          title={snapshot.currentBranch ?? "detached HEAD"}
+          title={snapshot.currentBranch ?? t.ide.gitPanel.detachedHead}
         >
           <span className="git-panel__head-branch-name">
-            {snapshot.currentBranch ?? "(detached)"}
+            {snapshot.currentBranch ?? t.ide.gitPanel.detached}
           </span>
           {snapshot.dirtyCount > 0 && (
             <span
               className="git-panel__head-dirty"
-              title={`${snapshot.dirtyCount} uncommitted change${
-                snapshot.dirtyCount === 1 ? "" : "s"
-              }`}
+              title={t.ide.gitPanel.uncommitted(snapshot.dirtyCount)}
             >
               {snapshot.dirtyCount}
             </span>
@@ -797,7 +795,7 @@ export function GitPanel({
             className="git-panel__head-btn"
             onClick={() => void refresh(true)}
             disabled={anyBusy}
-            title="Refresh"
+            title={t.common.refresh}
           >
             <Icon icon="solar:refresh-linear" width={14} height={14} />
           </button>
@@ -815,7 +813,7 @@ export function GitPanel({
             type="button"
             className="git-panel__notice-close"
             onClick={dismissNotice}
-            title="Dismiss"
+            title={t.ide.gitPanel.dismiss}
           >
             <Icon icon="solar:close-circle-linear" width={12} height={12} />
           </button>
@@ -827,7 +825,7 @@ export function GitPanel({
         <section className="git-panel__section">
           <div className="git-panel__section-head">
             <span className="git-panel__section-title">
-              <span>Changes</span>
+              <span>{t.ide.gitPanel.changes}</span>
               {totalChanges > 0 && (
                 <span className="git-panel__count">{totalChanges}</span>
               )}
@@ -838,14 +836,14 @@ export function GitPanel({
                 className="git-panel__section-link"
                 onClick={toggleSelectAll}
               >
-                {allSelected ? "Deselect all" : "Select all"}
+                {allSelected ? t.ide.gitPanel.deselectAll : t.ide.gitPanel.selectAll}
               </button>
             )}
           </div>
 
           {totalChanges === 0 ? (
             <div className="git-panel__empty">
-              Working tree clean — nothing to commit.
+              {t.ide.gitPanel.clean}
             </div>
           ) : (
             <div className="git-panel__rows">
@@ -867,10 +865,10 @@ export function GitPanel({
                 type="text"
                 placeholder={
                   totalChanges === 0
-                    ? "Nothing to commit"
+                    ? t.ide.gitPanel.nothingToCommit
                     : noneSelected
-                      ? "Select files to commit"
-                      : "Commit message"
+                      ? t.ide.gitPanel.selectFilesToCommit
+                      : t.ide.gitPanel.commitMessage
                 }
                 value={commitMessage}
                 onChange={(e) => setCommitMessage(e.target.value)}
@@ -895,19 +893,17 @@ export function GitPanel({
               disabled={anyBusy || noneSelected || !commitMessage.trim()}
               title={
                 noneSelected
-                  ? "Select at least one file"
+                  ? t.ide.gitPanel.selectOneFile
                   : !commitMessage.trim()
-                    ? "Write a commit message"
-                    : `Commit ${selected.size} file${
-                        selected.size === 1 ? "" : "s"
-                      }`
+                    ? t.ide.gitPanel.writeMessage
+                    : t.ide.gitPanel.commitFiles(selected.size)
               }
             >
               {busyKey === "commit" ? (
                 <span className="git-panel__spinner git-panel__spinner--inline" />
               ) : null}
               <span>
-                Commit{noneSelected ? "" : ` (${selected.size})`}
+                {t.ide.gitPanel.commit}{noneSelected ? "" : ` (${selected.size})`}
               </span>
             </button>
           </div>
@@ -925,7 +921,7 @@ export function GitPanel({
         <section className="git-panel__section">
           <div className="git-panel__section-head">
             <span className="git-panel__section-title">
-              <span>Worktrees</span>
+              <span>{t.ide.gitPanel.worktrees}</span>
               {snapshot.worktrees.length > 0 && (
                 <span className="git-panel__count">
                   {snapshot.worktrees.length}
@@ -937,7 +933,7 @@ export function GitPanel({
                 type="button"
                 className="git-panel__head-btn"
                 onClick={() => setCreateWtOpen(true)}
-                title="New worktree"
+                title={t.ide.gitPanel.newWorktree}
               >
                 <Icon
                   icon="solar:add-square-linear"
@@ -952,15 +948,14 @@ export function GitPanel({
             <div className="git-panel__hint" role="note">
               <Icon icon="solar:info-circle-linear" width={12} height={12} />
               <span>
-                A conversation is streaming — switching is paused until it
-                stops.
+                {t.ide.gitPanel.streamingPaused}
               </span>
             </div>
           )}
 
           {snapshot.worktrees.length === 0 ? (
             <div className="git-panel__empty">
-              No worktrees registered yet.
+              {t.ide.gitPanel.noWorktrees}
             </div>
           ) : (
             <div className="git-panel__rows">
@@ -984,7 +979,7 @@ export function GitPanel({
         <section className="git-panel__section">
           <div className="git-panel__section-head">
             <span className="git-panel__section-title">
-              <span>Branches</span>
+              <span>{t.ide.gitPanel.branches}</span>
               {branchesForActiveTab.length > 0 && (
                 <span className="git-panel__count">
                   {branchesForActiveTab.length}
@@ -996,7 +991,7 @@ export function GitPanel({
                 type="button"
                 className="git-panel__head-btn"
                 onClick={() => setCreateBranchOpen(true)}
-                title="New branch"
+                title={t.ide.gitPanel.newBranch}
               >
                 <Icon
                   icon="solar:add-square-linear"
@@ -1016,7 +1011,7 @@ export function GitPanel({
               aria-selected={branchTab === "local"}
               onClick={() => setBranchTab("local")}
             >
-              Local
+              {t.ide.gitPanel.local}
             </button>
             <button
               type="button"
@@ -1026,15 +1021,15 @@ export function GitPanel({
               aria-selected={branchTab === "remote"}
               onClick={() => setBranchTab("remote")}
             >
-              Remote
+              {t.ide.gitPanel.remoteTab}
             </button>
           </div>
 
           {branchesForActiveTab.length === 0 ? (
             <div className="git-panel__empty">
               {branchTab === "local"
-                ? "No local branches."
-                : "No remote branches."}
+                ? t.ide.gitPanel.noLocalBranches
+                : t.ide.gitPanel.noRemoteBranches}
             </div>
           ) : (
             <div className="git-panel__rows">
@@ -1058,7 +1053,7 @@ export function GitPanel({
         <section className="git-panel__section">
           <div className="git-panel__section-head">
             <span className="git-panel__section-title">
-              <span>Pull Request</span>
+              <span>{t.ide.gitPanel.pullRequest}</span>
             </span>
             <span className="git-panel__section-actions">
               <button
@@ -1068,8 +1063,8 @@ export function GitPanel({
                 onClick={() => setPrOpen(true)}
                 title={
                   snapshot.ghAvailable
-                    ? "Compose a pull request"
-                    : "Install the GitHub CLI (gh) to enable PR creation"
+                    ? t.ide.gitPanel.composePr
+                    : t.ide.gitPanel.installGh
                 }
               >
                 <Icon
@@ -1083,28 +1078,27 @@ export function GitPanel({
 
           {!snapshot.ghAvailable ? (
             <div className="git-panel__empty">
-              Claake Code uses the official{" "}
+              {t.ide.gitPanel.ghUses}{" "}
               <button
                 type="button"
                 className="git-panel__link"
                 onClick={handleOpenGhInstall}
               >
-                GitHub CLI
+                {t.ide.gitPanel.ghLink}
               </button>{" "}
-              to open PRs. Install <code>gh</code> and re-open this panel to
-              enable the form.
+              {t.ide.gitPanel.ghToOpen} <code>gh</code> {t.ide.gitPanel.ghAfter}
             </div>
           ) : prResult ? (
             <div className="git-panel__pr">
               <div className="git-panel__pr-head">
                 <span className="git-panel__pr-label">
-                  Pull request opened
+                  {t.ide.gitPanel.prOpened}
                 </span>
                 <button
                   type="button"
                   className="git-panel__head-btn"
                   onClick={handleDismissPrResult}
-                  title="Dismiss"
+                  title={t.ide.gitPanel.dismiss}
                 >
                   <Icon icon="solar:close-circle-linear" width={13} height={13} />
                 </button>
@@ -1117,12 +1111,12 @@ export function GitPanel({
                 className="git-panel__action git-panel__action--inline"
                 onClick={handleOpenPrUrl}
               >
-                <span>Open in browser</span>
+                <span>{t.ide.gitPanel.openInBrowser}</span>
               </button>
             </div>
           ) : (
             <div className="git-panel__empty">
-              Compose a PR with title, description, and target branch.
+              {t.ide.gitPanel.composeHint}
             </div>
           )}
         </section>
@@ -1133,14 +1127,14 @@ export function GitPanel({
       <GitDialog
         open={createWtOpen}
         onClose={() => setCreateWtOpen(false)}
-        title="New worktree"
-        description="Claake Code creates a sibling worktree and offers to switch this window over."
-        primaryLabel="Create & switch"
+        title={t.ide.gitPanel.newWorktree}
+        description={t.ide.gitPanel.newWorktreeDesc}
+        primaryLabel={t.ide.gitPanel.createSwitch}
         primaryDisabled={!wtBranchName.trim()}
         primaryBusy={busyKey === "create-worktree"}
         onPrimary={() => void handleCreateWorktree()}
       >
-        <DialogField label="Branch name" htmlFor="git-panel-wt-branch">
+        <DialogField label={t.ide.gitPanel.branchName} htmlFor="git-panel-wt-branch">
           <input
             id="git-panel-wt-branch"
             type="text"
@@ -1151,7 +1145,7 @@ export function GitPanel({
             autoFocus
           />
         </DialogField>
-        <DialogField label="Base branch" htmlFor="git-panel-wt-base">
+        <DialogField label={t.ide.gitPanel.baseBranch} htmlFor="git-panel-wt-base">
           <select
             id="git-panel-wt-base"
             className="git-panel__dialog-select"
@@ -1159,7 +1153,7 @@ export function GitPanel({
             onChange={(e) => setWtBaseBranch(e.target.value)}
           >
             {localBranches.length === 0 && (
-              <option value="">(no local branches)</option>
+              <option value="">{t.ide.gitPanel.noLocalBranchesOption}</option>
             )}
             {localBranches.map((b) => (
               <option key={b.name} value={b.name}>
@@ -1174,21 +1168,21 @@ export function GitPanel({
             checked={wtPushImmediately}
             onChange={(e) => setWtPushImmediately(e.target.checked)}
           />
-          <span>Push the new branch to its remote immediately</span>
+          <span>{t.ide.gitPanel.pushNew}</span>
         </label>
       </GitDialog>
 
       <GitDialog
         open={createBranchOpen}
         onClose={() => setCreateBranchOpen(false)}
-        title="New branch"
-        description="Create a branch in this worktree without switching."
-        primaryLabel="Create branch"
+        title={t.ide.gitPanel.newBranch}
+        description={t.ide.gitPanel.newBranchDesc}
+        primaryLabel={t.ide.gitPanel.createBranch}
         primaryDisabled={!newBranchName.trim()}
         primaryBusy={busyKey === "create-branch"}
         onPrimary={handleCreateBranch}
       >
-        <DialogField label="Branch name" htmlFor="git-panel-branch-name">
+        <DialogField label={t.ide.gitPanel.branchName} htmlFor="git-panel-branch-name">
           <input
             id="git-panel-branch-name"
             type="text"
@@ -1199,7 +1193,7 @@ export function GitPanel({
             autoFocus
           />
         </DialogField>
-        <DialogField label="Base branch" htmlFor="git-panel-branch-base">
+        <DialogField label={t.ide.gitPanel.baseBranch} htmlFor="git-panel-branch-base">
           <select
             id="git-panel-branch-base"
             className="git-panel__dialog-select"
@@ -1207,7 +1201,7 @@ export function GitPanel({
             onChange={(e) => setNewBranchBase(e.target.value)}
           >
             {localBranches.length === 0 && (
-              <option value="">(no local branches)</option>
+              <option value="">{t.ide.gitPanel.noLocalBranchesOption}</option>
             )}
             {localBranches.map((b) => (
               <option key={b.name} value={b.name}>
@@ -1221,39 +1215,39 @@ export function GitPanel({
       <GitDialog
         open={prOpen}
         onClose={() => setPrOpen(false)}
-        title="Open Pull Request"
+        title={t.ide.gitPanel.openPr}
         description={
           snapshot.currentBranch
-            ? `From ${snapshot.currentBranch} into your target.`
-            : "Compose a pull request from this worktree."
+            ? t.ide.gitPanel.prFrom(snapshot.currentBranch)
+            : t.ide.gitPanel.prCompose
         }
-        primaryLabel="Open Pull Request"
+        primaryLabel={t.ide.gitPanel.openPr}
         primaryDisabled={!prTitle.trim() || !prTarget.trim()}
         primaryBusy={busyKey === "create-pr"}
         onPrimary={handleCreatePr}
       >
-        <DialogField label="Title" htmlFor="git-panel-pr-title">
+        <DialogField label={t.ide.gitPanel.title} htmlFor="git-panel-pr-title">
           <input
             id="git-panel-pr-title"
             type="text"
             className="git-panel__dialog-input"
-            placeholder="What does this change?"
+            placeholder={t.ide.gitPanel.prTitlePh}
             value={prTitle}
             onChange={(e) => setPrTitle(e.target.value)}
             autoFocus
           />
         </DialogField>
-        <DialogField label="Description" htmlFor="git-panel-pr-body">
+        <DialogField label={t.ide.gitPanel.description} htmlFor="git-panel-pr-body">
           <textarea
             id="git-panel-pr-body"
             className="git-panel__dialog-textarea"
-            placeholder="Optional details, context, and screenshots."
+            placeholder={t.ide.gitPanel.prBodyPh}
             rows={4}
             value={prBody}
             onChange={(e) => setPrBody(e.target.value)}
           />
         </DialogField>
-        <DialogField label="Target branch" htmlFor="git-panel-pr-target">
+        <DialogField label={t.ide.gitPanel.targetBranch} htmlFor="git-panel-pr-target">
           <input
             id="git-panel-pr-target"
             type="text"
@@ -1273,11 +1267,11 @@ export function GitPanel({
         }}
         title={
           removeTarget?.wt.dirty
-            ? "Remove worktree with uncommitted changes?"
-            : "Remove worktree?"
+            ? t.ide.gitPanel.removeDirtyTitle
+            : t.ide.gitPanel.removeTitle
         }
         description={removeTarget ? <RemoveDescription wt={removeTarget.wt} /> : null}
-        primaryLabel={removeTarget?.wt.dirty ? "Remove anyway" : "Remove"}
+        primaryLabel={removeTarget?.wt.dirty ? t.ide.gitPanel.removeAnyway : t.common.remove}
         primaryDanger
         primaryBusy={Boolean(
           removeTarget && busyKey === `remove-wt:${removeTarget.wt.path}`,
@@ -1293,8 +1287,8 @@ export function GitPanel({
         }}
         title={
           deleteBranchTarget?.force
-            ? "Force delete branch?"
-            : "Delete branch?"
+            ? t.ide.gitPanel.forceDeleteTitle
+            : t.ide.gitPanel.deleteTitle
         }
         description={
           deleteBranchTarget ? (
@@ -1302,7 +1296,7 @@ export function GitPanel({
           ) : null
         }
         primaryLabel={
-          deleteBranchTarget?.force ? "Force delete" : "Delete"
+          deleteBranchTarget?.force ? t.ide.gitPanel.forceDelete : t.common.delete
         }
         primaryDanger
         primaryBusy={Boolean(
@@ -1323,7 +1317,7 @@ export function GitPanel({
               }
             />
             <span>
-              Also delete the upstream branch{" "}
+              {t.ide.gitPanel.alsoDeleteUpstream}{" "}
               <code className="git-panel__dialog-code">
                 {deleteBranchTarget.branch.upstream}
               </code>
@@ -1343,20 +1337,19 @@ export function GitPanel({
           if (busyKey?.startsWith("rename-branch:")) return;
           setRenameBranchTarget(null);
         }}
-        title="Rename branch"
+        title={t.ide.gitPanel.renameBranch}
         description={
           renameBranchTarget ? (
             <span>
-              Rename{" "}
+              {t.ide.gitPanel.renamePre}{" "}
               <strong className="git-panel__dialog-strong">
                 {renameBranchTarget.branch.name}
               </strong>
-              . Local refs move atomically; remote sync is a separate
-              push/delete step you can opt out of below.
+              {t.ide.gitPanel.renamePost}
             </span>
           ) : null
         }
-        primaryLabel="Rename"
+        primaryLabel={t.ide.gitPanel.renamePre}
         primaryDisabled={
           !renameBranchTarget ||
           !renameBranchTarget.newName.trim() ||
@@ -1368,12 +1361,12 @@ export function GitPanel({
         )}
         onPrimary={handleConfirmRenameBranch}
       >
-        <DialogField label="New name" htmlFor="git-panel-rename-branch">
+        <DialogField label={t.ide.gitPanel.newName} htmlFor="git-panel-rename-branch">
           <input
             id="git-panel-rename-branch"
             type="text"
             className="git-panel__dialog-input"
-            placeholder={renameBranchTarget?.branch.name ?? "new-name"}
+            placeholder={renameBranchTarget?.branch.name ?? t.ide.gitPanel.newNamePh}
             value={renameBranchTarget?.newName ?? ""}
             onChange={(e) =>
               setRenameBranchTarget((prev) =>
@@ -1404,13 +1397,13 @@ export function GitPanel({
           <span>
             {renameBranchTarget?.branch.upstream ? (
               <>
-                Also rename the upstream branch{" "}
+                {t.ide.gitPanel.alsoRename}{" "}
                 <code className="git-panel__dialog-code">
                   {renameBranchTarget.branch.upstream}
                 </code>
               </>
             ) : (
-              <>No upstream is tracked — remote sync is unavailable.</>
+              <>{t.ide.gitPanel.noUpstream}</>
             )}
           </span>
         </label>
@@ -1434,6 +1427,7 @@ function FileRow({
   onToggle: () => void;
   onPreview: () => void;
 }) {
+  const t = useT();
   const letter = statusLetter(file);
   return (
     <div className="git-panel__file-wrap">
@@ -1470,8 +1464,8 @@ function FileRow({
       type="button"
       className="git-panel__head-btn git-panel__file-diff"
       onClick={onPreview}
-      title="Show changes"
-      aria-label={`Show changes in ${file.path}`}
+      title={t.ide.gitPanel.showChanges}
+      aria-label={t.ide.gitPanel.showChangesIn(file.path)}
     >
       <Icon icon="solar:eye-linear" width={14} height={14} />
     </button>
@@ -1496,13 +1490,14 @@ function WorktreeRow({
   onSwitch: () => void;
   onRemove: () => void;
 }) {
-  const branchLabel = wt.branch ?? wt.head ?? "(detached)";
+  const t = useT();
+  const branchLabel = wt.branch ?? wt.head ?? t.ide.gitPanel.detached;
   const switchDisabled = busy || (blocked && !wt.isCurrent);
   const switchTooltip = wt.isCurrent
-    ? "Currently open in this window"
+    ? t.ide.gitPanel.currentlyOpen
     : blocked
-      ? "Stop the active conversation before switching"
-      : `Switch this window to ${wt.path}`;
+      ? t.ide.gitPanel.stopBeforeSwitch
+      : t.ide.gitPanel.switchWindowTo(wt.path);
   return (
     <div
       className="git-panel__row git-panel__row--wt"
@@ -1517,9 +1512,7 @@ function WorktreeRow({
           {wt.dirty && (
             <span
               className="git-panel__row-dirty"
-              title={`${wt.dirtyCount} uncommitted change${
-                wt.dirtyCount === 1 ? "" : "s"
-              }`}
+              title={t.ide.gitPanel.uncommitted(wt.dirtyCount)}
             >
               {wt.dirtyCount}
             </span>
@@ -1542,7 +1535,7 @@ function WorktreeRow({
               onClick={onSwitch}
               disabled={switchDisabled}
               title={switchTooltip}
-              aria-label={`Switch to ${wt.name}`}
+              aria-label={t.ide.gitPanel.switchTo(wt.name)}
             >
               {switchBusy ? (
                 <span className="git-panel__spinner git-panel__spinner--inline" />
@@ -1559,8 +1552,8 @@ function WorktreeRow({
               className="git-panel__head-btn git-panel__head-btn--danger"
               onClick={onRemove}
               disabled={busy}
-              title="Remove worktree"
-              aria-label={`Remove worktree ${wt.name}`}
+              title={t.ide.gitPanel.removeWorktree}
+              aria-label={t.ide.gitPanel.removeWorktreeNamed(wt.name)}
             >
               {removeBusy ? (
                 <span className="git-panel__spinner git-panel__spinner--inline" />
@@ -1596,6 +1589,7 @@ function BranchRow({
   onDelete: () => void;
   onRename: () => void;
 }) {
+  const t = useT();
   const isLocal = branch.kind === "local";
   // `branch.current` already flags the branch of the current worktree,
   // but we cross-check the worktree map so we can describe *which*
@@ -1606,17 +1600,17 @@ function BranchRow({
   const deleteDisabled =
     busy || checkedOutHere || checkedOutElsewhere;
   const deleteTooltip = checkedOutHere
-    ? "This is the branch of the current worktree \u2014 switch first to delete it."
+    ? t.ide.gitPanel.currentWorktreeBranch
     : checkedOutElsewhere
-      ? `Checked out in worktree \u201c${worktree?.name}\u201d \u2014 remove that worktree first.`
-      : "Delete this local branch";
+      ? t.ide.gitPanel.checkedOutDelete(worktree?.name)
+      : t.ide.gitPanel.deleteLocal;
 
   // Renaming the branch you're standing on is supported by git (it
   // updates HEAD), so we only block when another worktree has it.
   const renameDisabled = busy || checkedOutElsewhere;
   const renameTooltip = checkedOutElsewhere
-    ? `Checked out in worktree \u201c${worktree?.name}\u201d \u2014 rename from there or remove that worktree first.`
-    : "Rename this branch";
+    ? t.ide.gitPanel.checkedOutRename(worktree?.name)
+    : t.ide.gitPanel.renameThis;
 
   return (
     <div
@@ -1630,7 +1624,7 @@ function BranchRow({
       {branch.upstream && (
         <span
           className="git-panel__row-upstream"
-          title={`tracks ${branch.upstream}`}
+          title={t.ide.gitPanel.tracks(branch.upstream)}
         >
           {branch.upstream}
         </span>
@@ -1643,7 +1637,7 @@ function BranchRow({
             onClick={onRename}
             disabled={renameDisabled}
             title={renameTooltip}
-            aria-label={`Rename branch ${branch.name}`}
+            aria-label={t.ide.gitPanel.renameBranchNamed(branch.name)}
           >
             {renameBusy ? (
               <span className="git-panel__spinner git-panel__spinner--inline" />
@@ -1657,7 +1651,7 @@ function BranchRow({
             onClick={onDelete}
             disabled={deleteDisabled}
             title={deleteTooltip}
-            aria-label={`Delete branch ${branch.name}`}
+            aria-label={t.ide.gitPanel.deleteBranchNamed(branch.name)}
           >
             {deleteBusy ? (
               <span className="git-panel__spinner git-panel__spinner--inline" />
@@ -1680,48 +1674,48 @@ function DeleteBranchDescription({
 }: {
   target: DeleteBranchTarget;
 }) {
+  const t = useT();
   const { branch, force } = target;
   if (force) {
     return (
       <span>
         <strong className="git-panel__dialog-strong">{branch.name}</strong>{" "}
-        has commits that aren't merged into the current branch. Force
-        deleting will{" "}
-        <strong className="git-panel__dialog-strong">drop those commits</strong>
-        {" "}from this repository — there is no undo.
+        {t.ide.gitPanel.forcePre}{" "}
+        <strong className="git-panel__dialog-strong">{t.ide.gitPanel.forceStrong}</strong>
+        {" "}{t.ide.gitPanel.forcePost}
       </span>
     );
   }
   return (
     <span>
-      Delete the local branch{" "}
-      <strong className="git-panel__dialog-strong">{branch.name}</strong>?
+      {t.ide.gitPanel.deleteLocalPre}{" "}
+      <strong className="git-panel__dialog-strong">{branch.name}</strong>{t.ide.gitPanel.deleteLocalPost}
       {branch.upstream
-        ? " The remote-tracking branch stays in place unless you opt in below."
-        : " No upstream is tracked for this branch."}
+        ? t.ide.gitPanel.upstreamStays
+        : t.ide.gitPanel.noUpstreamForBranch}
     </span>
   );
 }
 
 function RemoveDescription({ wt }: { wt: GitWorktree }) {
+  const t = useT();
   if (wt.dirty) {
     return (
       <span>
-        <strong className="git-panel__dialog-strong">{wt.name}</strong> has{" "}
-        {wt.dirtyCount} uncommitted change
-        {wt.dirtyCount === 1 ? "" : "s"} at{" "}
-        <code className="git-panel__dialog-code">{wt.path}</code>. Removing it
-        will <strong className="git-panel__dialog-strong">discard</strong> those
-        local changes — there is no undo.
+        <strong className="git-panel__dialog-strong">{wt.name}</strong>{" "}
+        {t.ide.gitPanel.dirtyHas(wt.dirtyCount)}{" "}
+        <code className="git-panel__dialog-code">{wt.path}</code>{t.ide.gitPanel.dirtyRemoving}{" "}
+        <strong className="git-panel__dialog-strong">{t.ide.gitPanel.dirtyDiscard}</strong>{" "}
+        {t.ide.gitPanel.dirtyPost}
       </span>
     );
   }
   return (
     <span>
-      Remove the worktree{" "}
-      <strong className="git-panel__dialog-strong">{wt.name}</strong> at{" "}
-      <code className="git-panel__dialog-code">{wt.path}</code>? The branch
-      itself stays intact in the repository.
+      {t.ide.gitPanel.rmPre}{" "}
+      <strong className="git-panel__dialog-strong">{wt.name}</strong>{" "}
+      {t.ide.gitPanel.rmAt}{" "}
+      <code className="git-panel__dialog-code">{wt.path}</code>{t.ide.gitPanel.rmPost}
     </span>
   );
 }
@@ -1761,7 +1755,7 @@ function GitDialog({
   primaryBusy = false,
   primaryDanger = false,
   onPrimary,
-  secondaryLabel = "Cancel",
+  secondaryLabel,
 }: {
   open: boolean;
   onClose: () => void;
@@ -1776,6 +1770,7 @@ function GitDialog({
   onPrimary: () => void;
   secondaryLabel?: string;
 }) {
+  const t = useT();
   const panelRef = useRef<HTMLDivElement | null>(null);
 
   // Focus the first interactive element inside the dialog whenever it
@@ -1848,7 +1843,7 @@ function GitDialog({
             onClick={onClose}
             disabled={primaryBusy}
           >
-            {secondaryLabel}
+            {secondaryLabel ?? t.common.cancel}
           </button>
           <button
             type="button"

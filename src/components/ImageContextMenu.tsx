@@ -1,6 +1,8 @@
 import { useEffect } from "react";
+import { messages, useT } from "../lib/i18n";
 import { Icon } from "@iconify/react";
 import { save } from "@tauri-apps/plugin-dialog";
+import type { Messages } from "../i18n/en";
 import { api } from "../lib/ipc";
 
 type Props = {
@@ -34,6 +36,7 @@ export function ImageContextMenu({
   fileName,
   onClose,
 }: Props) {
+  const t = useT();
   // Close on outside pointerdown, Escape, scroll, or window resize — same
   // contract as the FileTree menu, so right-click behaves consistently
   // across the app.
@@ -84,8 +87,8 @@ export function ImageContextMenu({
     const ext = extensionFromName(fileName);
     const filters =
       ext.length > 0
-        ? [{ name: "Image", extensions: [ext] }]
-        : [{ name: "All files", extensions: ["*"] }];
+        ? [{ name: messages().ide.imageMenu.imageFilter, extensions: [ext] }]
+        : [{ name: messages().ide.imageMenu.allFiles, extensions: ["*"] }];
     const dest = await save({ defaultPath: fileName, filters });
     if (!dest) return;
     await api.copyFileToPath(absolutePath, dest);
@@ -102,21 +105,21 @@ export function ImageContextMenu({
       onPointerDown={(event) => event.stopPropagation()}
       onContextMenu={(event) => event.preventDefault()}
     >
-      <MenuItem icon="solar:copy-linear" label="Copy Image" onClick={copyImage} />
+      <MenuItem icon="solar:copy-linear" label={t.ide.imageMenu.copyImage} onClick={copyImage} />
       <MenuItem
         icon="solar:download-linear"
-        label="Save Image As…"
+        label={t.ide.imageMenu.saveAs}
         onClick={saveImageAs}
       />
       <MenuSeparator />
       <MenuItem
         icon="solar:square-top-down-linear"
-        label="Open with Default App"
+        label={t.ide.imageMenu.openDefault}
         onClick={openWithDefault}
       />
       <MenuItem
         icon="solar:folder-open-linear"
-        label={revealLabel()}
+        label={revealLabel(t)}
         onClick={revealInFinder}
       />
     </div>
@@ -156,12 +159,12 @@ function extensionFromName(name: string): string {
   return name.slice(dot + 1).toLowerCase();
 }
 
-function revealLabel(): string {
+function revealLabel(t: Messages): string {
   const platform =
     typeof navigator !== "undefined" ? navigator.platform.toLowerCase() : "";
-  if (platform.includes("mac")) return "Reveal in Finder";
-  if (platform.includes("win")) return "Show in Explorer";
-  return "Show in File Manager";
+  if (platform.includes("mac")) return t.ide.imageMenu.revealMac;
+  if (platform.includes("win")) return t.ide.imageMenu.revealWin;
+  return t.ide.imageMenu.revealOther;
 }
 
 async function ensurePngBlob(blob: Blob): Promise<Blob> {
