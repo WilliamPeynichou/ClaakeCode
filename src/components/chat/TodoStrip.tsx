@@ -12,6 +12,8 @@ import type { ChatBlock } from "./stream";
 import { Markdown } from "./Markdown";
 import { canonicalToolName, isToolName } from "../../lib/tools";
 import type { AttachmentInput, TodoStatus } from "../../types";
+import { useT } from "../../lib/i18n";
+import type { Messages } from "../../i18n/en";
 
 type ParsedTask = {
   id: string;
@@ -62,9 +64,6 @@ export type QueuedPromptStripItem = {
 };
 
 type ActivePanel = "queue" | "todo" | "team" | "messages";
-const TEAM_TASKS_LABEL = "Agent Swarm tasks";
-const TEAM_MESSAGES_LABEL = "Messages";
-const QUEUE_LABEL = "Queue";
 const TODO_STRIP_MIN_HEIGHT = 92;
 const TODO_STRIP_TOP_GAP = 48;
 
@@ -486,6 +485,7 @@ export function TodoStrip({
     () => filterTeamMessagesForRecipient(latestMessages, teamMessageRecipient),
     [latestMessages, teamMessageRecipient],
   );
+  const t = useT();
   const [open, setOpen] = useState(true);
   const [activePanel, setActivePanel] = useState<ActivePanel>("todo");
   const [lastBlockId, setLastBlockId] = useState<string | null>(null);
@@ -647,7 +647,7 @@ export function TodoStrip({
                 }}
               >
                 <Icon icon={panelIcon(panel)} width={13} height={13} />
-                {panelLabel(panel)}
+                {panelLabel(panel, t)}
                 <span>{panelCount(panel, todoTasks, teamTasks, teamMessages, queuedPrompts)}</span>
               </button>
             ))}
@@ -668,7 +668,7 @@ export function TodoStrip({
               height={14}
               className="todo-strip__title-icon"
             />
-            {panelLabel(active)}
+            {panelLabel(active, t)}
             <span className="todo-strip__count">
               {active === "messages" || active === "queue"
                 ? total
@@ -685,7 +685,7 @@ export function TodoStrip({
             toggleOpen();
           }}
           aria-expanded={open ? "true" : "false"}
-          aria-label={open ? "Collapse tasks" : "Expand tasks"}
+          aria-label={open ? t.chat.todoStrip.collapse : t.chat.todoStrip.expand}
         >
           <Icon icon="solar:alt-arrow-down-linear" width={13} height={13} />
         </button>
@@ -784,11 +784,11 @@ function panelIcon(panel: ActivePanel): string {
   return "solar:list-check-linear";
 }
 
-function panelLabel(panel: ActivePanel): string {
-  if (panel === "queue") return QUEUE_LABEL;
-  if (panel === "team") return TEAM_TASKS_LABEL;
-  if (panel === "messages") return TEAM_MESSAGES_LABEL;
-  return "To-dos";
+function panelLabel(panel: ActivePanel, t: Messages): string {
+  if (panel === "queue") return t.chat.todoStrip.queue;
+  if (panel === "team") return t.chat.todoStrip.swarmTasks;
+  if (panel === "messages") return t.chat.todoStrip.messages;
+  return t.chat.todoStrip.todos;
 }
 
 function panelCount(
@@ -827,6 +827,7 @@ function QueuedPromptRow({
   onEdit?: (id: string) => void;
   onDelete?: (id: string) => void;
 }) {
+  const t = useT();
   const attachmentCount = prompt.attachments.length;
   const hasImage = prompt.attachments.some((attachment) =>
     isImageAttachment(attachment),
@@ -837,7 +838,7 @@ function QueuedPromptRow({
         type="button"
         className="todo-strip__queue-body"
         onClick={() => onEdit?.(prompt.id)}
-        title="Edit queued prompt"
+        title={t.chat.todoStrip.editQueued}
       >
         <span className="todo-strip__queue-index">{index + 1}</span>
         <span className="todo-strip__queue-text">{prompt.text}</span>
@@ -861,8 +862,8 @@ function QueuedPromptRow({
             onMoveUp?.();
           }}
           disabled={!canMoveUp || !onMoveUp}
-          aria-label="Move queued prompt up"
-          title="Move up"
+          aria-label={t.chat.todoStrip.moveUpLabel}
+          title={t.chat.todoStrip.moveUp}
         >
           <Icon icon="solar:alt-arrow-up-linear" width={13} height={13} />
         </button>
@@ -874,8 +875,8 @@ function QueuedPromptRow({
             onMoveDown?.();
           }}
           disabled={!canMoveDown || !onMoveDown}
-          aria-label="Move queued prompt down"
-          title="Move down"
+          aria-label={t.chat.todoStrip.moveDownLabel}
+          title={t.chat.todoStrip.moveDown}
         >
           <Icon icon="solar:alt-arrow-down-linear" width={13} height={13} />
         </button>
@@ -887,8 +888,8 @@ function QueuedPromptRow({
             onSend?.(prompt.id);
           }}
           disabled={!onSend}
-          aria-label="Send queued prompt now"
-          title="Send now"
+          aria-label={t.chat.todoStrip.sendNowLabel}
+          title={t.chat.todoStrip.sendNow}
         >
           <Icon icon="solar:arrow-right-linear" width={14} height={14} />
         </button>
@@ -899,8 +900,8 @@ function QueuedPromptRow({
             event.stopPropagation();
             onDelete?.(prompt.id);
           }}
-          aria-label="Remove queued prompt"
-          title="Remove"
+          aria-label={t.chat.todoStrip.removeLabel}
+          title={t.chat.todoStrip.remove}
         >
           <Icon icon="solar:close-circle-linear" width={13} height={13} />
         </button>
@@ -994,12 +995,13 @@ function TeamTaskMeta({
   index: number;
   agentColors: Record<string, string>;
 }) {
+  const t = useT();
   const owner = task.owner?.trim();
   const ownerColor = owner ? agentColors[owner.toLowerCase()] : undefined;
   const detail = normalizeTeamTaskDetail(task.detail);
   const bits = [
     task.status === "blocked" && !detail?.startsWith("blocked by")
-      ? "Blocked"
+      ? t.chat.todoStrip.blocked
       : "",
     detail ?? "",
   ].filter(Boolean);
@@ -1039,7 +1041,8 @@ function TeamMessageRow({
   scopedRecipient?: string;
   onOpenFile: (path: string) => void;
 }) {
-  const from = message.from?.trim() || "teammate";
+  const t = useT();
+  const from = message.from?.trim() || t.chat.todoStrip.teammate;
   const to = message.to?.trim();
   const showTarget = !scopedRecipient?.trim();
   const fromColor = colorForAgent(from, agentColors);
@@ -1049,7 +1052,7 @@ function TeamMessageRow({
       <div className="todo-strip__message-body">
         <div className="todo-strip__message-line">
           {!showTarget && (
-            <span className="todo-strip__message-target">from</span>
+            <span className="todo-strip__message-target">{t.chat.todoStrip.from}</span>
           )}
           <span
             className="todo-strip__message-agent"
@@ -1078,7 +1081,7 @@ function TeamMessageRow({
                     : undefined
                 }
               >
-                {recipientLabel(to)}
+                {recipientLabel(to, t)}
               </span>
             </>
           )}
@@ -1103,9 +1106,9 @@ function colorForAgent(
   return agentColors[agentName.trim().toLowerCase()];
 }
 
-function recipientLabel(to?: string): string {
+function recipientLabel(to: string | undefined, t: Messages): string {
   const trimmed = to?.trim();
-  if (!trimmed) return "teammate";
-  if (trimmed === "*") return "all agents";
+  if (!trimmed) return t.chat.todoStrip.teammate;
+  if (trimmed === "*") return t.chat.todoStrip.allAgents;
   return `@${trimmed}`;
 }

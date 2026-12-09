@@ -1,8 +1,10 @@
 import { DotmSquare5 } from "./DotmSquare5";
 import { Claaky } from "../claaky/Claaky";
 import { useClaakyEnabled } from "../claaky/useClaakyEnabled";
+import { useT } from "../../lib/i18n";
 
-export function PlanningNextMoveBlock({ label = "Planning next moves" }: { label?: string }) {
+export function PlanningNextMoveBlock({ label }: { label?: string }) {
+  const t = useT();
   const claakyOn = useClaakyEnabled();
   return (
     <div className="thinking-block planning-next-move" role="status">
@@ -21,7 +23,7 @@ export function PlanningNextMoveBlock({ label = "Planning next moves" }: { label
           />
         )}
         <span className="thinking-block__label" data-streaming="true">
-          {label}
+          {label ?? t.chat.planning.label}
         </span>
       </div>
     </div>

@@ -11,6 +11,7 @@ import remarkGfm from "remark-gfm";
 import rehypeHighlight from "rehype-highlight";
 import { api } from "../../lib/ipc";
 import { MermaidDiagram } from "./MermaidDiagram";
+import { useT } from "../../lib/i18n";
 
 type Props = {
   text: string;
@@ -48,12 +49,13 @@ function FileLink({
   variant?: "code";
   onOpenFile: (path: string) => void;
 }) {
+  const t = useT();
   return (
     <button
       type="button"
       className="chat-file-link"
       data-variant={variant}
-      title="Open file"
+      title={t.chat.markdown.openFile}
       onClick={(event) => {
         event.stopPropagation();
         onOpenFile(path);

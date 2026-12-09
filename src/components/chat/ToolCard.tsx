@@ -11,6 +11,7 @@ import { convertFileSrc } from "@tauri-apps/api/core";
 import type { FileChange, TodoStatus, ToolResultImage } from "../../types";
 import { canonicalToolName } from "../../lib/tools";
 import { FileChangeBlock } from "./FileChangeBlock";
+import { messages, useT } from "../../lib/i18n";
 
 function extractEditFilePaths(argsPretty?: string): string[] {
   if (!argsPretty) return [];
@@ -262,7 +263,7 @@ function requestedReadRangeLabel(range: ReadRangeArg): string {
   const offset =
     typeof range.offset === "number" && range.offset > 0 ? range.offset : 0;
   if (typeof range.limit !== "number" || range.limit <= 0) {
-    return offset > 0 ? `from ${offset + 1}` : "reading";
+    return offset > 0 ? messages().chat.toolCard.readFrom(offset + 1) : messages().chat.toolCard.reading;
   }
   return `${offset + 1}-${offset + range.limit}`;
 }
@@ -348,7 +349,10 @@ function parseCleanContextOutput(output?: string): number | null {
 }
 
 function todoStatusLabel(status: TodoStatus): string {
-  if (status === "in_progress") return "in progress";
+  const c = messages().chat.toolCard;
+  if (status === "in_progress") return c.statusInProgress;
+  if (status === "pending") return c.statusPending;
+  if (status === "done") return c.statusDone;
   return status;
 }
 
@@ -362,17 +366,18 @@ function TodoListCard({
   ToolCardProps,
   "status" | "summary" | "argsPretty" | "output" | "isError"
 >) {
+  const t = useT();
   const [open, setOpen] = useState(false);
   const parsed = useMemo(() => parseTodoOutput(output), [output]);
   const taskCount = parsed?.tasks.length ?? 0;
   const title =
     status === "running"
-      ? summary || "Updating ToDoList"
+      ? summary || t.chat.toolCard.updatingTodo
       : isError
-        ? "ToDoList failed"
+        ? t.chat.toolCard.todoFailed
         : parsed?.state === "closed"
-          ? "ToDoList closed"
-          : `ToDoList · ${taskCount} ${taskCount === 1 ? "task" : "tasks"}`;
+          ? t.chat.toolCard.todoClosed
+          : t.chat.toolCard.todoCount(taskCount);
 
   return (
     <div className="tool-card tool-card--todo">
@@ -441,15 +446,15 @@ function CleanContextCard({
   output,
   isError,
 }: Pick<ToolCardProps, "status" | "argsPretty" | "output" | "isError">) {
+  const t = useT();
   const [open, setOpen] = useState(false);
   const cleaned = parseCleanContextOutput(output) ?? 0;
-  const noun = cleaned === 1 ? "tool result" : "tool results";
   const title =
     status === "running"
-      ? "Cleaning context"
+      ? t.chat.toolCard.cleaning
       : isError
-        ? "Context clean failed"
-        : `Context cleaned (${cleaned} ${noun} cleaned)`;
+        ? t.chat.toolCard.cleanFailed
+        : t.chat.toolCard.cleaned(cleaned);
 
   return (
     <div className="tool-card tool-card--clean-context">
@@ -504,7 +509,7 @@ function toolImageSrc(image: ToolResultImage): string {
 
 function normalizeReadRangeHeader(value: string): string {
   const trimmed = value.trim();
-  if (/^empty\b/i.test(trimmed)) return "empty";
+  if (/^empty\b/i.test(trimmed)) return messages().chat.toolCard.empty;
   return trimmed;
 }
 
@@ -537,38 +542,40 @@ function parseReadOutput(output?: string): {
   const last = numbered[numbered.length - 1]?.[1];
   let range: string | null = null;
   if (first && last) range = `${first}-${last}`;
-  if (!range && total) range = `${total} lines`;
+  if (!range && total) range = messages().chat.toolCard.lines(total);
   return { path, total, ranges: range ? [range] : [], multi: false };
 }
 
 function grepTitleParts(argsPretty?: string, output?: string, isError?: boolean) {
   const args = grepArgs(argsPretty);
   const outputPath = output?.match(/^path:\s*(.+)$/m)?.[1]?.trim();
-  const rawScope = outputPath || grepPathScope(args.path) || args.include || "workspace";
-  const scope = rawScope === "." ? args.include || "workspace" : rawScope;
+  const c = messages().chat.toolCard;
+  const rawScope = outputPath || grepPathScope(args.path) || args.include || c.workspace;
+  const scope = rawScope === "." ? args.include || c.workspace : rawScope;
   const matches = output?.match(/^matches:\s*(.+)$/m)?.[1]?.trim();
 
-  if (isError) return { main: `Grep in ${scope}`, meta: "failed" };
+  if (isError) return { main: c.grepIn(scope), meta: c.failed };
   if (matches) {
-    const label = matches === "1" ? "match" : "matches";
-    return { main: `Grep in ${scope} ·`, meta: `${matches} ${label}` };
+    const label = matches === "1" ? c.match : c.matches;
+    return { main: `${c.grepIn(scope)} ·`, meta: `${matches} ${label}` };
   }
-  return { main: `Grep in ${scope}`, meta: null };
+  return { main: c.grepIn(scope), meta: null };
 }
 
 function globTitleParts(argsPretty?: string, output?: string, isError?: boolean) {
   const args = globArgs(argsPretty);
   const pattern = args.pattern?.trim() || "*";
-  const rawScope = args.path?.trim() || "workspace";
-  const scope = rawScope === "." ? "workspace" : rawScope;
+  const c = messages().chat.toolCard;
+  const rawScope = args.path?.trim() || c.workspace;
+  const scope = rawScope === "." ? c.workspace : rawScope;
   const matches = output?.match(/^matches:\s*(.+)$/m)?.[1]?.trim();
 
-  if (isError) return { main: `Glob ${pattern} in ${scope}`, meta: "failed" };
+  if (isError) return { main: c.globIn(pattern, scope), meta: c.failed };
   if (matches) {
-    const label = matches === "1" ? "match" : "matches";
-    return { main: `Glob ${pattern} in ${scope} ·`, meta: `${matches} ${label}` };
+    const label = matches === "1" ? c.match : c.matches;
+    return { main: `${c.globIn(pattern, scope)} ·`, meta: `${matches} ${label}` };
   }
-  return { main: `Glob ${pattern} in ${scope}`, meta: null };
+  return { main: c.globIn(pattern, scope), meta: null };
 }
 
 function mcpTitleParts(name: string, summary?: string) {
@@ -601,37 +608,38 @@ function mcpTitleParts(name: string, summary?: string) {
 function skillTitle(argsPretty?: string, summary?: string) {
   const fromArgs = parseToolArgs(argsPretty).name;
   const fromSummary = summary?.match(/(?:Load skill|Skill)\s*[·:]\s*'?([^']+?)'?$/i)?.[1];
-  const name = (fromArgs || fromSummary || "skill").trim();
+  const name = (fromArgs || fromSummary || messages().chat.toolCard.skillFallback).trim();
   return `Skill : ${name}`;
 }
 
 function teamMessageTitle(argsPretty?: string, summary?: string) {
   const to = parseToolArgs(argsPretty).to?.trim();
-  if (to) return `Message · ${to === "*" ? "swarm" : `@${to.replace(/^@/, "")}`}`;
-  return summary?.trim() || "Agent Swarm message";
+  const c = messages().chat.toolCard;
+  if (to) return c.messageTo(to === "*" ? c.swarmWord : `@${to.replace(/^@/, "")}`);
+  return summary?.trim() || c.swarmMessage;
 }
 
 function teamRunTitle(argsPretty?: string): string {
   const args = parseToolArgs(argsPretty);
   const agent = args.agent?.replace(/^@/, "").trim();
-  if (agent) return `Agent Swarm restart @${agent}`;
-  return "Agent Swarm spawned";
+  if (agent) return messages().chat.toolCard.swarmRestart(agent);
+  return messages().chat.toolCard.swarmSpawned;
 }
 
 function teamCreateTitle(argsPretty?: string): string {
   const team = parseToolArgs(argsPretty).team_name?.trim();
-  return team ? `Agent Swarm created : '${team}'` : "Agent Swarm created";
+  return team ? messages().chat.toolCard.swarmCreatedNamed(team) : messages().chat.toolCard.swarmCreated;
 }
 
 function teamRunRestartOutput(agent: string): string {
   const agentLabel = agent.replace(/^@/, "").trim();
-  if (agentLabel) return `restarted teammate @${agentLabel}`;
-  return "restarted teammate";
+  if (agentLabel) return messages().chat.toolCard.restartedNamed(agentLabel);
+  return messages().chat.toolCard.restarted;
 }
 
 function teamStopOutput(output?: string): string | undefined {
   if (!output) return output;
-  return output.replace(/stopped team `[^`]+`/i, "stopped Agent Swarm");
+  return output.replace(/stopped team `[^`]+`/i, messages().chat.toolCard.stoppedSwarm);
 }
 
 function subAgentNameFromSummary(summary?: string): string | null {
@@ -650,7 +658,7 @@ export function subAgentToolTitle(
   summary?: string,
   subAgentName?: string,
 ): string {
-  return `Agent · ${subAgentNameFromSummary(summary) ?? subAgentName ?? "agent"}`;
+  return messages().chat.toolCard.agentTitle(subAgentNameFromSummary(summary) ?? subAgentName ?? messages().chat.toolCard.agentFallback);
 }
 
 function parseToolArgs(argsPretty?: string): Record<string, string> {
@@ -867,7 +875,7 @@ function genericMcpLabel(value: string): string {
     .split(/\s+/)
     .filter(Boolean)
     .map((word) => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase());
-  return words.join(" ") || "Tool";
+  return words.join(" ") || messages().chat.toolSummary.tool;
 }
 
 // Decides whether a read call should render one row per range. Multiple rows are
@@ -904,7 +912,8 @@ function ReadInlineRow({
   range?: string;
   onOpenFile: ToolCardProps["onOpenFile"];
 }) {
-  const path = openPath ?? "file";
+  const t = useT();
+  const path = openPath ?? t.chat.toolCard.file;
   return (
     <div
       className="tool-read-inline"
@@ -920,13 +929,13 @@ function ReadInlineRow({
           <Icon icon="solar:document-text-linear" width={13} height={13} />
         </span>
       )}
-      <span className="tool-read-inline__label">Read</span>
+      <span className="tool-read-inline__label">{t.chat.toolCard.read}</span>
       {openPath ? (
         <span className="tool-read-inline__path" title={path}>
           <button
             type="button"
             className="chat-file-link tool-read-inline__file"
-            title="Open file"
+            title={t.chat.toolCard.openFile}
             onClick={() => onOpenFile(openPath)}
           >
             {path}
@@ -953,6 +962,7 @@ function ReadToolInline({
   ToolCardProps,
   "status" | "argsPretty" | "output" | "isError" | "cleaned" | "onOpenFile"
 >) {
+  const t = useT();
   const args = readArgs(argsPretty);
   const parsed = parseReadOutput(output);
   const openPath = parsed?.path ?? args.path ?? null;
@@ -978,9 +988,9 @@ function ReadToolInline({
 
   const range =
     status === "running"
-      ? "reading"
+      ? t.chat.toolCard.reading
       : isError
-        ? "failed"
+        ? t.chat.toolCard.failed
         : parsed?.ranges[0];
 
   return (
@@ -1002,16 +1012,17 @@ function SwarmAgentsInline({
   agents: SwarmAgentMini[];
   loading?: boolean;
 }) {
+  const t = useT();
   if (agents.length === 0) {
     return (
       <div className="tool-card__swarm-agents" data-empty="true">
         {loading ? (
           <span className="tool-card__swarm-loading">
             <span className="tool-card__spinner" />
-            <span>Preparing agents</span>
+            <span>{t.chat.toolCard.preparingAgents}</span>
           </span>
         ) : (
-          <span className="tool-card__swarm-empty">Agents pending</span>
+          <span className="tool-card__swarm-empty">{t.chat.toolCard.agentsPending}</span>
         )}
       </div>
     );
@@ -1034,7 +1045,7 @@ function SwarmAgentsInline({
       {loading && (
         <div className="tool-card__swarm-loading">
           <span className="tool-card__spinner" />
-          <span>Preparing agents</span>
+          <span>{t.chat.toolCard.preparingAgents}</span>
         </div>
       )}
     </div>
@@ -1065,6 +1076,7 @@ export function ToolCard({
   const canonicalName = canonicalToolName(name);
   const isCreateImage = canonicalName === "create_image";
   const isTeamRunTool = canonicalName === "team_run";
+  const t = useT();
   const [open, setOpen] = useState(false);
   const [teamStopState, setTeamStopState] = useState<
     "idle" | "stopping" | "stopped" | "error"
@@ -1081,15 +1093,15 @@ export function ToolCard({
         kill?: boolean;
       };
       if (canonicalName === "bash") return parsed.command ?? null;
-      if (parsed.kill && parsed.session_id) return `kill session ${parsed.session_id}`;
+      if (parsed.kill && parsed.session_id) return t.chat.toolCard.killSession(parsed.session_id);
       if (typeof parsed.input === "string" && parsed.input.length > 0) {
         return parsed.input;
       }
-      return parsed.session_id ? `poll session ${parsed.session_id}` : null;
+      return parsed.session_id ? t.chat.toolCard.pollSession(parsed.session_id) : null;
     } catch {
       return null;
     }
-  }, [canonicalName, argsPretty]);
+  }, [canonicalName, argsPretty, t]);
   const teamRunInput = useMemo(
     () => (isTeamRunTool ? parseToolInput(argsPretty) : {}),
     [argsPretty, isTeamRunTool],
@@ -1198,10 +1210,10 @@ export function ToolCard({
   if (isGoalUpdate) {
     const title =
       status === "error"
-        ? "Goal update failed"
+        ? t.chat.toolCard.goalFailed
         : status === "running"
-          ? "Finishing goal"
-          : "Goal finished";
+          ? t.chat.toolCard.goalFinishing
+          : t.chat.toolCard.goalFinished;
     return (
       <div className="tool-card tool-card--goal-update">
         <div className="tool-card__head" data-clickable="false">
@@ -1249,7 +1261,7 @@ export function ToolCard({
   const mcpTitle = isMcp ? mcpTitleParts(name, summary) : null;
   const bashTitle = isBash && command ? command : null;
   const editingTitle = showEditingTitle
-    ? `Editing ${editingPaths.length} file${editingPaths.length > 1 ? "s" : ""}`
+    ? t.chat.toolCard.editingFiles(editingPaths.length)
     : null;
   const title = editingTitle
     ? editingTitle
@@ -1394,7 +1406,7 @@ export function ToolCard({
             data-state={teamStopState}
             disabled={!canStopTeam}
             onClick={handleStopTeam}
-            title="Stop Agent Swarm"
+            title={t.chat.toolCard.stopSwarm}
           >
             <Icon
               icon="solar:stop-circle-linear"
@@ -1402,16 +1414,16 @@ export function ToolCard({
               height={13}
             />
             <span>
-              {teamStopState === "stopping" ? "Stopping" : "Stop"}
+              {teamStopState === "stopping" ? t.chat.toolCard.stopping : t.chat.toolCard.stop}
             </span>
           </button>
         )}
         {approvalPending && status === "running" && (
           <>
             {([
-              ["once", "Autoriser"],
-              ["turn", "Autoriser pour ce tour"],
-              ["reject", "Refuser"],
+              ["once", t.chat.toolCard.approveOnce],
+              ["turn", t.chat.toolCard.approveTurn],
+              ["reject", t.chat.toolCard.reject],
             ] as const).map(([decision, label]) => (
               <button
                 key={decision}
@@ -1475,7 +1487,7 @@ export function ToolCard({
                   key={`${image.media_type}-${idx}`}
                   className="tool-card__image"
                   src={toolImageSrc(image)}
-                  alt={`Generated image ${idx + 1}`}
+                  alt={t.chat.toolCard.generatedImage(idx + 1)}
                 />
               ))}
             </div>

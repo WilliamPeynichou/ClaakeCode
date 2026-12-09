@@ -10,6 +10,7 @@ import type {
   ToolResultPart,
 } from "../../types";
 import { canonicalToolName, isToolName } from "../../lib/tools";
+import { messages } from "../../lib/i18n";
 
 const MIN_VISIBLE_TURN_DURATION_MS = 90_000;
 const CLEANED_TOOL_OUTPUT =
@@ -405,7 +406,7 @@ function blocksFromHistory(history: ChatMessage[]): ChatBlock[] {
             status: result ? (result.is_error ? "error" : "done") : "error",
             summary: summaryFromInput(tc.name, tc.input, tc.meta),
             argsPretty: prettyToolInput(tc.name, tc.input),
-            output: result?.content ?? "Tool call interrupted before a result was saved.",
+            output: result?.content ?? messages().chat.toolSummary.interrupted,
             isError: result?.is_error ?? true,
             cleaned: isToolResultCleaned(result),
             answered: isToolName(tc.name, "question") ? !!result && !result.is_error : undefined,
@@ -588,13 +589,13 @@ function subAgentFromToolResult(
       : null;
   if (!isSubAgentLikeTool(toolName) && !raw) return undefined;
   if (!raw || typeof raw !== "object") {
-    return { id, name: isToolName(toolName, "agent") ? "Agent" : "Sub-agent" };
+    return { id, name: isToolName(toolName, "agent") ? messages().chat.toolSummary.agent : messages().chat.toolSummary.subAgent };
   }
   const record = raw as Record<string, unknown>;
   return {
     id,
     agentId: typeof record.id === "string" ? record.id : undefined,
-    name: typeof record.name === "string" ? record.name : "Sub-agent",
+    name: typeof record.name === "string" ? record.name : messages().chat.toolSummary.subAgent,
     model:
       record.model && typeof record.model === "object"
         ? (record.model as ModelRef)
@@ -616,6 +617,7 @@ function summaryFromInput(
   meta?: Record<string, unknown> | null,
 ): string | undefined {
   const canonicalName = canonicalToolName(name);
+  const s = messages().chat.toolSummary;
   if (name.startsWith("mcp__")) {
     return mcpSummaryFromMeta(meta) ?? mcpSummaryFromName(name);
   }
@@ -626,15 +628,15 @@ function summaryFromInput(
   if (canonicalName === "bash_input" && input && typeof input === "object") {
     const record = input as Record<string, unknown>;
     const session = typeof record.session_id === "number" ? record.session_id : null;
-    if (record.kill === true && session !== null) return `Stop shell session ${session}`;
+    if (record.kill === true && session !== null) return s.stopShell(session);
     if (typeof record.input === "string" && record.input.trim() && session !== null) {
-      return `Send input to shell session ${session}`;
+      return s.sendShell(session);
     }
-    if (session !== null) return `Poll shell session ${session}`;
+    if (session !== null) return s.pollShell(session);
   }
   if (canonicalName === "read" && input && typeof input === "object") {
     const record = input as Record<string, unknown>;
-    if (typeof record.path === "string") return `Read ${record.path}`;
+    if (typeof record.path === "string") return s.read(record.path);
   }
   if (canonicalName === "edit_file") {
     return editFileSummary(input);
@@ -642,23 +644,23 @@ function summaryFromInput(
   if (canonicalName === "write_file" && input && typeof input === "object") {
     const record = input as Record<string, unknown>;
     if (typeof record.path === "string" && record.path.trim()) {
-      return `Write ${record.path.trim()}`;
+      return s.write(record.path.trim());
     }
-    return "Write file";
+    return s.writeFile;
   }
   if (canonicalName === "clean_context") {
-    return "Clean context";
+    return s.cleanContext;
   }
   if (canonicalName === "context_compaction") {
-    return "Context compacted";
+    return s.contextCompacted;
   }
   if (canonicalName === "create_image" && input && typeof input === "object") {
     const record = input as Record<string, unknown>;
     if (typeof record.prompt === "string" && record.prompt.trim()) {
       const prompt = record.prompt.trim();
-      return `Create image: ${prompt.length > 64 ? `${prompt.slice(0, 61)}...` : prompt}`;
+      return s.createImageWith(prompt.length > 64 ? `${prompt.slice(0, 61)}...` : prompt);
     }
-    return "Create image";
+    return s.createImage;
   }
   if (canonicalName === "todo_list") {
     if (input && typeof input === "object") {
@@ -667,50 +669,50 @@ function summaryFromInput(
         typeof record.changes === "string" &&
         /^(close|clear|reset)\s*$/i.test(record.changes.trim())
       ) {
-        return "Close todo_list";
+        return s.closeTodo;
       }
     }
-    return "Update todo_list";
+    return s.updateTodo;
   }
   if (canonicalName === "question" && input && typeof input === "object") {
     const record = input as Record<string, unknown>;
     if (Array.isArray(record.questions)) {
       const count = record.questions.length;
-      return count === 1 ? "Question" : `${count} questions`;
+      return count === 1 ? s.question : s.questions(count);
     }
     if (typeof record.question === "string" && record.question.trim()) {
       return record.question.trim();
     }
-    return "Question";
+    return s.question;
   }
   if (canonicalName === "skill" && input && typeof input === "object") {
     const record = input as Record<string, unknown>;
     if (typeof record.name === "string" && record.name.trim()) {
-      return `Skill : ${record.name.trim()}`;
+      return s.skillNamed(record.name.trim());
     }
-    return "Skill";
+    return s.skill;
   }
   if (name.startsWith("subagent_") && input && typeof input === "object") {
     const record = input as Record<string, unknown>;
     if (typeof record.task === "string" && record.task.trim()) {
-      return `Sub-agent: ${record.task.trim()}`;
+      return s.subAgentTask(record.task.trim());
     }
-    return "Sub-agent";
+    return s.subAgent;
   }
   if (canonicalName === "team_run" && input && typeof input === "object") {
     const record = input as Record<string, unknown>;
     const agent = typeof record.agent === "string" ? record.agent.trim() : "";
     const objective = typeof record.objective === "string" ? record.objective.trim() : "";
-    if (agent) return `Restart @${agent.replace(/^@/, "")}`;
-    if (objective) return `Agent Swarm: ${objective}`;
-    return "Agent Swarm";
+    if (agent) return s.restart(agent.replace(/^@/, ""));
+    if (objective) return s.swarmObjective(objective);
+    return s.swarm;
   }
   if (canonicalName === "team_create" && input && typeof input === "object") {
     const record = input as Record<string, unknown>;
     if (typeof record.team_name === "string" && record.team_name.trim()) {
-      return `Team: ${record.team_name.trim()}`;
+      return s.teamNamed(record.team_name.trim());
     }
-    return "Create team";
+    return s.createTeam;
   }
   if (canonicalName === "agent" && input && typeof input === "object") {
     const record = input as Record<string, unknown>;
@@ -721,25 +723,25 @@ function summaryFromInput(
         : typeof record.prompt === "string"
           ? record.prompt.trim()
           : "";
-    if (teammate && task) return `Agent: @${teammate} · ${task}`;
-    if (teammate) return `Agent: @${teammate}`;
-    return "Agent teammate";
+    if (teammate && task) return s.agentTask(teammate, task);
+    if (teammate) return s.agentNamed(teammate);
+    return s.agentTeammate;
   }
   if (canonicalName === "send_message" && input && typeof input === "object") {
     const record = input as Record<string, unknown>;
     if (typeof record.to === "string" && record.to.trim()) {
-      return `Message: ${record.to.trim()}`;
+      return s.messageTo(record.to.trim());
     }
-    return "Send team message";
+    return s.sendTeamMessage;
   }
   if (canonicalName === "task_create" && input && typeof input === "object") {
     const record = input as Record<string, unknown>;
     if (typeof record.subject === "string" && record.subject.trim()) {
-      return `Task: ${record.subject.trim()}`;
+      return s.taskNamed(record.subject.trim());
     }
-    return "Create task";
+    return s.createTask;
   }
-  if (canonicalName === "task_list") return "Task list";
+  if (canonicalName === "task_list") return s.taskList;
   if (canonicalName === "task_update" && input && typeof input === "object") {
     const record = input as Record<string, unknown>;
     const taskId =
@@ -749,12 +751,12 @@ function summaryFromInput(
           ? String(record.id).trim()
           : "";
     const status = typeof record.status === "string" ? record.status.trim() : "";
-    if (taskId && status) return `Task: #${taskId} · ${status}`;
-    if (taskId) return `Task: #${taskId}`;
-    return "Update task";
+    if (taskId && status) return s.taskStatus(taskId, status);
+    if (taskId) return s.taskId(taskId);
+    return s.updateTask;
   }
-  if (canonicalName === "team_status") return "Team status";
-  if (canonicalName === "team_stop") return "Stop team";
+  if (canonicalName === "team_status") return s.teamStatus;
+  if (canonicalName === "team_stop") return s.stopTeam;
   if (canonicalName === "load_mcp_tool" && input && typeof input === "object") {
     const record = input as Record<string, unknown>;
     const server =
@@ -765,19 +767,19 @@ function summaryFromInput(
         : typeof record.name === "string"
           ? record.name
           : "";
-    if (server && tool) return `Load ${server} · ${tool}`;
-    return "Load MCP tool";
+    if (server && tool) return s.loadTool(server, tool);
+    return s.loadMcpTool;
   }
   if (canonicalName === "web_search" && input && typeof input === "object") {
     const record = input as Record<string, unknown>;
     const q = typeof record.q === "string" ? record.q : record.query;
-    if (typeof q === "string" && q.trim()) return `Search web: ${q.trim()}`;
-    return "Search web";
+    if (typeof q === "string" && q.trim()) return s.searchWebFor(q.trim());
+    return s.searchWeb;
   }
   if (canonicalName === "web_fetch" && input && typeof input === "object") {
     const record = input as Record<string, unknown>;
-    if (typeof record.url === "string" && record.url.trim()) return `Fetch ${record.url.trim()}`;
-    return "Fetch URL";
+    if (typeof record.url === "string" && record.url.trim()) return s.fetchUrl(record.url.trim());
+    return s.fetchAUrl;
   }
   try {
     const s = JSON.stringify(input);
@@ -829,35 +831,36 @@ function genericMcpLabel(value: string): string {
     .split(/\s+/)
     .filter(Boolean)
     .map((word) => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase());
-  return words.join(" ") || "Tool";
+  return words.join(" ") || messages().chat.toolSummary.tool;
 }
 
 function pendingSummary(name: string): string | undefined {
+  const s = messages().chat.toolSummary;
   const canonicalName = canonicalToolName(name);
-  if (canonicalName === "bash") return "Running command";
-  if (canonicalName === "bash_input") return "Interacting with command";
-  if (canonicalName === "edit_file") return "Preparing edit";
-  if (canonicalName === "write_file") return "Preparing write";
-  if (canonicalName === "clean_context") return "Cleaning context";
-  if (canonicalName === "context_compaction") return "Compacting context";
-  if (canonicalName === "update_goal") return "Finishing goal";
-  if (canonicalName === "todo_list") return "Updating todo_list";
-  if (canonicalName === "question") return "Preparing question";
-  if (canonicalName === "load_mcp_tool") return "Loading MCP tool";
-  if (canonicalName === "skill") return "Loading skill";
-  if (canonicalName === "web_search") return "Preparing web search";
-  if (canonicalName === "web_fetch") return "Preparing web fetch";
-  if (canonicalName === "create_image") return "Creating image";
-  if (name.startsWith("subagent_")) return "Starting sub-agent";
-  if (canonicalName === "team_run") return "Starting Agent Swarm";
-  if (canonicalName === "team_create") return "Creating team";
-  if (canonicalName === "agent") return "Starting teammate";
-  if (canonicalName === "send_message") return "Sending team message";
-  if (canonicalName === "task_create") return "Creating task";
-  if (canonicalName === "task_list") return "Checking tasks";
-  if (canonicalName === "task_update") return "Updating task";
-  if (canonicalName === "team_status") return "Checking team";
-  if (canonicalName === "team_stop") return "Stopping team";
+  if (canonicalName === "bash") return s.pendingBash;
+  if (canonicalName === "bash_input") return s.pendingBashInput;
+  if (canonicalName === "edit_file") return s.pendingEdit;
+  if (canonicalName === "write_file") return s.pendingWrite;
+  if (canonicalName === "clean_context") return s.pendingClean;
+  if (canonicalName === "context_compaction") return s.pendingCompact;
+  if (canonicalName === "update_goal") return s.pendingGoal;
+  if (canonicalName === "todo_list") return s.pendingTodo;
+  if (canonicalName === "question") return s.pendingQuestion;
+  if (canonicalName === "load_mcp_tool") return s.pendingLoadMcp;
+  if (canonicalName === "skill") return s.pendingSkill;
+  if (canonicalName === "web_search") return s.pendingWebSearch;
+  if (canonicalName === "web_fetch") return s.pendingWebFetch;
+  if (canonicalName === "create_image") return s.pendingImage;
+  if (name.startsWith("subagent_")) return s.pendingSubAgent;
+  if (canonicalName === "team_run") return s.pendingSwarm;
+  if (canonicalName === "team_create") return s.pendingCreateTeam;
+  if (canonicalName === "agent") return s.pendingTeammate;
+  if (canonicalName === "send_message") return s.pendingTeamMessage;
+  if (canonicalName === "task_create") return s.pendingCreateTask;
+  if (canonicalName === "task_list") return s.pendingTaskList;
+  if (canonicalName === "task_update") return s.pendingUpdateTask;
+  if (canonicalName === "team_status") return s.pendingTeamStatus;
+  if (canonicalName === "team_stop") return s.pendingStopTeam;
   return undefined;
 }
 
@@ -1038,7 +1041,7 @@ function liveWriteFileChangeFromInput(input: unknown): FileChange | undefined {
   return {
     relativePath: path,
     kind: "added",
-    summary: `Writing ${path}`,
+    summary: messages().chat.toolSummary.writing(path),
     binary: false,
     addedLines: allLines.length,
     removedLines: 0,
@@ -1088,9 +1091,10 @@ function replacementCount(groups: unknown[]): number {
 }
 
 function editFileSummary(input: unknown): string {
-  if (!input || typeof input !== "object") return "Edit file";
+  const s = messages().chat.toolSummary;
+  if (!input || typeof input !== "object") return s.editFile;
   const groups = editFileGroups(input as Record<string, unknown>);
-  if (!groups || groups.length === 0) return "Edit file";
+  if (!groups || groups.length === 0) return s.editFile;
   const replacements = replacementCount(groups);
   if (groups.length === 1) {
     const first = groups[0];
@@ -1098,15 +1102,15 @@ function editFileSummary(input: unknown): string {
       const path = (first as Record<string, unknown>).path;
       if (typeof path === "string" && path.trim()) {
         return replacements > 1
-          ? `Edit ${path.trim()} · ${replacements} replacements`
-          : `Edit ${path.trim()}`;
+          ? s.editPathN(path.trim(), replacements)
+          : s.editPath(path.trim());
       }
     }
-    return replacements > 1 ? `Edit file · ${replacements} replacements` : "Edit file";
+    return replacements > 1 ? s.editFileN(replacements) : s.editFile;
   }
   return replacements > 0
-    ? `Edit files · ${groups.length} files · ${replacements} replacements`
-    : `Edit files · ${groups.length} files`;
+    ? s.editFilesN(groups.length, replacements)
+    : s.editFiles(groups.length);
 }
 
 function partialEditFileArgs(input: string): Record<string, unknown> | null {
@@ -1252,7 +1256,7 @@ export function applyEvent(
         summary: pendingSummary(event.name),
         answered: isToolName(event.name, "question") ? false : undefined,
         subAgent: isSubAgentLikeTool(event.name)
-          ? { id: event.id, name: isToolName(event.name, "agent") ? "Agent" : "Sub-agent" }
+          ? { id: event.id, name: isToolName(event.name, "agent") ? messages().chat.toolSummary.agent : messages().chat.toolSummary.subAgent }
           : undefined,
       });
       return withStreamPhase(state, "tooling", { blocks: next });
@@ -1302,8 +1306,8 @@ export function applyEvent(
                 : block.liveFileChange,
             subAgent: isSubAgentLikeTool(block.name)
               ? {
-                  ...(block.subAgent ?? { id: block.id, name: "Sub-agent" }),
-                  name: subAgentNameFromSummary(event.summary) ?? block.subAgent?.name ?? "Sub-agent",
+                  ...(block.subAgent ?? { id: block.id, name: messages().chat.toolSummary.subAgent }),
+                  name: subAgentNameFromSummary(event.summary) ?? block.subAgent?.name ?? messages().chat.toolSummary.subAgent,
                 }
               : block.subAgent,
           };
@@ -1404,7 +1408,7 @@ export function applyEvent(
             id: event.id,
             name: "context_compaction",
             status: "error",
-            summary: "Compact context",
+            summary: messages().chat.toolSummary.compactContext,
             argsPretty: "{}",
             output: event.output,
             isError: true,
@@ -1563,7 +1567,7 @@ export function applyEvent(
           const output =
             block.output && block.output.length > 0
               ? block.output
-              : "Tool call interrupted by user";
+              : messages().chat.toolSummary.interruptedByUser;
           return {
             ...block,
             status: "error" as const,

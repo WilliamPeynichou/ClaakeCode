@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Icon } from "@iconify/react";
 import { fileIcon } from "../../lib/fileIcon";
 import type { FileChange } from "../../types";
+import { useT } from "../../lib/i18n";
 
 function basename(path: string): string {
   const i = Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\"));
@@ -26,6 +27,7 @@ export function FileChangeBlock({
   change: FileChange;
   live?: boolean;
 }) {
+  const t = useT();
   const [open, setOpen] = useState(false);
   const bodyRef = useRef<HTMLDivElement | null>(null);
   const name = basename(change.relativePath);
@@ -51,8 +53,8 @@ export function FileChangeBlock({
     hasTextStats && change.lines.length > 0 && !hasVisibleDiff;
   const quietLabel = !hasTextStats
     ? change.binary
-      ? "binary"
-      : "no text diff"
+      ? t.chat.fileChange.binary
+      : t.chat.fileChange.noTextDiff
     : null;
 
   useEffect(() => {
@@ -122,15 +124,15 @@ export function FileChangeBlock({
         <div className="filechange__body" ref={bodyRef}>
           {change.binary ? (
             <div style={{ padding: "10px 12px", color: "var(--editor-fg-dim)" }}>
-              Binary file, diff omitted.
+              {t.chat.fileChange.binaryOmitted}
             </div>
           ) : change.lines.length === 0 ? (
             <div style={{ padding: "10px 12px", color: "var(--editor-fg-dim)" }}>
-              No text diff available. {change.summary}
+              {t.chat.fileChange.noTextDiffAvailable} {change.summary}
             </div>
           ) : hasOnlyContextPreview ? (
             <div style={{ padding: "10px 12px", color: "var(--editor-fg-dim)" }}>
-              Text diff preview unavailable. {change.summary}
+              {t.chat.fileChange.previewUnavailable} {change.summary}
             </div>
           ) : (
             <>
@@ -155,7 +157,7 @@ export function FileChangeBlock({
                   className="diff-line"
                   style={{ color: "var(--editor-fg-dim)" }}
                 >
-                  … diff truncated
+                  {t.chat.fileChange.truncated}
                 </span>
               )}
             </>
