@@ -23,6 +23,8 @@ export type MockOptions = {
   account?: { login: string; admin?: boolean };
   /** Tickets already on the server (admin list; also "my tickets" for the signed-in account). */
   seedTickets?: boolean;
+  /** When true, admin_ticket_fix fails like a worktree without a branch. */
+  ticketFixFails?: boolean;
 };
 
 export type SeedRepository = {
@@ -340,10 +342,15 @@ export function installTauriMock(options: MockOptions) {
       return t;
     },
     admin_ticket_reply: () => null,
-    admin_ticket_fix: ({ id }) => {
-      const t = tickets.find((x) => x.id === id);
-      if (t) t.status = "in_progress";
-      return `/tmp/.claakecode/tickets/${id}.md`;
+    // Like Rust: the branch comes from the conversation's worktree, never from the webview.
+    admin_ticket_fix: ({ input }) => {
+      if (options.ticketFixFails) throw "the RLM worktree is not on a branch";
+      const binding = bindings[input.conversationId];
+      if (!binding) throw "RLM conversation has no isolated worktree";
+      const fixBranch = `claakecode/rlm-${input.conversationId}`;
+      const t = tickets.find((x) => x.id === input.id);
+      if (t) Object.assign(t, { status: "in_progress", fixBranch });
+      return { ticketPath: `/tmp/.claakecode/tickets/${input.id}.md`, fixBranch, ticket: t };
     },
     "plugin:event|listen": ({ event, handler }) => {
       listeners.set(event, [...(listeners.get(event) ?? []), handler]);

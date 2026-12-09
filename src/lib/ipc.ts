@@ -18,6 +18,7 @@ import type {
   AccountStatus,
   TicketAdminDetail,
   TicketAdminSummary,
+  TicketFix,
   TicketInput,
   TicketMessage,
   TicketPublic,
@@ -718,8 +719,8 @@ export const api = {
   adminTicketReply(id: string, text: string) {
     return invoke<void>("admin_ticket_reply", { input: { id, text } });
   },
-  adminTicketFix(id: string) {
-    return invoke<string>("admin_ticket_fix", { id });
+  adminTicketFix(id: string, conversationId: string) {
+    return invoke<TicketFix>("admin_ticket_fix", { input: { id, conversationId } });
   },
   typesafeGetSettings() {
     return invoke<TypeSafeSettings>("typesafe_get_settings");

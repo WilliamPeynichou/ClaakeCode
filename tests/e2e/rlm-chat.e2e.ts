@@ -423,7 +423,19 @@ test('Tickets admin: hidden for a normal account, visible for a super admin who 
   await page.waitForFunction(() => (window as any).__mock.calls.some((c: any) => c.cmd === 'admin_ticket_update'));
   expect(await calls(browser, 'admin_ticket_update')).toEqual([{ input: { id: 't-old', status: 'seen' } }]);
   await page.getByRole('button', { name: 'Corriger' }).click();
-  // The fix starts in a new RLM chat of the workspace.
-  await page.waitForFunction(() => (window as any).__mock.calls.some((c: any) => c.cmd === 'create_rlm_conversation'));
-  expect(await calls(browser, 'admin_ticket_fix')).toEqual([{ id: 't-old' }]);
+  // The fix starts in a new RLM chat; the app then links that chat's worktree branch to the ticket.
+  await expect(browser.locator('textarea').first()).toHaveValue('/fix-bug t-old /tmp/.claakecode/tickets/t-old.md');
+  const created = await browser.evaluate(() => (window as any).__mock.calls.findIndex((c: any) => c.cmd === 'create_rlm_conversation'));
+  const fixed = await browser.evaluate(() => (window as any).__mock.calls.findIndex((c: any) => c.cmd === 'admin_ticket_fix'));
+  expect(created).toBeLessThan(fixed);
+  expect(await calls(browser, 'admin_ticket_fix')).toEqual([{ input: { id: 't-old', conversationId: 'c-rlm-1' } }]);
+});
+
+test('Tickets admin: a fix that cannot link its branch says so and queues nothing', async ({ app, browser, screen }) => {
+  await openApp(app, { account: { login: 'admin-user', admin: true }, seedTickets: true, ticketFixFails: true });
+  const page = await openSection(/^\s*Tickets\s*$/);
+  await page.getByTestId('admin-ticket').filter({ hasText: 'Le bouton Envoyer' }).click();
+  await page.getByRole('button', { name: 'Corriger' }).click();
+  await expect(screen.getByText("le ticket n'est pas lié à cette branche", { exact: false })).toBeVisible();
+  expect(await browser.locator('textarea').first().inputValue()).toBe('');
 });

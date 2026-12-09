@@ -607,7 +607,12 @@ export const sections = {
     myTickets: "My tickets",
     refresh: "Refresh",
     noTickets: "No ticket yet.",
-    fixedIn: (version: string) => `fixed in v${version}`,
+    fixedIn: (version: string) => `fixed in v${version.replace(/^v/i, "")}`,
+    fixAvailability: {
+      installed: "already in your version",
+      updateAvailable: "update available",
+      unknown: "compare with your version",
+    },
     messages: "Messages",
     messagesAccountOnly: "Messaging is available to signed-in accounts only.",
     noMessages: "No message yet.",
@@ -615,7 +620,8 @@ export const sections = {
     reply: "Reply",
     fromAdmin: "Claake team",
     fromUser: "You",
-    resolvedToast: (version: string | null) => (version ? `Your ticket is resolved: fixed in v${version}` : "Your ticket is resolved."),
+    resolvedToast: (version: string | null, availability: string | null) =>
+      version ? `Your ticket is resolved: fixed in v${version.replace(/^v/i, "")}${availability ? ` (${availability})` : ""}.` : "Your ticket is resolved.",
     close: "Close",
     status: {
       new: "Sent",
@@ -649,8 +655,8 @@ export const sections = {
     replyPlaceholder: "Reply to the user…",
     reply: "Send",
     fix: "Fix",
-    fixHelp: "Writes the ticket to ~/.claakecode/tickets, sets it to In progress, and opens an RLM chat with /fix-bug queued. Nothing is pushed.",
+    fixHelp: "Opens an RLM chat in an isolated worktree, writes the ticket to ~/.claakecode/tickets, sets it to In progress, links the worktree's branch to the ticket, and queues /fix-bug. Nothing is pushed, merged or resolved automatically.",
     fixBranch: "Fix branch",
-    fixStarted: "Ticket written. Press Enter in the new RLM chat to start.",
+    fixFailed: (error: string) => `Fix not prepared: the ticket is not linked to this branch. ${error}`,
   },
 };

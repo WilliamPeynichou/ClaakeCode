@@ -119,7 +119,6 @@ function TicketDetail({ detail, onBack, onChange, onFix, onError }: DetailProps)
   const labels = all.sections.support.status;
   const [version, setVersion] = useState(detail.fixedInVersion ?? "");
   const [reply, setReply] = useState("");
-  const [note, setNote] = useState<string | null>(null);
 
   const update = async (patch: { status?: TicketStatus; fixedInVersion?: string; messagingEnabled?: boolean }) => {
     try {
@@ -141,15 +140,10 @@ function TicketDetail({ detail, onBack, onChange, onFix, onError }: DetailProps)
     }
   };
 
-  const fix = async () => {
-    try {
-      await api.adminTicketFix(detail.id);
-      onChange(await api.adminTicketGet(detail.id));
-      setNote(t.fixStarted);
-      onFix(detail.id);
-    } catch (err) {
-      onError(String(err));
-    }
+  // The workspace creates the RLM chat first, then links its branch to the ticket.
+  const fix = () => {
+    onError(null);
+    onFix(detail.id);
   };
 
   return (
@@ -158,11 +152,10 @@ function TicketDetail({ detail, onBack, onChange, onFix, onError }: DetailProps)
         <button type="button" className="settings-pane__btn" onClick={onBack}>
           <Icon icon="solar:alt-arrow-left-linear" width={16} /> {t.back}
         </button>
-        <button type="button" className="settings-pane__btn settings-pane__btn--primary" title={t.fixHelp} disabled={detail.kind !== "bug"} onClick={() => void fix()}>
+        <button type="button" className="settings-pane__btn settings-pane__btn--primary" title={t.fixHelp} disabled={detail.kind !== "bug"} onClick={fix}>
           <Icon icon="solar:wrench-linear" width={16} /> {t.fix}
         </button>
       </div>
-      {note ? <p className="settings-pane__status" data-tone="ok">{note}</p> : null}
       <p className="settings-pane__database-help">
         {t.author}: {detail.login ?? t.anonymous} · {t.version}: {detail.appVersion} · {t.os}: {detail.os}
         {detail.fixBranch ? ` · ${t.fixBranch}: ${detail.fixBranch}` : ""}

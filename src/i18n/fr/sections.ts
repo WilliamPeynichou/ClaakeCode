@@ -607,7 +607,12 @@ export const sections = {
     myTickets: "Mes tickets",
     refresh: "Actualiser",
     noTickets: "Aucun ticket pour l'instant.",
-    fixedIn: (version: string) => `corrigé dans v${version}`,
+    fixedIn: (version: string) => `corrigé dans v${version.replace(/^v/i, "")}`,
+    fixAvailability: {
+      installed: "déjà dans votre version",
+      updateAvailable: "mise à jour disponible",
+      unknown: "comparez avec votre version",
+    },
     messages: "Messages",
     messagesAccountOnly: "La messagerie est réservée aux comptes connectés.",
     noMessages: "Aucun message pour l'instant.",
@@ -615,7 +620,8 @@ export const sections = {
     reply: "Répondre",
     fromAdmin: "Équipe Claake",
     fromUser: "Vous",
-    resolvedToast: (version: string | null) => (version ? `Votre ticket est résolu : corrigé dans v${version}` : "Votre ticket est résolu."),
+    resolvedToast: (version: string | null, availability: string | null) =>
+      version ? `Votre ticket est résolu : corrigé dans v${version.replace(/^v/i, "")}${availability ? ` (${availability})` : ""}.` : "Votre ticket est résolu.",
     close: "Fermer",
     status: {
       new: "Envoyé",
@@ -649,8 +655,8 @@ export const sections = {
     replyPlaceholder: "Répondre à l'utilisateur…",
     reply: "Envoyer",
     fix: "Corriger",
-    fixHelp: "Écrit le ticket dans ~/.claakecode/tickets, le passe à En cours, et ouvre un chat RLM avec /fix-bug en attente. Rien n'est poussé.",
+    fixHelp: "Ouvre un chat RLM dans un worktree isolé, écrit le ticket dans ~/.claakecode/tickets, le passe à En cours, lie la branche du worktree au ticket, et met /fix-bug en attente. Rien n'est poussé, fusionné ni résolu automatiquement.",
     fixBranch: "Branche du correctif",
-    fixStarted: "Ticket écrit. Appuyez sur Entrée dans le nouveau chat RLM pour démarrer.",
+    fixFailed: (error: string) => `Correctif non préparé : le ticket n'est pas lié à cette branche. ${error}`,
   },
 };

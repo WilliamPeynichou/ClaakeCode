@@ -1045,7 +1045,7 @@ fn require_repo_root(path: &Path) -> Result<PathBuf> {
     repo_root(path)
 }
 
-fn current_branch(repo_root: &Path) -> Result<Option<String>> {
+pub(super) fn current_branch(repo_root: &Path) -> Result<Option<String>> {
     let output = git_output(repo_root, &["branch", "--show-current"])?;
     if !output.success {
         return Ok(None);
