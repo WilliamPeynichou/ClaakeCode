@@ -82,7 +82,8 @@ export function EmbeddingSection({
   onToggleLocalOnly,
   onMovePriority,
 }: EmbeddingSectionProps) {
-  const t = useT().sections.embedding;
+  const messages = useT();
+  const t = messages.sections.embedding;
   const [selectedProviderId, setSelectedProviderId] = useState<string>(
     EMBEDDING_PROVIDERS[0]?.id ?? "",
   );
@@ -116,7 +117,7 @@ export function EmbeddingSection({
           {status && (
             <span
               className="settings-pane__status"
-              data-tone={status === "Saved" ? "ok" : "pending"}
+              data-tone={status === messages.common.saved ? "ok" : "pending"}
             >
               {status}
             </span>
