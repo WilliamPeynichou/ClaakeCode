@@ -11030,3 +11030,33 @@ html.companion-window #root {
 .ide-hook textarea { font-family: ui-monospace, Menlo, monospace; }
 .ide-hook__run pre { max-height: 240px; overflow: auto; white-space: pre-wrap; }
 .ide-hook__run[data-status="failed"] summary, .ide-hook__run[data-status="timedOut"] summary { color: var(--danger, #e5484d); }
+
+/* Account, bug report and tickets */
+.support-field { display: flex; flex-direction: column; gap: 6px; font-size: var(--fs-mono-sm); color: var(--text-2); }
+.support-field textarea, .support-field select, .support-field input, .support-thread textarea {
+  width: 100%; padding: 8px; border: 0; outline: none; border-radius: var(--r-med);
+  background: var(--bg-1); color: var(--text-0); font: inherit; resize: vertical;
+}
+.support-check { display: flex; align-items: center; gap: 8px; color: var(--text-1); }
+.support-logs {
+  max-height: 220px; overflow: auto; margin: 0; padding: 8px; border-radius: var(--r-med);
+  background: var(--bg-1); color: var(--text-1); font-family: var(--font-mono); font-size: var(--fs-mono-sm); white-space: pre-wrap; word-break: break-word;
+}
+.support-tickets { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.support-ticket {
+  display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; border: 0; border-radius: var(--r-med);
+  background: var(--bg-1); color: var(--text-1); text-align: left; cursor: pointer;
+}
+.support-ticket:hover { background: var(--bg-3); }
+.support-ticket__text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.support-ticket__meta { color: var(--text-3); font-size: var(--fs-mono-sm); }
+.support-thread { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; }
+.support-message { margin: 0; color: var(--text-1); }
+.support-message[data-from="admin"] strong { color: var(--accent-hi); }
+.support-attachments { display: flex; gap: 8px; flex-wrap: wrap; }
+.support-attachments img { max-width: 220px; max-height: 160px; border-radius: var(--r-med); }
+.ticket-toast {
+  position: fixed; right: 16px; bottom: 16px; z-index: 1000; display: flex; align-items: center; gap: 12px;
+  padding: 10px 14px; border-radius: var(--r-med); background: var(--bg-float); color: var(--text-0);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35);
+}

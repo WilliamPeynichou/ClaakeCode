@@ -375,3 +375,55 @@ test('Claaky 3D room: sprite canvas on the empty screen (no WebGL, no SVG filter
   console.log('claaky 3D room frame pacing', JSON.stringify(stats));
   expect(stats.fps).toBeGreaterThan(20);
 });
+
+
+// Settings sections are buttons in the sections nav; the title bar has other buttons with similar names.
+const openSection = async (name: RegExp) => {
+  const page = surfaceOf(engine)!.page();
+  await page.locator('[title="Réglages"]').first().click();
+  await page.locator('nav[aria-label="Sections des réglages"] button', { hasText: name }).click();
+  return page;
+};
+const count = (page: any, testId: string) => page.getByTestId(testId).count();
+
+test('Report a bug without an account: send, logs preview and "Mes tickets"', async ({ app, browser }) => {
+  await openApp(app);
+  const page = await openSection(/^\s*Signaler un bug\s*$/);
+  await page.getByText('Sans compte, seul cet ordinateur peut suivre le ticket.').waitFor();
+  // Logs are opt-in: the preview only appears once the box is checked.
+  expect(await count(page, 'logs-preview')).toBe(0);
+  await page.getByPlaceholder("Que s'est-il passé ? Qu'attendiez-vous ?").fill('Le bouton Envoyer ne répond pas');
+  await page.getByLabel('Joindre les logs').check();
+  await page.getByText('fake log line').waitFor();
+  await page.locator('section').getByRole('button', { name: 'Envoyer', exact: true }).click();
+  await page.getByText('Signalement envoyé. Merci.').waitFor();
+  await page.getByTestId('my-ticket').first().waitFor();
+  expect(await count(page, 'my-ticket')).toBe(1);
+  expect(await page.getByTestId('my-ticket').first().textContent()).toContain('Envoyé');
+  const sent = await calls(browser, 'ticket_create');
+  expect(sent).toEqual([{ input: { kind: 'bug', description: 'Le bouton Envoyer ne répond pas', screenshotPaths: [], includeLogs: true } }]);
+});
+
+test('Tickets admin: hidden for a normal account, visible for a super admin who changes a status', async ({ app, browser }) => {
+  await openApp(app, { account: { login: 'octocat' }, seedTickets: true });
+  let page = await openSection(/^\s*Compte\s*$/);
+  await page.getByText('Connecté en tant que octocat').waitFor();
+  expect(await page.locator('nav[aria-label="Sections des réglages"] button', { hasText: /^\s*Tickets\s*$/ }).count()).toBe(0);
+
+  await openApp(app, { account: { login: 'admin-user', admin: true }, seedTickets: true });
+  page = await openSection(/^\s*Tickets\s*$/);
+  await page.getByTestId('admin-ticket').first().waitFor();
+  expect(await count(page, 'admin-ticket')).toBe(2);
+  await page.getByLabel('Statut').selectOption('resolved');
+  await page.waitForFunction(() => document.querySelectorAll('[data-testid="admin-ticket"]').length === 1);
+  await page.getByLabel('Statut').selectOption('');
+  await page.getByTestId('admin-ticket').filter({ hasText: 'Le bouton Envoyer' }).click();
+  await page.getByTestId('admin-ticket-detail').waitFor();
+  await page.getByTestId('admin-ticket-detail').getByLabel('Statut').selectOption('seen');
+  await page.waitForFunction(() => (window as any).__mock.calls.some((c: any) => c.cmd === 'admin_ticket_update'));
+  expect(await calls(browser, 'admin_ticket_update')).toEqual([{ input: { id: 't-old', status: 'seen' } }]);
+  await page.getByRole('button', { name: 'Corriger' }).click();
+  // The fix starts in a new RLM chat of the workspace.
+  await page.waitForFunction(() => (window as any).__mock.calls.some((c: any) => c.cmd === 'create_rlm_conversation'));
+  expect(await calls(browser, 'admin_ticket_fix')).toEqual([{ id: 't-old' }]);
+});
