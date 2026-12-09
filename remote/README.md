@@ -22,7 +22,7 @@ npm run dev                      # optional: the app with hot reload; relay rout
 npx wrangler d1 migrations apply claake-ask --local
 ```
 
-Sign-in needs a GitHub OAuth App: put `GITHUB_CLIENT_SECRET` and `ALLOWED_GITHUB_LOGINS` (comma-separated logins) in `.dev.vars`, and `GITHUB_CLIENT_ID` in `wrangler.toml` or with `--var`. `GITHUB_OAUTH_URL` and `GITHUB_API_URL` point the Worker at a fake GitHub, as `test/ask.test.mjs` does.
+Sign-in needs a GitHub OAuth App: put `GITHUB_CLIENT_SECRET`, `ALLOWED_GITHUB_LOGINS` (comma-separated logins) and `SUPER_ADMIN_GITHUB_IDS` (numeric ids of the ticket admins) in `.dev.vars`, and `GITHUB_CLIENT_ID` in `wrangler.toml` or with `--var`. `GITHUB_OAUTH_URL` and `GITHUB_API_URL` point the Worker at a fake GitHub, as `test/ask.test.mjs` does.
 
 Subscriptions (`worker/providers.ts`): the phone signs in to Claude, ChatGPT, Gemini or Kimi once, with the same OAuth clients as the desktop app, or saves a Mistral API key. The Worker keeps the credentials AES-GCM encrypted in D1 with `PROVIDER_ENCRYPTION_KEY`, refreshes them, and relays `POST /v1/providers/<provider>/chat`: the phone builds the provider's request body (`app/src/ask/models.ts`), the Worker adds the account's headers and envelope and streams the answer back. `PROVIDER_TEST_URL` sends every upstream call to `test/fake-providers.mjs`.
 
@@ -76,6 +76,7 @@ npx wrangler secret put VAPID_PRIVATE_KEY
 npx wrangler d1 migrations apply claake-ask --remote
 npx wrangler secret put GITHUB_CLIENT_SECRET
 npx wrangler secret put ALLOWED_GITHUB_LOGINS   # e.g. alice,bob
+npx wrangler secret put SUPER_ADMIN_GITHUB_IDS  # numeric GitHub ids, e.g. 12345,67890
 openssl rand -base64 32 | npx wrangler secret put PROVIDER_ENCRYPTION_KEY
 ```
 
