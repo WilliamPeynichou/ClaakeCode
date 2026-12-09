@@ -2,7 +2,7 @@
 // Claake Ask API (/v1): GitHub sign-in, projects, conversations, messages and documents, stored in D1.
 // The phone calls OpenRouter itself, with the user's own key. Subscriptions (Claude, ChatGPT…) go through
 // /v1/providers, which keeps their credentials encrypted and relays the model calls.
-import { handleAccounts, issueDesktopCode } from "./accounts";
+import { handleAccounts, issueDesktopCode, validDesktopNonce } from "./accounts";
 import { handleTickets } from "./tickets";
 import { handleProviders, type ProvidersEnv } from "./providers";
 
@@ -94,14 +94,16 @@ function allowed(env: AskEnv, login: string): boolean {
   return list.includes(login.toLowerCase());
 }
 
-/** The OAuth state is random; for the desktop app it also carries the loopback port (`<random>.d.<port>`). */
+/** Desktop state carries the loopback port and the desktop-generated nonce (`<random>.d.<port>.<nonce>`). */
 function startSignIn(env: AskEnv, url: URL): Response {
   if (!env.GITHUB_CLIENT_ID || !env.GITHUB_CLIENT_SECRET) return redirect("/?auth_error=not_configured");
   let state = randomToken(16);
   if (url.searchParams.get("client") === "desktop") {
     const port = Number(url.searchParams.get("port"));
     if (!Number.isInteger(port) || port < 1024 || port > 65535) return redirect("/?auth_error=bad_port");
-    state += `.d.${port}`;
+    const nonce = url.searchParams.get("nonce");
+    if (!validDesktopNonce(nonce)) return redirect("/?auth_error=bad_nonce");
+    state += `.d.${port}.${nonce}`;
   }
   const authorize = new URL("/login/oauth/authorize", env.GITHUB_OAUTH_URL || "https://github.com");
   authorize.searchParams.set("client_id", env.GITHUB_CLIENT_ID);
@@ -135,10 +137,10 @@ async function finishSignIn(env: AskEnv, request: Request, url: URL): Promise<Re
     headers: { authorization: `Bearer ${token}`, accept: "application/vnd.github+json", "user-agent": "claake-ask" },
   });
   if (!userResponse.ok) return redirect("/?auth_error=github", [clearState]);
-  const desktopPort = /\.d\.(\d+)$/.exec(state)?.[1];
+  const desktop = /^[A-Za-z0-9_-]+\.d\.(\d+)\.([0-9a-f]{32})$/.exec(state);
   const gh = (await userResponse.json()) as { id: number; login: string; name?: string | null; avatar_url?: string | null };
   // The GitHub token is only used to read the profile: it is not stored.
-  if (!desktopPort && !allowed(env, gh.login)) return redirect("/?auth_error=not_allowed", [clearState]);
+  if (!desktop && !allowed(env, gh.login)) return redirect("/?auth_error=not_allowed", [clearState]);
 
   const existing = await env.DB.prepare("SELECT id FROM users WHERE github_id = ?").bind(gh.id).first<{ id: string }>();
   const userId = existing?.id ?? newId("usr");
@@ -149,9 +151,10 @@ async function finishSignIn(env: AskEnv, request: Request, url: URL): Promise<Re
     .bind(userId, gh.id, gh.login, gh.name ?? null, gh.avatar_url ?? null, now())
     .run();
 
-  if (desktopPort) {
-    const code = await issueDesktopCode(env, userId);
-    return redirect(`http://127.0.0.1:${desktopPort}/auth/callback?code=${encodeURIComponent(code)}`, [clearState]);
+  if (desktop) {
+    const [, port, nonce] = desktop;
+    const code = await issueDesktopCode(env, userId, nonce);
+    return redirect(`http://127.0.0.1:${port}/auth/callback?code=${encodeURIComponent(code)}&nonce=${nonce}`, [clearState]);
   }
   const session = randomToken();
   const expires = now() + SESSION_DAYS * 86_400_000;

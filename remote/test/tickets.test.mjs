@@ -2,6 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
+import { randomBytes } from "node:crypto";
 import { startRelay } from "./wrangler.mjs";
 
 const GITHUB_PORT = 8795;
@@ -49,16 +50,20 @@ test.after(() => {
   github.close();
 });
 
-/** Desktop sign-in by hand: returns the one-time code from the loopback redirect. */
-async function desktopCode(login, port = 54321) {
-  const start = await fetch(`${BASE}/v1/auth/github/start?client=desktop&port=${port}`, { redirect: "manual" });
+/** Desktop sign-in by hand: returns the loopback redirect, including this attempt's nonce. */
+async function desktopCode(login, port = 54321, nonce = randomBytes(16).toString("hex")) {
+  const start = await fetch(`${BASE}/v1/auth/github/start?client=desktop&port=${port}&nonce=${nonce}`, { redirect: "manual" });
   assert.equal(start.status, 302);
   const stateCookie = start.headers.getSetCookie().find((c) => c.startsWith("claake_oauth_state="));
   const authorize = new URL(start.headers.get("location"));
+  assert.ok(authorize.searchParams.get("state").endsWith(`.d.${port}.${nonce}`));
   authorize.searchParams.set("login_hint", `code-${login}`);
   const fromGithub = await fetch(authorize, { redirect: "manual" });
   const callback = await fetch(fromGithub.headers.get("location"), { redirect: "manual", headers: { cookie: stateCookie.split(";")[0] } });
-  return new URL(callback.headers.get("location"));
+  const back = new URL(callback.headers.get("location"));
+  assert.equal(back.searchParams.get("nonce"), nonce);
+  assert.ok(!callback.headers.getSetCookie().some((c) => c.startsWith("claake_session=")));
+  return back;
 }
 
 async function api(method, path, { token, data, headers = {} } = {}) {
@@ -72,7 +77,7 @@ async function api(method, path, { token, data, headers = {} } = {}) {
 
 async function signIn(login) {
   const back = await desktopCode(login);
-  const res = await api("POST", "/v1/auth/desktop/token", { data: { code: back.searchParams.get("code") } });
+  const res = await api("POST", "/v1/auth/desktop/token", { data: { code: back.searchParams.get("code"), nonce: back.searchParams.get("nonce") } });
   assert.equal(res.status, 200);
   return res.body.data;
 }
@@ -87,14 +92,15 @@ test("desktop sign-in gives a one-time code, then a Bearer token, then logout re
   assert.equal(back.origin, "http://127.0.0.1:54321");
   assert.equal(back.pathname, "/auth/callback");
   const code = back.searchParams.get("code");
-  const res = await api("POST", "/v1/auth/desktop/token", { data: { code } });
+  const nonce = back.searchParams.get("nonce");
+  const res = await api("POST", "/v1/auth/desktop/token", { data: { code, nonce } });
   assert.equal(res.status, 200);
   const { token, user } = res.body.data;
   assert.equal(user.login, "alice");
   assert.equal(user.isAdmin, false);
 
-  assert.equal((await api("POST", "/v1/auth/desktop/token", { data: { code } })).status, 400, "the code works once");
-  assert.equal((await api("POST", "/v1/auth/desktop/token", { data: { code: "nope" } })).status, 400);
+  assert.equal((await api("POST", "/v1/auth/desktop/token", { data: { code, nonce } })).status, 400, "the code works once");
+  assert.equal((await api("POST", "/v1/auth/desktop/token", { data: { code: "nope", nonce } })).status, 400);
 
   const me = await api("GET", "/v1/me", { token });
   assert.equal(me.status, 200);
@@ -110,6 +116,50 @@ test("the desktop sign-in rejects a bad port and accepts any GitHub login", asyn
   assert.equal(bad.headers.get("location"), "/?auth_error=bad_port");
   const stranger = await signIn("stranger"); // not in ALLOWED_GITHUB_LOGINS
   assert.equal(stranger.user.login, "stranger");
+});
+
+test("desktop start requires a correctly formatted nonce", async () => {
+  for (const suffix of ["", "&nonce=", "&nonce=short", "&nonce=" + "g".repeat(32), "&nonce=" + "a".repeat(33)]) {
+    const start = await fetch(`${BASE}/v1/auth/github/start?client=desktop&port=54321${suffix}`, { redirect: "manual" });
+    assert.equal(start.headers.get("location"), "/?auth_error=bad_nonce");
+    assert.equal(start.headers.getSetCookie().length, 0);
+  }
+});
+
+test("the callback rejects a desktop nonce changed in the OAuth state", async () => {
+  const nonce = randomBytes(16).toString("hex");
+  const start = await fetch(`${BASE}/v1/auth/github/start?client=desktop&port=54321&nonce=${nonce}`, { redirect: "manual" });
+  const stateCookie = start.headers.getSetCookie().find((c) => c.startsWith("claake_oauth_state="));
+  const authorize = new URL(start.headers.get("location"));
+  const state = authorize.searchParams.get("state");
+  const wrongNonce = randomBytes(16).toString("hex");
+  const changedState = state.slice(0, -nonce.length) + wrongNonce;
+  const callback = await fetch(`${BASE}/v1/auth/github/callback?code=code-alice&state=${changedState}`, {
+    redirect: "manual", headers: { cookie: stateCookie.split(";")[0] },
+  });
+  assert.equal(callback.headers.get("location"), "/?auth_error=state");
+});
+
+test("a desktop code requires its own nonce, not a nonce from another flow", async () => {
+  const first = await desktopCode("alice");
+  const second = await desktopCode("bob");
+  const code = first.searchParams.get("code");
+  const nonce = first.searchParams.get("nonce");
+  const post = (data) => api("POST", "/v1/auth/desktop/token", { data });
+  for (const data of [{ code }, { code, nonce: "" }, { code, nonce: 42 }]) {
+    const invalid = await post(data);
+    assert.equal(invalid.status, 400);
+    assert.equal(invalid.body.error.code, "invalid_field");
+  }
+  const swapped = await post({ code, nonce: second.searchParams.get("nonce") });
+  assert.equal(swapped.status, 400);
+  assert.equal(swapped.body.error.code, "invalid_code");
+  const valid = await post({ code, nonce });
+  assert.equal(valid.status, 200, "a mismatch does not consume the real code");
+  assert.equal(valid.body.data.user.login, "alice");
+  const other = await post({ code: second.searchParams.get("code"), nonce: second.searchParams.get("nonce") });
+  assert.equal(other.status, 200);
+  assert.equal(other.body.data.user.login, "bob");
 });
 
 test("the web sign-in still applies the allowlist", async () => {

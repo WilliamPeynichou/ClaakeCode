@@ -1,7 +1,7 @@
 /// <reference types="@cloudflare/workers-types" />
 // Desktop accounts: one-time sign-in codes, Bearer tokens and the super admin check.
 // The GitHub dance itself lives in ask.ts; these routes are called by the desktop app (no cookie, no Origin).
-import { ApiError, body, newId, now, ok, randomToken, sha256, type AskEnv } from "./ask";
+import { ApiError, body, now, ok, randomToken, sha256, type AskEnv } from "./ask";
 
 const CODE_SECONDS = 60;
 const TOKEN_DAYS = 90;
@@ -12,12 +12,20 @@ export function isSuperAdmin(env: AskEnv, githubId: number): boolean {
   return (env.SUPER_ADMIN_GITHUB_IDS ?? "").split(",").map((s) => s.trim()).filter(Boolean).includes(String(githubId));
 }
 
-/** Called by the GitHub callback when the sign-in came from the desktop app. Returns the code for the loopback redirect. */
-export async function issueDesktopCode(env: AskEnv, userId: string): Promise<string> {
+/** A 128-bit nonce encoded by the desktop as lowercase hex. */
+export function validDesktopNonce(nonce: unknown): nonce is string {
+  return typeof nonce === "string" && /^[0-9a-f]{32}$/.test(nonce);
+}
+
+// A code from another sign-in cannot be exchanged with this attempt's nonce.
+const desktopCodeHash = (code: string, nonce: string) => sha256(JSON.stringify([code, nonce]));
+
+/** Returns the one-time code for a desktop callback, bound to its validated nonce. */
+export async function issueDesktopCode(env: AskEnv, userId: string, nonce: string): Promise<string> {
   const code = randomToken(24);
   await env.DB.batch([
     env.DB.prepare("DELETE FROM desktop_codes WHERE expires_at < ?").bind(now()),
-    env.DB.prepare("INSERT INTO desktop_codes (code_hash, user_id, expires_at) VALUES (?, ?, ?)").bind(await sha256(code), userId, now() + CODE_SECONDS * 1000),
+    env.DB.prepare("INSERT INTO desktop_codes (code_hash, user_id, expires_at) VALUES (?, ?, ?)").bind(await desktopCodeHash(code, nonce), userId, now() + CODE_SECONDS * 1000),
   ]);
   return code;
 }
@@ -48,11 +56,12 @@ export async function requireAccount(env: AskEnv, request: Request): Promise<Acc
 }
 
 async function exchangeCode(env: AskEnv, request: Request): Promise<Response> {
-  const { code } = await body<{ code?: unknown }>(request);
+  const { code, nonce } = await body<{ code?: unknown; nonce?: unknown }>(request);
   if (typeof code !== "string" || !code) throw new ApiError(400, "invalid_field", "Code manquant.");
+  if (!validDesktopNonce(nonce)) throw new ApiError(400, "invalid_field", "Nonce invalide.");
   // DELETE ... RETURNING makes the code usable once, even with two simultaneous requests.
   const used = await env.DB.prepare("DELETE FROM desktop_codes WHERE code_hash = ? AND expires_at > ? RETURNING user_id")
-    .bind(await sha256(code), now()).first<{ user_id: string }>();
+    .bind(await desktopCodeHash(code, nonce), now()).first<{ user_id: string }>();
   if (!used) throw new ApiError(400, "invalid_code", "Code invalide ou expiré.");
   const row = await env.DB.prepare("SELECT id, login, github_id FROM users WHERE id = ?").bind(used.user_id).first<AccountRow>();
   if (!row) throw new ApiError(400, "invalid_code", "Code invalide ou expiré.");
