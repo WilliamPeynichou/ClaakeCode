@@ -9,7 +9,7 @@ import {
   type CipherEnvelope,
   type PairingKeys,
 } from "./crypto";
-import type { PcPayload, PhoneCommand } from "./types";
+import type { AskProviderFrame, PcPayload, PhoneCommand } from "./types";
 
 const SESSION_KEY = "claake.remote.session.v1";
 const PROTOCOL_VERSION = 1;
@@ -18,6 +18,11 @@ const PING_MS = 25_000;
 const SILENCE_MS = 60_000;
 const COMMAND_TIMEOUT_MS = 60_000;
 const PAIRING_TIMEOUT_MS = 20_000;
+
+// The app keeps one paired connection alive, including while the Ask tab is shown.
+let activeClient: RemoteClient | null = null;
+export const pairedMac = () => activeClient;
+export const macProvidersChanged = new EventTarget();
 
 export type Session = {
   pcId: string;
@@ -79,6 +84,9 @@ export class RemoteClient {
   private key: CryptoKey | null = null;
   private ws: WebSocket | null = null;
   private pending = new Map<string, Pending>();
+  askProviders: string[] = [];
+  private askStreams = new Map<string, { frame(frame: AskProviderFrame): void; fail(error: Error): void }>();
+  private frameQueue: Promise<void> = Promise.resolve();
   private pairing: { keys: PairingKeys; code: string; done: Pending } | null = null;
   private lastHeard = 0;
   private retryDelay = 1_000;
@@ -89,6 +97,7 @@ export class RemoteClient {
   constructor(private listener: Listener) {}
 
   async start() {
+    activeClient = this;
     if (this.session) this.key = await importDeviceKey(this.session.deviceSecret);
     this.connect();
     this.pingTimer = window.setInterval(() => this.keepAlive(), PING_MS);
@@ -103,6 +112,10 @@ export class RemoteClient {
     document.removeEventListener("visibilitychange", this.onVisibility);
     window.removeEventListener("online", this.reconnectNow);
     this.ws?.close();
+    for (const pending of this.pending.values()) pending.reject(new Error("Connexion arrêtée."));
+    this.pending.clear();
+    this.failAskStreams(new Error("La connexion avec ton Mac a été arrêtée."));
+    if (activeClient === this) activeClient = null;
   }
 
   /** Forgets this phone's pairing (the Mac keeps it until revoked there). */
@@ -110,6 +123,7 @@ export class RemoteClient {
     localStorage.removeItem(SESSION_KEY);
     this.session = null;
     this.key = null;
+    this.failAskStreams(new Error("Cet iPhone n'est plus relié à ton Mac."));
     this.update({ mac: false });
   }
 
@@ -172,6 +186,67 @@ export class RemoteClient {
     });
   }
 
+  /** Raw SSE bytes use base64 so a UTF-8 character may safely span frames. */
+  async askProvider(provider: string, body: unknown, signal: AbortSignal): Promise<globalThis.Response> {
+    if (signal.aborted) throw new DOMException("Réponse arrêtée.", "AbortError");
+    const session = this.session;
+    const key = this.key;
+    if (!session || !key || !this.connection.mac || !this.askProviders.includes(provider)) {
+      throw new Error("ChatGPT n'est pas disponible sur ton Mac.");
+    }
+    const requestId = randomId("ask");
+    const envelope = await encryptJson(key, { requestId, token: session.deviceToken,
+      command: { type: "ask_provider_call", provider, body } });
+    // Leave room for the relay frame; the Mac validates the JSON body separately (512 KiB).
+    if (JSON.stringify(envelope).length > 950_000) throw new Error("Cette conversation est trop volumineuse pour le relais Mac. Réduis les pièces jointes.");
+    let cancelStream = () => {};
+    const stream = new ReadableStream<Uint8Array>({
+      start: (controller) => {
+        let timer: number;
+        let ended = false;
+        const finish = (error?: Error, cancel = false) => {
+          if (ended) return;
+          ended = true;
+          window.clearTimeout(timer);
+          signal.removeEventListener("abort", abort);
+          this.askStreams.delete(requestId);
+          if (cancel && this.connection.mac) void this.command({ type: "ask_provider_cancel", request_id: requestId }).catch(() => undefined);
+          if (error) controller.error(error); else if (!cancel) controller.close();
+        };
+        const abort = () => finish(new DOMException("Réponse arrêtée.", "AbortError"), true);
+        cancelStream = () => finish(undefined, true);
+        this.askStreams.set(requestId, {
+          fail: (error) => finish(error),
+          frame: (frame) => {
+            if (frame.error) { finish(new Error(frame.error.message)); return; }
+            if (frame.chunk !== undefined) {
+              try { controller.enqueue(Uint8Array.from(atob(frame.chunk), (c) => c.charCodeAt(0))); }
+              catch { finish(new Error("Réponse du Mac illisible."), true); }
+            }
+            if (frame.done) finish();
+          },
+        });
+        timer = window.setTimeout(() => finish(new Error("ChatGPT met trop de temps à répondre sur ton Mac."), true), 310_000);
+        signal.addEventListener("abort", abort, { once: true });
+        if (signal.aborted) abort();
+        else if (!this.send({ kind: "phone_cipher", deviceId: session.deviceId, envelope })) finish(new Error("Pas de connexion au Mac."));
+      },
+      cancel: () => cancelStream(),
+    });
+    return new globalThis.Response(stream, { headers: { "content-type": "text/event-stream" } });
+  }
+
+  private failAskStreams(error: Error) {
+    for (const stream of this.askStreams.values()) stream.fail(error);
+    this.askStreams.clear();
+  }
+
+  private setAskProviders(providers: string[]) {
+    if (providers.join() === this.askProviders.join()) return;
+    this.askProviders = providers;
+    macProvidersChanged.dispatchEvent(new Event("change"));
+  }
+
   private connect() {
     if (this.stopped) return;
     window.clearTimeout(this.retryTimer);
@@ -180,7 +255,7 @@ export class RemoteClient {
     previous?.close();
     const ws = new WebSocket(wsUrl());
     this.ws = ws;
-    this.update({ relay: "connecting" });
+    this.update({ relay: "connecting", mac: false });
     ws.onopen = () => {
       this.retryDelay = 1_000;
       this.lastHeard = Date.now();
@@ -188,8 +263,12 @@ export class RemoteClient {
       this.announce();
     };
     ws.onmessage = (event) => {
+      if (this.ws !== ws) return;
       this.lastHeard = Date.now();
-      void this.onFrame(JSON.parse(String(event.data)) as RelayFrame).catch((error) => console.warn(error));
+      // Decryption is asynchronous. Keep stream frames in WebSocket order.
+      this.frameQueue = this.frameQueue.then(() => {
+        if (this.ws === ws) return this.onFrame(JSON.parse(String(event.data)) as RelayFrame);
+      }).catch((error) => console.warn(error));
     };
     ws.onclose = (event) => {
       if (this.ws !== ws) return;
@@ -228,6 +307,8 @@ export class RemoteClient {
       return;
     }
     this.ws.send('{"kind":"ping"}');
+    // Refresh account capabilities even if ChatGPT was connected on the Mac after pairing.
+    this.sendPresence();
   }
 
   private announce() {
@@ -237,7 +318,8 @@ export class RemoteClient {
 
   private sendPresence() {
     if (!this.connection.mac) return;
-    void this.command({ type: "presence", visible: document.visibilityState === "visible" }).catch(() => undefined);
+    void this.command<{ askProviders?: string[] }>({ type: "presence", visible: document.visibilityState === "visible" })
+      .then((status) => { if (this.connection.mac) this.setAskProviders(status.askProviders ?? []); }).catch(() => undefined);
   }
 
   private send(frame: object): boolean {
@@ -248,6 +330,10 @@ export class RemoteClient {
 
   private update(patch: Partial<Connection>) {
     this.connection = { ...this.connection, ...patch };
+    if (!this.connection.mac) {
+      this.setAskProviders([]);
+      this.failAskStreams(new Error("La connexion avec ton Mac a été coupée. Rallume-le pour continuer."));
+    }
     this.listener.connection(this.connection);
   }
 
@@ -265,7 +351,11 @@ export class RemoteClient {
         return this.onPairingResponse(frame);
       case "pc_cipher": {
         if (!this.key) return;
-        const payload = await decryptJson<Response | PcPayload>(this.key, frame.envelope);
+        const payload = await decryptJson<Response | PcPayload | AskProviderFrame>(this.key, frame.envelope);
+        if (payload.type === "ask_provider_stream") {
+          this.askStreams.get(payload.request_id)?.frame(payload);
+          return;
+        }
         if (payload.type !== "response") {
           this.listener.payload(payload);
           return;

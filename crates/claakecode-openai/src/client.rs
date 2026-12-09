@@ -62,6 +62,7 @@ impl OpenAiProvider {
     pub fn new(config: OpenAiConfig) -> Result<Self> {
         let http = reqwest::Client::builder()
             .user_agent(USER_AGENT)
+            .redirect(reqwest::redirect::Policy::none())
             .build()
             .map_err(|err| AppError::Network(err.to_string()))?;
         Ok(Self {
@@ -73,6 +74,21 @@ impl OpenAiProvider {
 
     pub fn from_default_sources() -> Result<Self> {
         Self::new(OpenAiConfig::from_default_sources()?)
+    }
+
+    fn subscription_request(&self, bearer: crate::auth::BearerToken, body: &Value) -> reqwest::RequestBuilder {
+        // Never use a URL supplied by the phone, or a configurable API endpoint here.
+        let mut builder = self.http.post(format!("{CODEX_BASE_URL}/responses"))
+            .header("user-agent", USER_AGENT)
+            .header("accept", "text/event-stream")
+            .header("content-type", "application/json")
+            .header("authorization", format!("Bearer {}", bearer.token))
+            .header("openai-beta", "responses=experimental")
+            .header("originator", OAUTH_ORIGINATOR);
+        if let Some(account_id) = bearer.account_id {
+            builder = builder.header("chatgpt-account-id", account_id);
+        }
+        builder.json(body)
     }
 
     async fn post(&self, route: &str) -> Result<reqwest::RequestBuilder> {
@@ -112,6 +128,35 @@ impl Provider for OpenAiProvider {
             return None;
         }
         Some(model_info::capabilities(model))
+    }
+
+    fn supports_subscription_relay(&self) -> bool {
+        self.config.credential.is_oauth()
+    }
+
+    async fn stream_subscription(
+        &self,
+        body: Value,
+    ) -> Result<futures::stream::BoxStream<'static, Result<Vec<u8>>>> {
+        use futures::StreamExt;
+        let body = subscription_body(body)?;
+        if !self.supports_subscription_relay() {
+            return Err(AppError::Auth("Connecte ChatGPT sur ton Mac.".into()));
+        }
+        // Reuse the installed provider's credential: desktop and phone share refreshed tokens.
+        let bearer = self.config.credential.bearer(&self.http).await
+            .map_err(|_| AppError::Auth("Reconnecte ChatGPT dans les réglages de ton Mac.".into()))?;
+        let response = self.subscription_request(bearer, &body).send().await
+            .map_err(|_| AppError::Network("Ton Mac n'arrive pas à joindre ChatGPT.".into()))?;
+        if !response.status().is_success() {
+            return Err(AppError::Provider(format!("ChatGPT a répondu {} sur ton Mac. Vérifie ton abonnement et reconnecte-toi si nécessaire.", response.status().as_u16())));
+        }
+        if !response.headers().get("content-type")
+            .and_then(|v| v.to_str().ok()).unwrap_or("").starts_with("text/event-stream") {
+            return Err(AppError::Provider("ChatGPT n'a pas renvoyé un flux de réponse sur ton Mac.".into()));
+        }
+        Ok(response.bytes_stream().map(|chunk| chunk.map(|bytes| bytes.to_vec())
+            .map_err(|_| AppError::Network("La connexion entre ton Mac et ChatGPT a été coupée.".into()))).boxed())
     }
 
     async fn estimate_tokens(&self, request: ProviderRequest) -> Result<TokenEstimate> {
@@ -277,6 +322,52 @@ async fn stream_sse_request_with_bearer(
         default_model,
         "SSE",
     ))
+}
+
+/// Only the Responses message shape produced by Ask is accepted. No tools or remote file URLs.
+fn subscription_body(body: Value) -> Result<Value> {
+    let invalid = || AppError::InvalidRequest("La requête ChatGPT de ton iPhone est invalide ou trop volumineuse.".into());
+    let object = body.as_object().ok_or_else(invalid)?;
+    if body.to_string().len() > 512 * 1024
+        || object.keys().any(|key| !["model", "instructions", "input", "reasoning"].contains(&key.as_str())) {
+        return Err(invalid());
+    }
+    let model = body.get("model").and_then(Value::as_str).filter(|v| !v.is_empty() && v.len() <= 200).ok_or_else(invalid)?;
+    let instructions = body.get("instructions").and_then(Value::as_str).ok_or_else(invalid)?;
+    let input = body.get("input").and_then(Value::as_array).ok_or_else(invalid)?;
+    for message in input {
+        let role = message.get("role").and_then(Value::as_str).ok_or_else(invalid)?;
+        if message.get("type").and_then(Value::as_str) != Some("message") || !["user", "assistant"].contains(&role) {
+            return Err(invalid());
+        }
+        for part in message.get("content").and_then(Value::as_array).ok_or_else(invalid)? {
+            let valid = match part.get("type").and_then(Value::as_str) {
+                Some("input_text") if role == "user" => part.get("text").is_some_and(Value::is_string),
+                Some("output_text") if role == "assistant" => part.get("text").is_some_and(Value::is_string),
+                Some("input_image") if role == "user" => part.get("image_url").and_then(Value::as_str).is_some_and(|s| s.starts_with("data:image/") && s.contains(";base64,")),
+                Some("input_file") if role == "user" => part.get("file_data").and_then(Value::as_str).is_some_and(|s| s.starts_with("data:") && s.contains(";base64,")),
+                _ => false,
+            };
+            if !valid { return Err(invalid()); }
+        }
+    }
+    let effort = body.pointer("/reasoning/effort").and_then(Value::as_str).unwrap_or("medium");
+    if !["none", "low", "medium", "high", "xhigh", "max"].contains(&effort) { return Err(invalid()); }
+    // Reconstruct rather than forwarding arbitrary input properties.
+    let input: Vec<Value> = input.iter().map(|m| {
+        let content: Vec<Value> = m["content"].as_array().unwrap().iter().map(|p| {
+            match p["type"].as_str().unwrap() {
+                "input_image" => serde_json::json!({"type": "input_image", "image_url": p["image_url"]}),
+                "input_file" => serde_json::json!({"type": "input_file", "filename": p["filename"], "file_data": p["file_data"]}),
+                kind => serde_json::json!({"type": kind, "text": p["text"]}),
+            }
+        }).collect();
+        serde_json::json!({"type": "message", "role": m["role"], "content": content})
+    }).collect();
+    Ok(serde_json::json!({
+        "model": model, "instructions": if instructions.trim().is_empty() { FALLBACK_INSTRUCTIONS } else { instructions },
+        "input": input, "reasoning": {"effort": effort, "summary": "auto"}, "store": false, "stream": true,
+    }))
 }
 
 fn websocket_fallback_key(request: &ProviderRequest) -> String {
@@ -661,6 +752,58 @@ mod tests {
     use serde_json::json;
 
     use super::{build_responses_request, effort_to_reasoning, to_input_items};
+
+    #[test]
+    fn subscription_relay_validates_and_normalizes_ask_body() {
+        let valid = json!({"model": "gpt-6", "instructions": "", "input": [
+            {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "Bonjour"}]}
+        ], "reasoning": {"effort": "high"}});
+        let normalized = super::subscription_body(valid.clone()).unwrap();
+        assert_eq!(normalized["store"], false);
+        assert_eq!(normalized["stream"], true);
+        assert_eq!(normalized["reasoning"]["effort"], "high");
+        assert!(!normalized["instructions"].as_str().unwrap().is_empty());
+        for (key, value) in [("url", json!("http://127.0.0.1")), ("tools", json!([])), ("store", json!(true))] {
+            let mut invalid = valid.clone();
+            invalid[key] = value;
+            assert!(super::subscription_body(invalid).is_err());
+        }
+        let mut invalid = valid.clone();
+        invalid["input"][0]["content"] = json!([{"type": "input_image", "image_url": "http://127.0.0.1/private"}]);
+        assert!(super::subscription_body(invalid).is_err());
+        let mut invalid = valid.clone();
+        invalid["input"][0]["role"] = json!("system");
+        assert!(super::subscription_body(invalid).is_err());
+        let mut invalid = valid;
+        invalid["instructions"] = json!("x".repeat(512 * 1024));
+        assert!(super::subscription_body(invalid).is_err());
+    }
+
+    #[test]
+    fn subscription_relay_uses_fixed_codex_url_and_desktop_headers() {
+        let mut config = super::OpenAiConfig::new(crate::Credential::from_api_key("test"));
+        config.codex_base_url = "http://127.0.0.1/not-allowed".into();
+        let provider = super::OpenAiProvider::new(config).unwrap();
+        let request = provider.subscription_request(crate::BearerToken {
+            token: "test-access".into(), account_id: Some("test-account".into()), is_oauth: true,
+        }, &json!({"model": "gpt-6"})).build().unwrap();
+        assert_eq!(request.url().as_str(), "https://chatgpt.com/backend-api/codex/responses");
+        let headers = request.headers();
+        for (name, value) in [("authorization", "Bearer test-access"), ("chatgpt-account-id", "test-account"),
+            ("originator", super::OAUTH_ORIGINATOR), ("user-agent", super::USER_AGENT),
+            ("openai-beta", "responses=experimental"), ("accept", "text/event-stream")] {
+            assert_eq!(headers[name], value);
+        }
+    }
+
+    #[test]
+    fn subscription_relay_only_advertises_oauth() {
+        use claakecode_core::Provider;
+        let key = super::OpenAiProvider::new(super::OpenAiConfig::new(crate::Credential::from_api_key("test"))).unwrap();
+        assert!(!key.supports_subscription_relay());
+        let oauth = super::OpenAiProvider::new(super::OpenAiConfig::new(crate::Credential::from_oauth_parts("test", "refresh", i64::MAX, None, None))).unwrap();
+        assert!(oauth.supports_subscription_relay());
+    }
 
     #[test]
     fn image_tool_result_uses_responses_input_block_types() {

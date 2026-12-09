@@ -2,6 +2,7 @@
 // the settings (Claude, ChatGPT, Gemini, Kimi, Mistral, Grok), which the Worker relays with the stored credentials.
 // Subscription models come from the desktop catalog (models.json), so both apps offer the same list.
 import builtinCatalog from "../../../../models.json";
+import { pairedMac, macProvidersChanged } from "../protocol/client";
 import { askApi, type ProviderAccount } from "./api";
 import { getKey, listModels, streamChat, type ChatMessage, type ContentPart, type OrModel } from "./openrouter";
 
@@ -63,6 +64,7 @@ export const sourceOf = (id: string | null | undefined): Source => (SUBSCRIPTION
 let accounts: Promise<ProviderAccount[]> | null = null;
 /** Fires when a subscription is connected or removed, so open chats reload their models. */
 export const accountsChanged = new EventTarget();
+macProvidersChanged.addEventListener("change", () => accountsChanged.dispatchEvent(new Event("change")));
 /** The connected subscriptions, cached until `refreshAccounts`. */
 export const connectedAccounts = () => (accounts ??= askApi.providers().catch(() => []));
 export function refreshAccounts() {
@@ -80,6 +82,8 @@ function liveModel(provider: Subscription, m: { id: string; context: number; ima
 /** OpenRouter's list when a key is set, then each connected subscription's models. */
 export async function allModels(): Promise<Model[]> {
   const connected = new Set((await connectedAccounts()).map((a) => a.provider));
+  const mac = pairedMac();
+  if (mac?.connection.mac) for (const provider of mac.askProviders) connected.add(provider);
   void refreshCatalog();
   // Gemini keys and Grok / Mistral accounts list what the account can use; the catalog only covers sign-in accounts.
   const live = new Map<string, Model[]>();
@@ -259,7 +263,11 @@ export async function streamModel({ model, messages, signal, onDelta }: {
     : source === "openai" ? openaiBody(model, name, messages)
     : source === "google" ? googleBody(model, name, messages)
     : chatBody(model, name, messages);
-  const res = await fetch(`/v1/providers/${source}/chat`, {
+  const mac = pairedMac();
+  const account = (await connectedAccounts()).find((a) => a.provider === source);
+  // API-key accounts keep using the Worker, even when the Mac has a ChatGPT subscription.
+  const viaMac = account?.label !== "Clé API" && mac?.connection.mac && mac.askProviders.includes(source);
+  const res = viaMac ? await mac.askProvider(source, body, signal) : await fetch(`/v1/providers/${source}/chat`, {
     method: "POST",
     signal,
     credentials: "same-origin",
@@ -267,7 +275,10 @@ export async function streamModel({ model, messages, signal, onDelta }: {
     body: JSON.stringify(body),
   });
   if (!res.ok || !res.body) {
-    const detail = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
+    const detail = (await res.json().catch(() => null)) as { error?: { code?: string; message?: string } } | null;
+    if (source === "openai" && detail?.error?.code === "provider_blocked") {
+      throw new Error("ChatGPT bloque les appels depuis le serveur Claake. Allume ton Mac avec Claake Code ouvert, ou utilise une clé API.");
+    }
     throw new Error(detail?.error?.message || `${subscriptionLabel(source)} a répondu ${res.status}.`);
   }
   let full = "";

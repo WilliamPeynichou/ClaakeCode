@@ -35,6 +35,8 @@ export type PhoneThinking = Exclude<ThinkingLevel, "minimal">;
 export type Attachment = { name: string; mediaType: string; data?: string; path?: string };
 
 export type PhoneCommand =
+  | { type: "ask_provider_call"; provider: string; body: unknown }
+  | { type: "ask_provider_cancel"; request_id: string }
   | { type: "bootstrap" }
   | { type: "list_conversations" }
   | { type: "create_conversation"; harness?: "classic" | "rlm" }
@@ -92,6 +94,15 @@ export type ModelsResponse = {
   providers: string[];
   openrouterModels: OpenRouterModel[];
   modelCatalog: CatalogModel[];
+};
+
+export type AskProviderFrame = {
+  type: "ask_provider_stream";
+  request_id: string;
+  /** Base64-encoded raw SSE bytes. */
+  chunk?: string;
+  done?: boolean;
+  error?: { code: string; message: string };
 };
 
 export type PcPayload =

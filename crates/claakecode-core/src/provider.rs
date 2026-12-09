@@ -111,4 +111,16 @@ pub trait Provider: Send + Sync {
     fn capabilities(&self, model: &ModelRef) -> Option<ModelCapabilities>;
     async fn estimate_tokens(&self, request: ProviderRequest) -> Result<TokenEstimate>;
     async fn stream(&self, request: ProviderRequest) -> Result<ProviderStream>;
+
+    /// Whether the installed account can relay raw subscription SSE to a paired phone.
+    fn supports_subscription_relay(&self) -> bool {
+        false
+    }
+
+    async fn stream_subscription(
+        &self,
+        _body: serde_json::Value,
+    ) -> Result<futures::stream::BoxStream<'static, Result<Vec<u8>>>> {
+        Err(crate::AppError::Unsupported("subscription relay unavailable".into()))
+    }
 }

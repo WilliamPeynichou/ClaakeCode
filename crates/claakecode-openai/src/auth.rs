@@ -169,44 +169,34 @@ impl Credential {
                 is_oauth: false,
             }),
             Self::OAuth(state) => {
-                {
-                    let guard = state.lock().await;
-                    if !is_expired(guard.expires_at_ms) {
-                        return Ok(BearerToken {
-                            token: guard.access.clone(),
-                            account_id: guard.account_id.clone(),
-                            is_oauth: true,
-                        });
-                    }
-                    if guard.refresh.is_empty() {
-                        return Err(AppError::Auth(
-                            "openai oauth token expired and cannot be refreshed".into(),
-                        ));
-                    }
+                // Keep the shared credential locked through refresh and persistence. The desktop
+                // and paired phone must not exchange the same single-use refresh token twice.
+                let mut guard = state.lock().await;
+                if !is_expired(guard.expires_at_ms) {
+                    return Ok(BearerToken {
+                        token: guard.access.clone(),
+                        account_id: guard.account_id.clone(),
+                        is_oauth: true,
+                    });
                 }
-
-                let refresh = {
-                    let guard = state.lock().await;
-                    guard.refresh.clone()
-                };
-                let fresh = refresh_token(http, &refresh).await?;
+                if guard.refresh.is_empty() {
+                    return Err(AppError::Auth("openai oauth token expired and cannot be refreshed".into()));
+                }
+                let fresh = refresh_token(http, &guard.refresh).await?;
                 let access = fresh.access_token;
-                let refresh = fresh.refresh_token.unwrap_or(refresh);
+                let refresh = fresh.refresh_token.unwrap_or_else(|| guard.refresh.clone());
                 let expires_at_ms = token_expiry_ms(&access).unwrap_or_else(|| {
                     now_ms() + (fresh.expires_in.unwrap_or(3600) as i64 * 1000) - REFRESH_SKEW_MS
                 });
                 let account_id = fresh.account_id.or_else(|| token_account_id(&access));
-
-                let (source_path, account_id) = {
-                    let mut guard = state.lock().await;
-                    guard.access = access.clone();
-                    guard.refresh = refresh.clone();
-                    guard.expires_at_ms = expires_at_ms;
-                    if account_id.is_some() {
-                        guard.account_id = account_id;
-                    }
-                    (guard.source_path.clone(), guard.account_id.clone())
-                };
+                guard.access = access.clone();
+                guard.refresh = refresh.clone();
+                guard.expires_at_ms = expires_at_ms;
+                if account_id.is_some() {
+                    guard.account_id = account_id;
+                }
+                let source_path = guard.source_path.clone();
+                let account_id = guard.account_id.clone();
 
                 if let Some(path) = source_path {
                     if let Err(err) = persist_refresh(
@@ -566,6 +556,36 @@ fn jwt_payload(token: &str) -> Option<serde_json::Value> {
     let payload = token.split('.').nth(1)?;
     let decoded = URL_SAFE_NO_PAD.decode(payload).ok()?;
     serde_json::from_slice(&decoded).ok()
+}
+
+#[cfg(test)]
+mod relay_tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn concurrent_callers_adopt_the_shared_refreshed_token() {
+        let credential = Credential::from_oauth_parts("expired", "refresh", 0, None, None);
+        let Credential::OAuth(state) = &credential else { panic!("expected OAuth") };
+        let mut guard = state.lock().await;
+        let http = reqwest::Client::new();
+        let desktop = credential.clone();
+        let phone = credential.clone();
+        let desktop_http = http.clone();
+        let desktop_call = tokio::spawn(async move { desktop.bearer(&desktop_http).await });
+        let phone_call = tokio::spawn(async move { phone.bearer(&http).await });
+        // Both readers wait behind the same refresh lock, then see the rotated credentials.
+        guard.access = "rotated-access".into();
+        guard.refresh = "rotated-refresh".into();
+        guard.expires_at_ms = i64::MAX;
+        guard.account_id = Some("account".into());
+        drop(guard);
+        for call in [desktop_call, phone_call] {
+            let bearer = call.await.unwrap().unwrap();
+            assert_eq!(bearer.token, "rotated-access");
+            assert_eq!(bearer.account_id.as_deref(), Some("account"));
+            assert!(bearer.is_oauth);
+        }
+    }
 }
 
 #[cfg(unix)]
