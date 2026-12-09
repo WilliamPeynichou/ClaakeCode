@@ -127,6 +127,7 @@ use tokio::{
     sync::{mpsc, Mutex, Notify, RwLock},
 };
 
+mod account;
 mod bench_runs;
 mod benchmark;
 mod companion_chat;
@@ -146,6 +147,7 @@ mod models;
 mod platform;
 mod prod;
 mod providers;
+mod redact;
 mod remote;
 mod rlm;
 mod state;
@@ -175,6 +177,7 @@ use workflow::*;
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let _ = tracing_subscriber::fmt()
+        .with_writer(redact::LogTee)
         .with_env_filter(
             tracing_subscriber::EnvFilter::try_from_default_env()
                 .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("warn")),
@@ -321,6 +324,7 @@ pub fn run() {
                 install_desktop_menu(app.handle())?;
             }
             start_remote_if_enabled(app.handle());
+            account::spawn_ticket_watcher(app.handle().clone());
             conversations::spawn_skill_repository_auto_update(app.handle().clone());
             companion_entry::setup(app.handle())?;
 
@@ -442,6 +446,19 @@ pub fn run() {
             prod::prod_connect,
             prod::prod_disconnect,
             prod::prod_install_cli,
+            account::account_status,
+            account::account_sign_in,
+            account::account_sign_out,
+            account::ticket_logs_preview,
+            account::ticket_create,
+            account::tickets_mine,
+            account::ticket_messages,
+            account::ticket_reply,
+            account::admin_tickets_list,
+            account::admin_ticket_get,
+            account::admin_ticket_update,
+            account::admin_ticket_reply,
+            account::admin_ticket_fix,
             typesafe::typesafe_get_settings,
             typesafe::typesafe_save_token,
             typesafe::typesafe_clear_token,
