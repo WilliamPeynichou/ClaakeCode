@@ -4,7 +4,7 @@ export const voice: typeof en = {
   phase: {
     starting: "Préparation du micro…",
     listening: "À l'écoute",
-    muted: "En pause · texte gardé, reclique sur le micro pour reprendre",
+    muted: "En pause · texte conservé, cliquez de nouveau sur le micro pour reprendre",
     hearing: "Je vous entends…",
     transcribing: "Transcription…",
     speaking: "Lecture de la synthèse",
@@ -29,12 +29,12 @@ export const voice: typeof en = {
   muteAgent: "Couper la voix de l'agent",
   summary: "Synthèse",
   replaySummary: "Rejouer la synthèse",
-  nothingHeard: "Je n'ai rien compris : parle plus près du micro ou plus fort.",
+  nothingHeard: "Je n'ai rien compris : parlez plus près du micro ou plus fort.",
   speechDenied:
-    "Reconnaissance vocale refusée : autorise Claake Code dans Réglages Système › Confidentialité et sécurité › Reconnaissance vocale.",
+    "Reconnaissance vocale refusée : autorisez Claake Code dans Réglages Système › Confidentialité et sécurité › Reconnaissance vocale.",
   speechUnavailable: "La reconnaissance vocale de macOS n'est pas disponible pour le moment.",
   micDenied:
-    "Micro refusé : autorise l'accès dans Réglages Système › Confidentialité et sécurité › Micro, puis réessaie.",
+    "Micro refusé : autorisez l'accès dans Réglages Système › Confidentialité et sécurité › Micro, puis réessayez.",
   noMic: "Aucun micro détecté.",
   micBusy: "Le micro est déjà utilisé par une autre app.",
   micUnavailable: "Le micro n'est pas disponible dans cette fenêtre.",

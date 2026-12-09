@@ -395,9 +395,9 @@ function thinkingLevelLabel(
   model: ModelEntry | null,
 ): string | undefined {
   if (!level) return undefined;
-  const c = messages().chat.composer;
-  if (model?.provider === "kimi" && level.value !== "off") return c.thinking;
-  return c[`level_${level.value}`];
+  const t = messages();
+  if (model?.provider === "kimi" && level.value !== "off") return t.chat.composer.thinking;
+  return t.app.thinkingLevels[level.value];
 }
 
 function loadFastServiceTierPreference(): boolean {
@@ -773,7 +773,7 @@ export function ChatPane({
       THINKING_LEVELS.find((l) => l.value === thinking),
       displayModelEntry,
     ) ??
-    t.chat.composer.level_medium;
+    t.app.thinkingLevels.medium;
   const modeEntry = MODES.find((entry) => entry.value === effectiveMode) ?? MODES[0];
   const composerAttachments = useMemo(
     () => collectComposerAttachments(attachments, inlineMentions),
@@ -4243,7 +4243,7 @@ function SubAgentRuntimeCard({
     ? thinkingLevelLabel(
         THINKING_LEVELS.find((level) => level.value === thinkingFromRef(model)),
         modelEntry,
-      ) ?? t.chat.composer.level_medium
+      ) ?? t.app.thinkingLevels.medium
     : t.chat.teamRail.unknown;
   const modelLabel = modelEntry?.label ?? model?.name ?? t.chat.teamRail.unknown;
   return (

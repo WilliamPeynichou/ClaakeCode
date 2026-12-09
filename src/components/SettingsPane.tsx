@@ -5119,7 +5119,7 @@ function settingsThinkingLabel(
   model: ModelEntry | null,
 ): string {
   if (model?.provider === "kimi" && level.value !== "off") return messages().settings.sw.thinking;
-  return level.label;
+  return messages().app.thinkingLevels[level.value];
 }
 
 function SwarmSettingsEditor({
