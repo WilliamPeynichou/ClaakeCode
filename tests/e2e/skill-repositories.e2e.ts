@@ -53,7 +53,7 @@ const calls = (browser: any, cmd: string) =>
 
 async function openSkillsRepositories(browser: any, screen: any) {
   await expect(screen.getByText('Classic chat')).toBeVisible();
-  await browser.locator('[title="Settings"]').first().tap();
+  await browser.locator('[title="Réglages"]').first().tap();
   await screen.getByRole('button', 'Skills', { exact: false }).tap();
   await browser.locator('.settings-pane__repositories-summary').first().tap();
 }
@@ -61,9 +61,9 @@ async function openSkillsRepositories(browser: any, screen: any) {
 test('Skills repos: ponytail shows 6 skills, no conflict badge, readable descriptions', async ({ app, browser, screen }) => {
   await openApp(app, { skillRepositories: [PONYTAIL] });
   await openSkillsRepositories(browser, screen);
-  await expect(screen.getByText('ponytail · enabled · 6 skills', { exact: false })).toBeVisible();
-  await screen.getByText('ponytail · enabled · 6 skills', { exact: false }).tap();
-  await expect(screen.getByText('Name conflict', { exact: false })).not.toBeVisible();
+  await expect(screen.getByText('ponytail · activé · 6 skills', { exact: false })).toBeVisible();
+  await screen.getByText('ponytail · activé · 6 skills', { exact: false }).tap();
+  await expect(screen.getByText('Conflit de nom', { exact: false })).not.toBeVisible();
   await expect(screen.getByText('doublon ignoré : ponytail-audit', { exact: false })).toBeVisible();
   // Descriptions are read in full, never shown as a raw YAML block indicator.
   await expect(screen.getByText('Quality audit of a whole repo', { exact: false })).toBeVisible();
@@ -74,17 +74,17 @@ test('Skills repos: a real conflict badge disappears when the other repository i
   // OTHER also ships ponytail-help: a real cross-repository conflict (both sides flagged).
   await openApp(app, { skillRepositories: [PONYTAIL, OTHER] });
   await openSkillsRepositories(browser, screen);
-  await screen.getByText('team-skills · enabled', { exact: false }).tap();
+  await screen.getByText('team-skills · activé', { exact: false }).tap();
   // The collapsed ponytail block also renders its copy in the DOM: look at the open block (last).
-  await expect(screen.getByText('Name conflict', { exact: false }).last()).toBeVisible();
-  await screen.getByRole('switch', { name: 'Enable all skills from team-skills' }).tap();
-  await expect(screen.getByText('Name conflict', { exact: false })).not.toBeVisible();
+  await expect(screen.getByText('Conflit de nom', { exact: false }).last()).toBeVisible();
+  await screen.getByRole('switch', { name: 'Activer tous les skills de team-skills' }).tap();
+  await expect(screen.getByText('Conflit de nom', { exact: false })).not.toBeVisible();
 });
 
 test('Skills repos: enabling auto-update calls the backend with the right arguments and shows the warning', async ({ app, browser, screen }) => {
   await openApp(app, { skillRepositories: [PONYTAIL] });
   await openSkillsRepositories(browser, screen);
-  await screen.getByText('ponytail · enabled · 6 skills', { exact: false }).tap();
+  await screen.getByText('ponytail · activé · 6 skills', { exact: false }).tap();
   await screen.getByRole('switch', { name: 'Mise à jour auto ponytail' }).tap();
   expect(await calls(browser, 'set_skill_repository_auto_update_command')).toEqual([
     { input: { id: PONYTAIL.id, autoUpdate: true } },
@@ -112,18 +112,18 @@ test('Skills repos: "Tout mettre à jour" checks every enabled repo, updates onl
 test('Skills repos: network error shows a message and leaves the list unchanged', async ({ app, browser, screen }) => {
   await openApp(app, { skillRepositories: [PONYTAIL], upstreamUnreachable: true });
   await openSkillsRepositories(browser, screen);
-  await screen.getByText('ponytail · enabled · 6 skills', { exact: false }).tap();
-  await screen.getByRole('button', 'Check upstream', { exact: true }).tap();
+  await screen.getByText('ponytail · activé · 6 skills', { exact: false }).tap();
+  await screen.getByRole('button', 'Vérifier en amont', { exact: true }).tap();
   await expect(screen.getByRole('alert')).toContainText('Unable to reach the remote repository');
-  await expect(screen.getByText('ponytail · enabled · 6 skills', { exact: false })).toBeVisible();
+  await expect(screen.getByText('ponytail · activé · 6 skills', { exact: false })).toBeVisible();
 });
 
 test('Skills repos: removing a repository removes its skills from the list', async ({ app, browser, screen }) => {
   await openApp(app, { skillRepositories: [PONYTAIL] });
   await openSkillsRepositories(browser, screen);
-  await screen.getByText('ponytail · enabled · 6 skills', { exact: false }).tap();
-  await screen.getByRole('button', 'Remove', { exact: true }).tap();
-  await screen.getByRole('button', 'Confirm removal', { exact: true }).tap();
+  await screen.getByText('ponytail · activé · 6 skills', { exact: false }).tap();
+  await screen.getByRole('button', 'Retirer', { exact: true }).tap();
+  await screen.getByRole('button', 'Confirmer le retrait', { exact: true }).tap();
   await expect(screen.getByText('ponytail-audit', { exact: true })).not.toBeVisible();
-  await expect(screen.getByText('Git repositories · 0', { exact: false }).first()).toBeVisible();
+  await expect(screen.getByText('Dépôts Git · 0', { exact: false }).first()).toBeVisible();
 });

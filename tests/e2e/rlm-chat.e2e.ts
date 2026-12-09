@@ -25,20 +25,47 @@ const openChatTab = (browser: any) => browser.locator('.chat-surface-tab[data-su
 
 // The title bar also has a "Claaky" button (desktop companion): target the Settings section.
 const openClaakySettings = () =>
-  surfaceOf(engine)!.page().locator('nav[aria-label="Settings sections"] button', { hasText: /^\s*Claaky\s*$/ }).click();
+  surfaceOf(engine)!.page().locator('nav[aria-label="Sections des réglages"] button', { hasText: /^\s*Claaky\s*$/ }).click();
 
 const calls = (browser: any, cmd: string) =>
   browser.evaluate(
-    (name: string) => (window as any).__mock.calls.filter((c: any) => c.cmd === name).map((c: any) => c.args),
+    (name: string) => {
+      const args = (window as any).__mock.calls.filter((c: any) => c.cmd === name).map((c: any) => c.args);
+      // Tauri serializes invoke arguments and omits optional fields set to undefined.
+      return JSON.parse(JSON.stringify(args));
+    },
     cmd,
   );
+
+test('Language: switch to English in Settings and keep it after reload', async ({ app, browser }) => {
+  await openApp(app);
+  const page = surfaceOf(engine)!.page();
+  await page.locator('[title="Réglages"]').first().click();
+  const english = page.getByRole('radio', { name: 'English' });
+  await page.getByRole('radio', { name: 'Français' }).waitFor();
+  expect(await page.locator('html').getAttribute('lang')).toBe('fr');
+  expect(await page.getByRole('radio', { name: 'Français' }).getAttribute('aria-checked')).toBe('true');
+  await page.screenshot({ path: '.e2e/shots/settings-fr.png' });
+
+  await english.click();
+  await page.getByRole('navigation', { name: 'Settings sections' }).waitFor();
+  expect(await page.locator('html').getAttribute('lang')).toBe('en');
+  expect(await english.getAttribute('aria-checked')).toBe('true');
+  expect(await calls(browser, 'set_ui_language')).toEqual([{ language: 'fr' }, { language: 'en' }]);
+  await page.screenshot({ path: '.e2e/shots/settings-en.png' });
+
+  await page.reload();
+  await page.locator('[title="Settings"]').first().waitFor();
+  expect(await page.locator('html').getAttribute('lang')).toBe('en');
+  expect(await calls(browser, 'set_ui_language')).toEqual([{ language: 'en' }]);
+});
 
 test('RLM chat: create, isolation banner, streamed reply, same model as classic chat', async ({ app, browser, screen }) => {
   await openApp(app);
   await expect(screen.getByText('Classic chat')).toBeVisible();
 
   await openRlmTab(browser);
-  await screen.getByRole('button', 'Nouveau chat RLM').tap();
+  await browser.locator('.rlm-empty__cta').tap();
 
   // The isolation banner is shown and the RLM history only lists RLM conversations.
   await expect(screen.getByText('RLM · confiance locale')).toBeVisible();
@@ -63,15 +90,15 @@ test('RLM chat: creation failure is shown to the user', async ({ app, browser, s
   await openApp(app, { rlmCreateFails: true });
   await expect(screen.getByText('Classic chat')).toBeVisible();
   await openRlmTab(browser);
-  await screen.getByRole('button', 'Nouveau chat RLM').tap();
+  await browser.locator('.rlm-empty__cta').tap();
   await expect(screen.getByText('needs a git repository', { exact: false })).toBeVisible();
 });
 
 test('Settings: persistent Python section shows the Prime environment', async ({ app, browser, screen }) => {
   await openApp(app);
   await expect(screen.getByText('Classic chat')).toBeVisible();
-  await browser.locator('[title="Settings"]').first().tap();
-  await screen.getByRole('button', 'Python persistant', { exact: false }).tap();
+  await browser.locator('[title="Réglages"]').first().tap();
+  await screen.getByRole('button', 'Python persistant', { exact: true }).tap();
   await expect(screen.getByRole('heading', 'Python persistant')).toBeVisible();
   await expect(screen.getByText('3.12.4')).toBeVisible();
   await expect(screen.getByText('En marche')).toBeVisible();
@@ -84,7 +111,7 @@ test('Settings: persistent Python section shows the Prime environment', async ({
 
 test('Settings: model performance table, n warning and filters', async ({ app, browser, screen }) => {
   await openApp(app);
-  await browser.locator('[title="Settings"]').first().tap();
+  await browser.locator('[title="Réglages"]').first().tap();
   await screen.getByRole('button', 'Performance', { exact: false }).tap();
   await expect(screen.getByRole('heading', 'Performance des modèles')).toBeVisible();
    await expect(browser.locator('.model-stats__table:not(.model-stats__measured) .model-stats__model').first()).toBeVisible();
@@ -104,7 +131,7 @@ test('Settings: model performance table, n warning and filters', async ({ app, b
 
 test('Benchmark: prices, measured turns and safe clear', async ({ app, browser, screen }) => {
   await openApp(app);
-  await browser.locator('[title="Settings"]').first().tap();
+  await browser.locator('[title="Réglages"]').first().tap();
   await screen.getByRole('button', 'Performance', { exact: false }).tap();
   await expect(screen.getByRole('heading', 'Tours mesurés')).toBeVisible();
   await browser.locator('.model-stats details summary').tap();
@@ -134,7 +161,7 @@ test('Benchmark: sufficient samples shown in model picker', async ({ app, browse
 test('RLM chat screenshot', async ({ app, browser, screen }) => {
   await openApp(app);
   await openRlmTab(browser);
-  await screen.getByRole('button', 'Nouveau chat RLM').tap();
+  await browser.locator('.rlm-empty__cta').tap();
   const composer = browser.locator('textarea').first();
   await composer.fill('bonjour prime');
   await composer.press('Enter');
@@ -145,13 +172,13 @@ test('RLM chat screenshot', async ({ app, browser, screen }) => {
 test('RLM chat: Stop interrupts the turn through the RLM command', async ({ app, browser, screen }) => {
   await openApp(app);
   await openRlmTab(browser);
-  await screen.getByRole('button', 'Nouveau chat RLM').tap();
+  await browser.locator('.rlm-empty__cta').tap();
   const composer = browser.locator('textarea').first();
   await composer.fill('slow answer please');
   await composer.press('Enter');
   await expect(screen.getByText('w5', { exact: false })).toBeVisible();
-  await browser.locator('.composer__send-label', { hasText: 'Stop' }).first().tap();
-  await expect(browser.locator('.composer__send-label', { hasText: 'Send' }).first()).toBeVisible();
+  await browser.locator('.composer__send-label', { hasText: 'Arrêter' }).first().tap();
+  await expect(browser.locator('.composer__send-label', { hasText: 'Envoyer' }).first()).toBeVisible();
   const stops = await calls(browser, 'stop_rlm_turn');
   expect(stops.length).toBeGreaterThanOrEqual(1);
   // The classic stop must never be used for an RLM conversation.
@@ -182,7 +209,7 @@ test('RLM tab: empty state, then back to the agent chat', async ({ app, browser,
   await expect(screen.getByText('Classic chat')).toBeVisible();
   await openRlmTab(browser);
   await expect(screen.getByText('Aucun chat RLM')).toBeVisible();
-  await expect(screen.getByRole('button', 'Nouveau chat RLM')).toBeVisible();
+  await expect(browser.locator('.rlm-empty__cta')).toBeVisible();
   // Nothing is created just by opening the tab (a worktree is created only on demand).
   expect(await calls(browser, 'create_rlm_conversation')).toHaveLength(0);
   await surfaceOf(engine)!.page().screenshot({ path: '.e2e/shots/rlm-empty.png' });
@@ -197,8 +224,9 @@ test('Auto Compute: one click hands the agent chat to a new RLM chat', async ({ 
 
   // The RLM tab is now active on a new conversation titled after the source chat.
   await expect(screen.getByText('RLM · confiance locale')).toBeVisible();
-  await expect(screen.getByText('Auto Compute · Classic chat')).toBeVisible();
-  await expect(screen.getByText('Classic chat', { exact: true })).not.toBeVisible();
+  const row = '.conv-row[data-active="true"]';
+  await expect(browser.locator(`${row} .conv-row__title`, { hasText: 'Classic chat' })).toBeVisible();
+  await expect(browser.locator(`${row} .conv-row__sub`, { hasText: 'Auto Compute' })).toBeVisible();
   await expect(screen.getByText('RLM reply to: Auto Compute', { exact: false })).toBeVisible();
   // The handed-over message itself is visible as the first user message.
   const firstUser = await browser.evaluate(() => (document.querySelector('.chat-body') as HTMLElement).innerText);
@@ -219,8 +247,8 @@ test('Auto Compute: one click hands the agent chat to a new RLM chat', async ({ 
 
 test('Settings: agent memory is listed, editable and deletable', async ({ app, browser, screen }) => {
   await openApp(app);
-  await browser.locator('[title="Settings"]').first().tap();
-  await screen.getByRole('button', 'Python persistant', { exact: false }).tap();
+  await browser.locator('[title="Réglages"]').first().tap();
+  await screen.getByRole('button', 'Python persistant', { exact: true }).tap();
   await expect(screen.getByText('Median latency')).toBeVisible();
   await expect(screen.getByText('runs.csv encoding')).toBeVisible();
   await surfaceOf(engine)!.page().screenshot({ path: '.e2e/shots/rlm-memory.png' });
@@ -231,8 +259,9 @@ test('Settings: agent memory is listed, editable and deletable', async ({ app, b
   await expect(screen.getByText('Use p50, never the mean.')).toBeVisible();
   expect(await calls(browser, 'edit_rlm_memory')).toHaveLength(1);
 
-  await screen.getByRole('button', 'Supprimer').first().tap();
-  await screen.getByRole('button', 'Confirmer la suppression').tap();
+  const memory = surfaceOf(engine)!.page().locator('.rlm-memory__item').filter({ hasText: 'Median latency' });
+  await memory.getByRole('button', { name: 'Supprimer', exact: true }).click();
+  await memory.getByRole('button', { name: 'Confirmer la suppression', exact: true }).click();
   expect(await calls(browser, 'delete_rlm_memory')).toHaveLength(1);
 });
 
@@ -240,7 +269,7 @@ test('Learn button: asks the RLM agent to consolidate through its memory API', a
   await openApp(app, { seedRlm: true });
   await openRlmTab(browser);
   await screen.getByText('Old RLM chat').tap();
-  await screen.getByRole('button', 'Apprendre de ce chat').tap();
+  await browser.locator('button.chat-head__action', { hasText: 'Apprendre de ce chat' }).tap();
   const sent = await calls(browser, 'send_rlm_message');
   expect(sent).toHaveLength(1);
   expect(sent[0].input.text).toContain('rlm.harness');
@@ -256,7 +285,7 @@ test('Claaky: empty editor greets, quick start opens a chat, Settings can turn h
   await screen.getByRole('button', 'Calculer avec Claaky (RLM)').tap();
   expect(await calls(browser, 'create_rlm_conversation')).toHaveLength(1);
 
-  await browser.locator('[title="Settings"]').first().tap();
+  await browser.locator('[title="Réglages"]').first().tap();
   await openClaakySettings();
   await expect(screen.getByText('Afficher Claaky', { exact: false })).toBeVisible();
   await new Promise((r) => setTimeout(r, 1200));
@@ -279,7 +308,7 @@ test('Claaky follows the agent: working during a turn, done after, and every pos
     }).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['data-state'], childList: true });
   });
   await openRlmTab(browser);
-  await screen.getByRole('button', 'Nouveau chat RLM').tap();
+  await browser.locator('.rlm-empty__cta').tap();
   const composer = browser.locator('textarea').first();
   await composer.fill('bonjour claaky');
   await composer.press('Enter');
@@ -296,7 +325,7 @@ test('Claaky follows the agent: working during a turn, done after, and every pos
   expect(head.found).toBe(1);
   expect(head.filters).toBe(0);
 
-  await browser.locator('[title="Settings"]').first().tap();
+  await browser.locator('[title="Réglages"]').first().tap();
   await openClaakySettings();
   const thumbnails = await page.evaluate(() => ({
     static: document.querySelectorAll('.claaky-settings__states svg[data-static="true"]').length,

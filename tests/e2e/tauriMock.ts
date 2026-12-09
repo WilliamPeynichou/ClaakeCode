@@ -123,6 +123,8 @@ export function installTauriMock(options: MockOptions) {
     emit("agent-event", { workspaceId: WS, conversationId, sequence: ++sequence, event });
 
   const handlers: Record<string, (args: any) => unknown> = {
+    system_language: () => "fr-FR",
+    set_ui_language: () => null,
     check_for_update: () => ({ available: false }),
     updater_check: () => ({ available: false }),
     list_active_turns: () => [],
@@ -210,6 +212,7 @@ export function installTauriMock(options: MockOptions) {
       return bootstrap("c-classic");
     },
     get_rlm_binding: ({ input }) => bindings[input.conversationId] ?? null,
+    get_conversation_learning: () => true,
     send_rlm_message: async ({ input }) => {
       const c = conversations.find((x) => x.summary.id === input.conversationId)!;
       c.saved.history.push({ role: "user", parts: [{ type: "text", text: input.text }] });
@@ -321,5 +324,9 @@ export function installTauriMock(options: MockOptions) {
       return handler ? handler(args ?? {}) : null;
     },
   };
+  // Most existing scenarios assert French copy; an explicit choice survives a reload.
+  if (!localStorage.getItem("claakecode.language")) {
+    localStorage.setItem("claakecode.language", "fr");
+  }
   localStorage.setItem("claakecode.lastWorkspace", WS);
 }
