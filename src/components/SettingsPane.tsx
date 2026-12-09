@@ -4,6 +4,7 @@ import Editor, { type OnMount } from "@monaco-editor/react";
 import { Icon } from "@iconify/react";
 import { Wrench } from "lucide-react";
 import { api } from "../lib/ipc";
+import { messages, useT } from "../lib/i18n";
 import {
   createDatabaseSource,
   createDatabaseSourceFromTemplate,
@@ -146,6 +147,7 @@ type Section =
   | "claaky";
 
 export function SettingsPane({ workspacePath }: Props) {
+  const t = useT();
   const [section, setSection] = useState<Section>("about");
   const [settings, setSettings] = useState<McpSettings>(EMPTY_SETTINGS);
   const [savedJson, setSavedJson] = useState("");
@@ -326,7 +328,7 @@ export function SettingsPane({ workspacePath }: Props) {
             (probe) => probe.enabled && !probe.ok,
           ).length;
           if (failures) {
-            setStatus(`${failures} server${failures === 1 ? "" : "s"} failed`);
+            setStatus(messages().settings.pane.serversFailed(failures));
           }
         }
       } catch (err) {
@@ -499,7 +501,7 @@ export function SettingsPane({ workspacePath }: Props) {
               : p,
           ),
         }));
-        setEmbeddingStatus("Saved");
+        setEmbeddingStatus(messages().common.saved);
         window.dispatchEvent(new CustomEvent(EMBEDDING_SETTINGS_CHANGED_EVENT));
       } catch (err) {
         setEmbeddingStatus(err instanceof Error ? err.message : String(err));
@@ -529,7 +531,7 @@ export function SettingsPane({ workspacePath }: Props) {
               : p,
           ),
         }));
-        setEmbeddingStatus("Cleared");
+        setEmbeddingStatus(messages().settings.pane.embeddingCleared);
         window.dispatchEvent(new CustomEvent(EMBEDDING_SETTINGS_CHANGED_EVENT));
       } catch (err) {
         setEmbeddingStatus(err instanceof Error ? err.message : String(err));
@@ -555,10 +557,10 @@ export function SettingsPane({ workspacePath }: Props) {
   const reindexEmbeddingProvider = useCallback(
     async (providerId: string) => {
       setEmbeddingBusyProviderId(providerId);
-      setEmbeddingStatus("Re-indexing…");
+      setEmbeddingStatus(messages().settings.pane.reindexing);
       try {
         await new Promise<void>((resolve) => setTimeout(resolve, 800));
-        setEmbeddingStatus("Re-indexed");
+        setEmbeddingStatus(messages().settings.pane.reindexed);
       } catch (err) {
         setEmbeddingStatus(err instanceof Error ? err.message : String(err));
       } finally {
@@ -616,7 +618,7 @@ export function SettingsPane({ workspacePath }: Props) {
     setEmbeddingStatus(null);
     try {
       setSavedEmbeddingJson(embeddingSettingsFingerprint(embeddingSettings));
-      setEmbeddingStatus("Saved");
+      setEmbeddingStatus(messages().common.saved);
       window.dispatchEvent(new CustomEvent(EMBEDDING_SETTINGS_CHANGED_EVENT));
     } catch (err) {
       setEmbeddingStatus(err instanceof Error ? err.message : String(err));
@@ -635,7 +637,7 @@ export function SettingsPane({ workspacePath }: Props) {
       );
       setToolSettings(saved);
       setSavedToolSettingsJson(toolSettingsFingerprint(saved));
-      setToolsStatus("Saved");
+      setToolsStatus(messages().common.saved);
       window.dispatchEvent(new CustomEvent(TOOL_SETTINGS_CHANGED_EVENT));
     } catch (err) {
       setToolsStatus(err instanceof Error ? err.message : String(err));
@@ -692,7 +694,7 @@ export function SettingsPane({ workspacePath }: Props) {
         }
         return saved.sources[0]?.id ?? null;
       });
-      setDatabaseStatus("Saved");
+      setDatabaseStatus(messages().common.saved);
       window.dispatchEvent(
         new CustomEvent(DATABASE_SOURCES_CHANGED_EVENT, {
           detail: databaseSettingsEventDetail(saved),
@@ -751,14 +753,14 @@ export function SettingsPane({ workspacePath }: Props) {
       const result = await api.testDatabaseConnection(normalized);
       const status: DatabaseConnectionStatusState = result.ok ? "ok" : "error";
       const message = sanitizeDatabaseMessage(
-        result.message || (result.ok ? "Connection OK" : "Connection failed"),
+        result.message || (result.ok ? messages().settings.pane.connectionOk : messages().settings.pane.connectionFailed),
         normalized,
       );
       const timestampMs = result.timestampMs ?? Date.now();
       updateDatabaseSource(normalized.id, {
         lastConnectionStatus: { status, message, timestampMs },
       });
-      setDatabaseStatus(result.ok ? "Connection OK" : message);
+      setDatabaseStatus(result.ok ? messages().settings.pane.connectionOk : message);
       void loadDatabaseActivity(normalized.id);
     } catch (err) {
       const message = sanitizeDatabaseMessage(errorMessage(err), normalized);
@@ -781,7 +783,7 @@ export function SettingsPane({ workspacePath }: Props) {
     try {
       const entries = await api.clearDatabaseSourceActivity(sourceId);
       setDatabaseActivity(entries.map(normalizeDatabaseActivityEntry));
-      setDatabaseStatus("Activity cleared");
+      setDatabaseStatus(messages().settings.pane.activityCleared);
       window.dispatchEvent(
         new CustomEvent(DATABASE_SOURCES_CHANGED_EVENT, {
           detail: databaseSettingsEventDetail(databaseSettings),
@@ -810,7 +812,7 @@ export function SettingsPane({ workspacePath }: Props) {
     setTypeSafeStatus(null);
     try {
       setTypeSafeSettings(await api.typesafeSaveToken(token));
-      setTypeSafeStatus("API key saved");
+      setTypeSafeStatus(messages().settings.pane.apiKeySaved);
     } catch (err) {
       setTypeSafeStatus(errorMessage(err));
     } finally {
@@ -823,7 +825,7 @@ export function SettingsPane({ workspacePath }: Props) {
     setTypeSafeStatus(null);
     try {
       setTypeSafeSettings(await api.typesafeClearToken());
-      setTypeSafeStatus("API key removed");
+      setTypeSafeStatus(messages().settings.pane.apiKeyRemoved);
     } catch (err) {
       setTypeSafeStatus(errorMessage(err));
     } finally {
@@ -852,7 +854,7 @@ export function SettingsPane({ workspacePath }: Props) {
       if (refreshStatus) {
         try {
           nextSettings = mergeProdStatusResult(nextSettings, await api.prodRefreshStatus());
-          message = "Refreshed";
+          message = messages().settings.pane.refreshed;
         } catch (err) {
           message = prodErrorMessage(err);
         }
@@ -893,7 +895,7 @@ export function SettingsPane({ workspacePath }: Props) {
       try {
         const result = await api.prodSaveToken(providerId, token);
         mergeProdProviderStatus(result);
-        setProdStatus("Saved");
+        setProdStatus(messages().common.saved);
         window.dispatchEvent(new CustomEvent(PROD_SETTINGS_CHANGED_EVENT));
       } catch (err) {
         setProdStatus(prodErrorMessage(err));
@@ -911,7 +913,7 @@ export function SettingsPane({ workspacePath }: Props) {
       try {
         const result = await api.prodClearToken(providerId);
         mergeProdProviderStatus(result);
-        setProdStatus("Token cleared");
+        setProdStatus(messages().settings.pane.tokenCleared);
         window.dispatchEvent(new CustomEvent(PROD_SETTINGS_CHANGED_EVENT));
       } catch (err) {
         setProdStatus(prodErrorMessage(err));
@@ -929,7 +931,7 @@ export function SettingsPane({ workspacePath }: Props) {
       try {
         const result = await api.prodConnect(providerId, tokenDraft ?? null);
         mergeProdProviderStatus(result);
-        setProdStatus("Connection checked");
+        setProdStatus(messages().settings.pane.connectionChecked);
         window.dispatchEvent(new CustomEvent(PROD_SETTINGS_CHANGED_EVENT));
       } catch (err) {
         setProdStatus(prodErrorMessage(err));
@@ -947,7 +949,7 @@ export function SettingsPane({ workspacePath }: Props) {
       try {
         const result = await api.prodDisconnect(providerId);
         mergeProdProviderStatus(result);
-        setProdStatus("Disconnected");
+        setProdStatus(messages().settings.pane.disconnected);
         window.dispatchEvent(new CustomEvent(PROD_SETTINGS_CHANGED_EVENT));
       } catch (err) {
         setProdStatus(prodErrorMessage(err));
@@ -961,12 +963,12 @@ export function SettingsPane({ workspacePath }: Props) {
   const installProdProvider = useCallback(
     async (providerId: string) => {
       setProdBusyProviderId(providerId);
-      setProdStatus("Installing CLI…");
+      setProdStatus(messages().settings.pane.installingCli);
       try {
         const result = await api.prodInstallCli(providerId);
         mergeProdProviderStatus(result);
         setProdStatus(
-          result.cliStatus === "installed" ? "CLI installed" : "Install finished",
+          result.cliStatus === "installed" ? messages().settings.pane.cliInstalled : messages().settings.pane.installFinished,
         );
         window.dispatchEvent(new CustomEvent(PROD_SETTINGS_CHANGED_EVENT));
       } catch (err) {
@@ -987,10 +989,10 @@ export function SettingsPane({ workspacePath }: Props) {
       return !status || status.cliStatus === "missing" || status.cliStatus === "unknown";
     });
     if (installable.length === 0) {
-      setProdStatus("All CLIs already installed");
+      setProdStatus(messages().settings.pane.allClisInstalled);
       return;
     }
-    setProdStatus(`Installing ${installable.length} CLIs…`);
+    setProdStatus(messages().settings.pane.installingClis(installable.length));
     for (const provider of installable) {
       setProdBusyProviderId(provider.id);
       try {
@@ -1001,7 +1003,7 @@ export function SettingsPane({ workspacePath }: Props) {
       }
     }
     setProdBusyProviderId(null);
-    setProdStatus("Install finished");
+    setProdStatus(messages().settings.pane.installFinished);
     window.dispatchEvent(new CustomEvent(PROD_SETTINGS_CHANGED_EVENT));
   }, [mergeProdProviderStatus, prodProviders, prodSettings]);
 
@@ -1010,7 +1012,7 @@ export function SettingsPane({ workspacePath }: Props) {
       const command = action.command.trim();
       if (!command) return;
       if (prodVisibleCommandHasSecret(command, provider.tokenEnvVar)) {
-        setProdStatus("Refusing to send a token-bearing command to the visible terminal");
+        setProdStatus(messages().settings.pane.refuseTokenCommand);
         return;
       }
       window.dispatchEvent(
@@ -1022,7 +1024,7 @@ export function SettingsPane({ workspacePath }: Props) {
           },
         }),
       );
-      setProdStatus(`Sent ${action.label} to terminal`);
+      setProdStatus(messages().settings.pane.sentToTerminal(action.label));
     },
     [],
   );
@@ -1044,7 +1046,7 @@ export function SettingsPane({ workspacePath }: Props) {
         },
       }),
     );
-    setProdStatus("Login sent to terminal — finish it there, then Refresh");
+    setProdStatus(messages().settings.pane.loginSent);
   }, []);
 
   const sendProdLogout = useCallback((provider: ProdProviderDefinition) => {
@@ -1059,7 +1061,7 @@ export function SettingsPane({ workspacePath }: Props) {
         },
       }),
     );
-    setProdStatus("Logout sent to terminal — then Refresh");
+    setProdStatus(messages().settings.pane.logoutSent);
   }, []);
 
   const updateTool = useCallback((name: string, patch: Partial<ToolConfig>) => {
@@ -1363,7 +1365,7 @@ export function SettingsPane({ workspacePath }: Props) {
       };
       setOpenAiStatus(connecting);
       await api.openExternalUrl(login.authUrl);
-      setProvidersMessage("Waiting for browser confirmation…");
+      setProvidersMessage(messages().settings.pane.waitingBrowser);
     } catch (err) {
       setProvidersMessage(err instanceof Error ? err.message : String(err));
       void loadOpenAiStatus();
@@ -1389,7 +1391,7 @@ export function SettingsPane({ workspacePath }: Props) {
     setProvidersMessage(null);
     try {
       setOpenAiStatus(await api.disconnectOpenAiProvider());
-      setProvidersMessage("Disconnected");
+      setProvidersMessage(messages().settings.pane.disconnected);
       void loadConfiguredProviders();
       window.dispatchEvent(new CustomEvent(PROVIDERS_CHANGED_EVENT));
     } catch (err) {
@@ -1411,7 +1413,7 @@ export function SettingsPane({ workspacePath }: Props) {
       };
       setAnthropicStatus(connecting);
       await api.openExternalUrl(login.authUrl);
-      setProvidersMessage("Waiting for browser confirmation...");
+      setProvidersMessage(messages().settings.pane.waitingBrowser);
     } catch (err) {
       setProvidersMessage(err instanceof Error ? err.message : String(err));
       void loadAnthropicStatus();
@@ -1437,7 +1439,7 @@ export function SettingsPane({ workspacePath }: Props) {
     setProvidersMessage(null);
     try {
       setAnthropicStatus(await api.disconnectAnthropicProvider());
-      setProvidersMessage("Disconnected");
+      setProvidersMessage(messages().settings.pane.disconnected);
       void loadConfiguredProviders();
       window.dispatchEvent(new CustomEvent(PROVIDERS_CHANGED_EVENT));
     } catch (err) {
@@ -1459,7 +1461,7 @@ export function SettingsPane({ workspacePath }: Props) {
       };
       setGoogleStatus(connecting);
       await api.openExternalUrl(login.authUrl);
-      setProvidersMessage("Waiting for browser confirmation...");
+      setProvidersMessage(messages().settings.pane.waitingBrowser);
     } catch (err) {
       setProvidersMessage(err instanceof Error ? err.message : String(err));
       void loadGoogleStatus();
@@ -1485,7 +1487,7 @@ export function SettingsPane({ workspacePath }: Props) {
     setProvidersMessage(null);
     try {
       setGoogleStatus(await api.disconnectGoogleProvider());
-      setProvidersMessage("Disconnected");
+      setProvidersMessage(messages().settings.pane.disconnected);
       void loadConfiguredProviders();
       window.dispatchEvent(new CustomEvent(PROVIDERS_CHANGED_EVENT));
     } catch (err) {
@@ -1507,7 +1509,7 @@ export function SettingsPane({ workspacePath }: Props) {
       };
       setXAiStatus(connecting);
       await api.openExternalUrl(login.authUrl);
-      setProvidersMessage("Waiting for xAI / Grok browser confirmation...");
+      setProvidersMessage(messages().settings.pane.waitingBrowserXai);
     } catch (err) {
       setProvidersMessage(err instanceof Error ? err.message : String(err));
       void loadXAiStatus();
@@ -1533,7 +1535,7 @@ export function SettingsPane({ workspacePath }: Props) {
     setProvidersMessage(null);
     try {
       setXAiStatus(await api.disconnectXAiProvider());
-      setProvidersMessage("Disconnected");
+      setProvidersMessage(messages().settings.pane.disconnected);
       void loadConfiguredProviders();
       window.dispatchEvent(new CustomEvent(PROVIDERS_CHANGED_EVENT));
     } catch (err) {
@@ -1555,7 +1557,7 @@ export function SettingsPane({ workspacePath }: Props) {
       };
       setKimiStatus(connecting);
       await api.openExternalUrl(login.authUrl);
-      setProvidersMessage(`Waiting for browser confirmation (${login.userCode})...`);
+      setProvidersMessage(messages().settings.pane.waitingBrowserCode(login.userCode));
     } catch (err) {
       setProvidersMessage(err instanceof Error ? err.message : String(err));
       void loadKimiStatus();
@@ -1581,7 +1583,7 @@ export function SettingsPane({ workspacePath }: Props) {
     setProvidersMessage(null);
     try {
       setKimiStatus(await api.disconnectKimiProvider());
-      setProvidersMessage("Disconnected");
+      setProvidersMessage(messages().settings.pane.disconnected);
       void loadConfiguredProviders();
       window.dispatchEvent(new CustomEvent(PROVIDERS_CHANGED_EVENT));
     } catch (err) {
@@ -1596,7 +1598,7 @@ export function SettingsPane({ workspacePath }: Props) {
     setProvidersMessage(null);
     try {
       setMistralStatus(await api.disconnectMistralProvider());
-      setProvidersMessage("Disconnected");
+      setProvidersMessage(messages().settings.pane.disconnected);
       void loadConfiguredProviders();
       window.dispatchEvent(new CustomEvent(PROVIDERS_CHANGED_EVENT));
     } catch (err) {
@@ -1611,7 +1613,7 @@ export function SettingsPane({ workspacePath }: Props) {
     setProvidersMessage(null);
     try {
       setOpenRouterStatus(await api.disconnectOpenRouterProvider());
-      setProvidersMessage("Disconnected");
+      setProvidersMessage(messages().settings.pane.disconnected);
       void loadConfiguredProviders();
       window.dispatchEvent(new CustomEvent(PROVIDERS_CHANGED_EVENT));
     } catch (err) {
@@ -1643,7 +1645,7 @@ export function SettingsPane({ workspacePath }: Props) {
       setProbes(nextProbes);
       const failures = nextProbes.filter((probe) => probe.enabled && !probe.ok).length;
       if (failures) {
-        setStatus(`${failures} server${failures === 1 ? "" : "s"} failed`);
+        setStatus(messages().settings.pane.serversFailed(failures));
       }
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
@@ -1680,8 +1682,8 @@ export function SettingsPane({ workspacePath }: Props) {
         const failures = nextProbes.filter((probe) => probe.enabled && !probe.ok).length;
         setStatus(
           failures
-            ? `${failures} server${failures === 1 ? "" : "s"} failed`
-            : "Saved",
+            ? messages().settings.pane.serversFailed(failures)
+: messages().common.saved,
         );
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
@@ -1962,7 +1964,7 @@ export function SettingsPane({ workspacePath }: Props) {
         if (current && saved.some((skill) => skill.name === current)) return current;
         return saved[0]?.name ?? null;
       });
-      setSkillsStatus("Saved");
+      setSkillsStatus(messages().common.saved);
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       setSkillsError(message);
@@ -2009,7 +2011,7 @@ export function SettingsPane({ workspacePath }: Props) {
           if (current !== skill.name) return current;
           return nextSkills[0]?.name ?? null;
         });
-        setSkillsStatus("Deleted");
+        setSkillsStatus(messages().settings.pane.skillDeleted);
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
         setSkillsError(message);
@@ -2040,7 +2042,7 @@ export function SettingsPane({ workspacePath }: Props) {
       setSkills(refreshed);
       setSavedSkillsJson(skillsFingerprint(refreshed));
       setSelectedSkillName(baseName);
-      setSkillsStatus("Created");
+      setSkillsStatus(messages().settings.pane.skillCreated);
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       setSkillsError(message);
@@ -2060,7 +2062,7 @@ export function SettingsPane({ workspacePath }: Props) {
         const refreshed = (await api.listInstalledSkills(workspacePath)).filter((skill) => !skill.repositoryId);
         setSkills(refreshed);
         setSavedSkillsJson(skillsFingerprint(refreshed));
-        setSkillsStatus("Saved");
+        setSkillsStatus(messages().common.saved);
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
         setSkillsError(message);
@@ -2093,7 +2095,7 @@ export function SettingsPane({ workspacePath }: Props) {
         }
         return saved.agents[0]?.id ?? null;
       });
-      setSubAgentsStatus("Saved");
+      setSubAgentsStatus(messages().common.saved);
     } catch (err) {
       setSubAgentsStatus(err instanceof Error ? err.message : String(err));
     } finally {
@@ -2181,7 +2183,7 @@ export function SettingsPane({ workspacePath }: Props) {
 
   return (
     <div className="settings-pane">
-      <nav className="settings-pane__nav" aria-label="Settings sections">
+      <nav className="settings-pane__nav" aria-label={t.settings.nav.sections}>
         <button
           type="button"
           className="settings-pane__nav-item"
@@ -2194,7 +2196,7 @@ export function SettingsPane({ workspacePath }: Props) {
             height={15}
             className="settings-pane__nav-icon"
           />
-          <span className="settings-pane__nav-label">About</span>
+          <span className="settings-pane__nav-label">{t.settings.nav.about}</span>
           <span className="settings-pane__nav-count" />
         </button>
         <button
@@ -2209,7 +2211,7 @@ export function SettingsPane({ workspacePath }: Props) {
             height={15}
             className="settings-pane__nav-icon"
           />
-          <span className="settings-pane__nav-label">Providers</span>
+          <span className="settings-pane__nav-label">{t.settings.nav.providers}</span>
           <span className="settings-pane__nav-count">
             {configuredProviders.length}
           </span>
@@ -2221,7 +2223,7 @@ export function SettingsPane({ workspacePath }: Props) {
           onClick={() => setSection("tools")}
         >
           <WrenchIcon size={15} className="settings-pane__nav-icon" />
-          <span className="settings-pane__nav-label">Tools</span>
+          <span className="settings-pane__nav-label">{t.settings.nav.tools}</span>
           <span className="settings-pane__nav-count">
             {toolSettings?.tools.length ?? "·"}
           </span>
@@ -2238,7 +2240,7 @@ export function SettingsPane({ workspacePath }: Props) {
             height={15}
             className="settings-pane__nav-icon"
           />
-          <span className="settings-pane__nav-label">Database</span>
+          <span className="settings-pane__nav-label">{t.settings.nav.database}</span>
           <span className="settings-pane__nav-count">
             {databaseLoading && savedDatabaseJson === "" ? "·" : activeDatabaseSourceCount}
           </span>
@@ -2255,7 +2257,7 @@ export function SettingsPane({ workspacePath }: Props) {
             height={15}
             className="settings-pane__nav-icon"
           />
-          <span className="settings-pane__nav-label">Prod</span>
+          <span className="settings-pane__nav-label">{t.settings.nav.prod}</span>
           <span className="settings-pane__nav-count">
             {prodLoading ? "·" : activeProdProviderCount}
           </span>
@@ -2267,7 +2269,7 @@ export function SettingsPane({ workspacePath }: Props) {
           onClick={() => setSection("typesafe")}
         >
           <Icon icon="solar:bolt-circle-linear" width={15} height={15} className="settings-pane__nav-icon" />
-          <span className="settings-pane__nav-label">TypeSafe</span>
+          <span className="settings-pane__nav-label">{t.settings.nav.typeSafe}</span>
           <span className="settings-pane__nav-count">{typeSafeLoading ? "·" : typeSafeSettings?.hasToken ? 1 : 0}</span>
         </button>
         <button
@@ -2282,7 +2284,7 @@ export function SettingsPane({ workspacePath }: Props) {
             height={15}
             className="settings-pane__nav-icon"
           />
-          <span className="settings-pane__nav-label">MCP</span>
+          <span className="settings-pane__nav-label">{t.settings.nav.mcp}</span>
           <span className="settings-pane__nav-count">{settings.servers.length}</span>
         </button>
         <button
@@ -2297,7 +2299,7 @@ export function SettingsPane({ workspacePath }: Props) {
             height={15}
             className="settings-pane__nav-icon"
           />
-          <span className="settings-pane__nav-label">Skills</span>
+          <span className="settings-pane__nav-label">{t.settings.nav.skills}</span>
           <span className="settings-pane__nav-count">{skills?.length ?? "·"}</span>
         </button>
         <button
@@ -2312,7 +2314,7 @@ export function SettingsPane({ workspacePath }: Props) {
             height={15}
             className="settings-pane__nav-icon"
           />
-          <span className="settings-pane__nav-label">Python persistant</span>
+          <span className="settings-pane__nav-label">{t.settings.nav.python}</span>
           <span className="settings-pane__nav-count" />
         </button>
         <button
@@ -2327,14 +2329,14 @@ export function SettingsPane({ workspacePath }: Props) {
             height={15}
             className="settings-pane__nav-icon"
           />
-          <span className="settings-pane__nav-label">IDE hooks</span>
+          <span className="settings-pane__nav-label">{t.settings.nav.hooks}</span>
           <span className="settings-pane__nav-count" />
         </button>
         <button
           type="button"
           className="settings-pane__nav-item"
           data-active={section === "modelStats" ? "true" : "false"}
-          title="Performance des modèles"
+          title={t.settings.nav.performanceTitle}
           onClick={() => setSection("modelStats")}
         >
           <Icon
@@ -2343,7 +2345,7 @@ export function SettingsPane({ workspacePath }: Props) {
             height={15}
             className="settings-pane__nav-icon"
           />
-          <span className="settings-pane__nav-label">Performance</span>
+          <span className="settings-pane__nav-label">{t.settings.nav.performance}</span>
           <span className="settings-pane__nav-count" />
         </button>
         <button
@@ -2358,7 +2360,7 @@ export function SettingsPane({ workspacePath }: Props) {
             height={15}
             className="settings-pane__nav-icon"
           />
-          <span className="settings-pane__nav-label">Claaky</span>
+          <span className="settings-pane__nav-label">{t.settings.nav.claaky}</span>
           <span className="settings-pane__nav-count" />
         </button>
         <button
@@ -2373,7 +2375,7 @@ export function SettingsPane({ workspacePath }: Props) {
             height={15}
             className="settings-pane__nav-icon"
           />
-          <span className="settings-pane__nav-label">Embeddings</span>
+          <span className="settings-pane__nav-label">{t.settings.nav.embeddings}</span>
           <span className="settings-pane__nav-count">
             {embeddingLoading ? "·" : `${activeEmbeddingCount}/7`}
           </span>
@@ -2390,7 +2392,7 @@ export function SettingsPane({ workspacePath }: Props) {
             height={15}
             className="settings-pane__nav-icon"
           />
-          <span className="settings-pane__nav-label">Agents</span>
+          <span className="settings-pane__nav-label">{t.settings.nav.agents}</span>
           <span className="settings-pane__nav-count">
             {subAgentSettings.agents.length}
           </span>
@@ -2634,6 +2636,7 @@ export function SettingsPane({ workspacePath }: Props) {
 // ---- About section -----------------------------------------------------
 
 function AboutSection() {
+  const t = useT();
   return (
     <div className="settings-pane__body settings-pane__body--about">
       <LanguagePicker />
@@ -2647,13 +2650,10 @@ function AboutSection() {
       </div>
 
       <p className="settings-pane__about-line">
-        Claake Code is a flexible AI coding harness. You shape it: tweak the description of
-        every tool, turn the ones you don&apos;t need off, and the assistant only sees
-        what you keep.
+        {t.settings.about.blurb1}
       </p>
       <p className="settings-pane__about-line">
-        Run it minimal with a couple of tools, or unlock the full set : shell, search,
-        MCP, web, images, sub-agents. Multi-provider by default.
+        {t.settings.about.blurb2}
       </p>
 
       <div className="settings-pane__about-links">
@@ -2692,6 +2692,7 @@ type UpdateCheckState =
 /// Manual "Check for updates" control. Unlike the silent background poll in
 /// <UpdateBadge />, every outcome (up to date, available, error) is shown.
 function UpdateCheckPanel() {
+  const t = useT();
   const [version, setVersion] = useState<string | null>(null);
   const [state, setState] = useState<UpdateCheckState>({ kind: "idle" });
 
@@ -2732,7 +2733,7 @@ function UpdateCheckPanel() {
     <div className="settings-pane__about-update">
       <div className="settings-pane__about-update-row">
         <span className="settings-pane__about-update-version">
-          Version {version ?? "—"}
+          {t.settings.update.version(version ?? "—")}
         </span>
         <button
           type="button"
@@ -2746,18 +2747,18 @@ function UpdateCheckPanel() {
             height={13}
           />
           <span>
-            {state.kind === "checking" ? "Recherche…" : "Rechercher une mise à jour"}
+            {state.kind === "checking" ? t.settings.update.checking : t.settings.update.check}
           </span>
         </button>
       </div>
       {state.kind === "upToDate" ? (
         <p className="settings-pane__about-update-msg" data-tone="ok">
-          Claake Code est à jour.
+          {t.settings.update.upToDate}
         </p>
       ) : state.kind === "available" ? (
         <div className="settings-pane__about-update-row">
           <p className="settings-pane__about-update-msg" data-tone="accent">
-            Version {state.info.version} disponible.
+            {t.settings.update.available(state.info.version ?? "")}
           </p>
           <button
             type="button"
@@ -2765,12 +2766,12 @@ function UpdateCheckPanel() {
             onClick={onInstall}
           >
             <Icon icon="solar:download-linear" width={13} height={13} />
-            <span>Installer et redémarrer</span>
+            <span>{t.settings.update.install}</span>
           </button>
         </div>
       ) : state.kind === "error" ? (
         <p className="settings-pane__about-update-msg" data-tone="error">
-          Échec de la vérification : {state.message}
+          {t.settings.update.failed(state.message)}
         </p>
       ) : null}
     </div>
@@ -2858,20 +2859,21 @@ function ProvidersSection({
   onOpenRouterChanged,
   quotaRows,
 }: ProvidersSectionProps) {
+  const t = useT();
   return (
     <>
       <header className="settings-pane__header">
         <div className="settings-pane__header-text">
-          <h1 className="settings-pane__title">Providers</h1>
+          <h1 className="settings-pane__title">{t.settings.providers.title}</h1>
           <p className="settings-pane__subtitle">
-            Connect model providers for Claake Code.
+            {t.settings.providers.subtitle}
           </p>
         </div>
         <div className="settings-pane__actions">
           {message && (
             <span
               className="settings-pane__status"
-              data-tone={message === "Disconnected" ? "ok" : "pending"}
+              data-tone={message === messages().settings.pane.disconnected ? "ok" : "pending"}
             >
               {message}
             </span>
@@ -2883,7 +2885,7 @@ function ProvidersSection({
             disabled={loading || busy}
           >
             <Icon icon="solar:refresh-linear" width={13} height={13} />
-            <span>{loading ? "Refreshing…" : "Refresh"}</span>
+            <span>{loading ? t.settings.providers.refreshing : t.settings.providers.refresh}</span>
           </button>
         </div>
       </header>
@@ -2891,23 +2893,31 @@ function ProvidersSection({
       <div className="settings-pane__body settings-pane__body--providers">
         <section className="provider-quota" aria-labelledby="provider-quota-title">
           <div className="provider-quota__heading">
-            <h2 id="provider-quota-title">Rate limit remaining</h2>
-            <p>Anthropic values are from the latest official Messages response observed. They describe enforced rate limits, not plan balances. No usage is estimated.</p>
+            <h2 id="provider-quota-title">{t.settings.providers.quotaTitle}</h2>
+            <p>{t.settings.providers.quotaNote}</p>
           </div>
-          {quotaRows.length === 0 && <p className="provider-quota__unavailable">No configured providers.</p>}
+          {quotaRows.length === 0 && <p className="provider-quota__unavailable">{t.settings.providers.noProviders}</p>}
           {quotaRows.map(({ provider, available, observation }) => (
             <div className="provider-quota__row" key={provider}>
               <span>{provider}</span>
               <span className="provider-quota__unavailable">{available && observation
-                ? `${provider}: requests ${observation.requestsRemaining ?? "—"}; input tokens ${observation.inputTokensRemaining ?? "—"}; output tokens ${observation.outputTokensRemaining ?? "—"}${observation.observedAt ? ` (observed ${new Date(Number(observation.observedAt) * 1000).toLocaleString()})` : ""}`
-                : "Unavailable — no live quota observation available"}</span>
+                ? t.settings.providers.quotaLine(
+                    provider,
+                    String(observation.requestsRemaining ?? "—"),
+                    String(observation.inputTokensRemaining ?? "—"),
+                    String(observation.outputTokensRemaining ?? "—"),
+                    observation.observedAt
+                      ? new Date(Number(observation.observedAt) * 1000).toLocaleString()
+                      : null,
+                  )
+                : t.settings.providers.quotaUnavailable}</span>
             </div>
           ))}
         </section>
         <ProviderCard
           name="Anthropic"
           icon="simple-icons:anthropic"
-          description="Use OAuth to connect your Claude account for Anthropic models."
+          description={t.settings.providers.anthropicDesc}
           status={anthropicStatus}
           connectedMeta={["Claude OAuth"]}
           loading={loading}
@@ -2919,10 +2929,10 @@ function ProvidersSection({
         <ProviderCard
           name="OpenAI"
           icon="simple-icons:openai"
-          description="Use OAuth to connect your ChatGPT account for OpenAI models."
+          description={t.settings.providers.openaiDesc}
           status={openAiStatus}
           connectedMeta={[
-            openAiStatus?.email || "Signed in",
+            openAiStatus?.email || t.settings.providers.signedIn,
             openAiStatus?.planType ?? null,
           ]}
           loading={loading}
@@ -2934,13 +2944,13 @@ function ProvidersSection({
         <ProviderCard
           name="Google"
           icon="simple-icons:google"
-          description="Use OAuth to connect your Google account for Gemini models."
+          description={t.settings.providers.googleDesc}
           status={googleStatus}
           connectedMeta={[
-            googleStatus?.email || "Signed in",
+            googleStatus?.email || t.settings.providers.signedIn,
             googleStatus?.userTier ?? null,
             googleStatus?.projectId
-              ? `Project ${googleStatus.projectId}`
+              ? t.settings.providers.project(googleStatus.projectId)
               : null,
           ]}
           loading={loading}
@@ -2952,10 +2962,10 @@ function ProvidersSection({
         <ProviderCard
           name="xAI Composer"
           icon="simple-icons:x"
-          description="Connect your xAI / Grok account to use Composer 2.5 via your subscription, not a classic xAI API key."
+          description={t.settings.providers.xaiDesc}
           status={xAiStatus}
           connectedMeta={[
-            xAiStatus?.email || "xAI / Grok signed in",
+            xAiStatus?.email || t.settings.providers.xaiSignedIn,
             xAiStatus?.subscriptionType ?? null,
             "Composer 2.5",
           ]}
@@ -2968,7 +2978,7 @@ function ProvidersSection({
         <ProviderCard
           name="Kimi"
           icon="local:kimi"
-          description="Use OAuth to connect your Kimi account for Kimi K2.7 Code."
+          description={t.settings.providers.kimiDesc}
           status={kimiStatus}
           connectedMeta={["Kimi OAuth"]}
           loading={loading}
@@ -3035,17 +3045,18 @@ function ProviderCard({
   onCancel,
   onDisconnect,
 }: ProviderCardProps) {
+  const t = useT();
   const state = status?.connectionState ?? "disconnected";
   const connected = Boolean(status?.connected);
   const connecting = state === "connecting";
   const error = state === "error" ? status?.error : null;
   const statusLabel = connecting
-    ? "Connecting"
-    : connected
-      ? "Connected"
-      : state === "error"
-        ? "Needs attention"
-        : "Not connected";
+    ? t.settings.providers.connecting
+: connected
+? t.settings.providers.connected
+: state === "error"
+? t.settings.providers.needsAttention
+: t.settings.providers.notConnected;
   const statusTone = connecting
     ? "pending"
     : connected
@@ -3089,7 +3100,7 @@ function ProviderCard({
             disabled={busy}
           >
             <Icon icon="solar:close-circle-linear" width={13} height={13} />
-            <span>Cancel</span>
+            <span>{t.common.cancel}</span>
           </button>
         ) : connected ? (
           <button
@@ -3099,7 +3110,7 @@ function ProviderCard({
             disabled={busy}
           >
             <Icon icon="solar:logout-2-linear" width={13} height={13} />
-            <span>{busy ? "Disconnecting..." : "Disconnect"}</span>
+            <span>{busy ? t.settings.providers.disconnecting : t.common.disconnect}</span>
           </button>
         ) : (
           <button
@@ -3114,7 +3125,7 @@ function ProviderCard({
               width={13}
               height={13}
             />
-            <span>{busy ? "Opening..." : "Connect"}</span>
+            <span>{busy ? t.settings.providers.opening : t.common.connect}</span>
           </button>
         )}
       </div>
@@ -3143,6 +3154,7 @@ function MistralProviderCard({
   onStatusChange,
   onModelsChange,
 }: MistralProviderCardProps) {
+  const t = useT();
   const [apiKey, setApiKey] = useState("");
   const [validating, setValidating] = useState(false);
   const [validationError, setValidationError] = useState<string | null>(null);
@@ -3154,12 +3166,12 @@ function MistralProviderCard({
   const connected = Boolean(status?.connected);
   const error = validationError ?? (state === "error" ? status?.error : null);
   const statusLabel = validating
-    ? "Validating"
+    ? t.settings.providers.validating
     : connected
-      ? "Connected"
+      ? t.settings.providers.connected
       : error
-        ? "Needs attention"
-        : "Not connected";
+        ? t.settings.providers.needsAttention
+        : t.settings.providers.notConnected;
   const statusTone = validating
     ? "pending"
     : connected
@@ -3170,13 +3182,13 @@ function MistralProviderCard({
   const meta = useMemo(() => {
     if (!connected) return [] as string[];
     const modelCount = models.filter((m) => !m.deprecated).length;
-    const modelLabel = modelCount > 0 ? `${modelCount} models` : null;
+    const modelLabel = modelCount > 0 ? t.settings.providers.modelCount(modelCount) : null;
     if (status?.authMode === "oauth") return ["Mistral OAuth", ...(modelLabel ? [modelLabel] : [])];
     return [
-      status?.keyPreview ? `API key ${status.keyPreview}` : "API key",
+      status?.keyPreview ? t.settings.providers.apiKeyPreview(status.keyPreview) : t.settings.providers.apiKey,
       ...(modelLabel ? [modelLabel] : []),
     ];
-  }, [connected, models, status?.authMode, status?.keyPreview]);
+  }, [connected, models, status?.authMode, status?.keyPreview, t]);
 
   useEffect(() => {
     const key = apiKey.trim();
@@ -3246,8 +3258,7 @@ function MistralProviderCard({
             </span>
           </div>
           <p>
-            Click <strong>Connect</strong> to open the Mistral console, copy an API key, then
-            paste it below.
+            {t.settings.providers.mistralIntro1}<strong>{t.common.connect}</strong>{t.settings.providers.mistralIntro2}
           </p>
           {connected && meta.length > 0 && (
             <div className="settings-pane__provider-meta">
@@ -3262,7 +3273,7 @@ function MistralProviderCard({
                 htmlFor="mistral-api-key"
                 className="settings-pane__provider-apikey-label"
               >
-                Paste your Mistral API key
+                {t.settings.providers.pasteMistralKey}
               </label>
               <input
                 id="mistral-api-key"
@@ -3276,7 +3287,7 @@ function MistralProviderCard({
                 className="settings-pane__input"
               />
               {validating && (
-                <div className="settings-pane__provider-hint">Validating API key…</div>
+                <div className="settings-pane__provider-hint">{t.settings.providers.validatingKey}</div>
               )}
             </div>
           )}
@@ -3293,7 +3304,7 @@ function MistralProviderCard({
               disabled={busy || refreshing}
             >
               <Icon icon="solar:refresh-linear" width={13} height={13} />
-              <span>{refreshing ? "Refreshing…" : "Refresh models"}</span>
+              <span>{refreshing ? t.settings.providers.refreshing : t.settings.providers.refreshModels}</span>
             </button>
             <button
               type="button"
@@ -3302,7 +3313,7 @@ function MistralProviderCard({
               disabled={busy}
             >
               <Icon icon="solar:logout-2-linear" width={13} height={13} />
-              <span>{busy ? "Disconnecting..." : "Disconnect"}</span>
+              <span>{busy ? t.settings.providers.disconnecting : t.common.disconnect}</span>
             </button>
           </>
         ) : (
@@ -3318,7 +3329,7 @@ function MistralProviderCard({
               width={13}
               height={13}
             />
-            <span>{openingConsole ? "Opening…" : "Connect"}</span>
+            <span>{openingConsole ? t.settings.providers.openingEllipsis : t.common.connect}</span>
           </button>
         )}
       </div>
@@ -3347,6 +3358,7 @@ function OpenRouterProviderCard({
   onModelsChange,
   onChanged,
 }: OpenRouterProviderCardProps) {
+  const t = useT();
   const [apiKey, setApiKey] = useState("");
   const [revealed, setRevealed] = useState(false);
   const [validating, setValidating] = useState(false);
@@ -3375,12 +3387,12 @@ function OpenRouterProviderCard({
   const connecting = state === "connecting";
   const error = validationError ?? (state === "error" ? displayStatus.error : null);
   const statusLabel = connecting
-    ? "Connecting"
-    : connected
-      ? "Connected"
-      : state === "error"
-        ? "Needs attention"
-        : "Not connected";
+    ? t.settings.providers.connecting
+: connected
+? t.settings.providers.connected
+: state === "error"
+? t.settings.providers.needsAttention
+: t.settings.providers.notConnected;
   const statusTone = connecting
     ? "pending"
     : connected
@@ -3519,19 +3531,19 @@ function OpenRouterProviderCard({
               {statusLabel}
             </span>
           </div>
-          <p>Use any OpenRouter model with your own API key.</p>
+          <p>{t.settings.providers.openRouterDesc}</p>
           {error && <div className="settings-pane__provider-error">{error}</div>}
         </div>
       </div>
 
       <div className="settings-pane__provider-detail">
         <label className="settings-pane__tool-credential">
-          <span className="settings-pane__tool-credential-label">API key</span>
+          <span className="settings-pane__tool-credential-label">{t.settings.providers.apiKey}</span>
           <div className="settings-pane__tool-credential-field">
             <input
               type={revealed ? "text" : "password"}
               value={apiKey}
-              placeholder={connected ? displayStatus.keyPreview ?? "Key saved" : "sk-or-..."}
+              placeholder={connected ? displayStatus.keyPreview ?? t.settings.providers.keySaved : "sk-or-..."}
               onChange={(event) => setApiKey(event.target.value)}
               autoComplete="off"
               spellCheck={false}
@@ -3541,8 +3553,8 @@ function OpenRouterProviderCard({
                 type="button"
                 className="settings-pane__icon-btn"
                 onClick={() => setRevealed((value) => !value)}
-                title={revealed ? "Hide key" : "Show key"}
-                aria-label={revealed ? "Hide key" : "Show key"}
+                title={revealed ? t.settings.keys.hideKey : t.settings.keys.showKey}
+                aria-label={revealed ? t.settings.keys.hideKey : t.settings.keys.showKey}
               >
                 <Icon
                   icon={revealed ? "solar:eye-closed-linear" : "solar:eye-linear"}
@@ -3556,8 +3568,8 @@ function OpenRouterProviderCard({
                   className="settings-pane__icon-btn"
                   onClick={onDisconnect}
                   disabled={busy}
-                  title="Remove API key"
-                  aria-label="Remove API key"
+                  title={t.settings.keys.removeApiKey}
+                  aria-label={t.settings.keys.removeApiKey}
                 >
                   <Icon icon="solar:trash-bin-trash-linear" width={13} height={13} />
                 </button>
@@ -3567,13 +3579,13 @@ function OpenRouterProviderCard({
         </label>
 
         <label className="settings-pane__tool-credential">
-          <span className="settings-pane__tool-credential-label">Search</span>
+          <span className="settings-pane__tool-credential-label">{t.common.search}</span>
           <div className="settings-pane__tool-credential-field">
             <input
               type="text"
               value={query}
               disabled={!searchEnabled}
-              placeholder={searchEnabled ? "Type a model name…" : "Save a valid key first"}
+              placeholder={searchEnabled ? t.settings.providers.typeModelName : t.settings.providers.saveKeyFirst}
               onChange={(event) => setQuery(event.target.value)}
             />
           </div>
@@ -3582,11 +3594,11 @@ function OpenRouterProviderCard({
         {searchEnabled && query.trim() !== "" && (
           <div className="settings-pane__openrouter-results" aria-live="polite">
             {searching ? (
-              <div className="settings-pane__openrouter-hint">Searching…</div>
+              <div className="settings-pane__openrouter-hint">{t.settings.providers.searching}</div>
             ) : searchError ? (
               <div className="settings-pane__provider-error">{searchError}</div>
             ) : results.length === 0 ? (
-              <div className="settings-pane__openrouter-hint">No matching model.</div>
+              <div className="settings-pane__openrouter-hint">{t.settings.providers.noMatch}</div>
             ) : (
               results.map((model) => {
                 const added = modelIds.has(model.id);
@@ -3595,7 +3607,7 @@ function OpenRouterProviderCard({
                   <div key={model.id} className="settings-pane__openrouter-row">
                     <span title={model.id}>{label}</span>
                     {added ? (
-                      <span className="settings-pane__openrouter-added">Added</span>
+                      <span className="settings-pane__openrouter-added">{t.settings.providers.added}</span>
                     ) : (
                       <button
                         type="button"
@@ -3604,7 +3616,7 @@ function OpenRouterProviderCard({
                         disabled={mutatingModelId === model.id}
                       >
                         <Icon icon="solar:add-circle-linear" width={13} height={13} />
-                        <span>{mutatingModelId === model.id ? "Adding…" : "Add"}</span>
+                        <span>{mutatingModelId === model.id ? t.settings.providers.adding : t.common.add}</span>
                       </button>
                     )}
                   </div>
@@ -3626,8 +3638,8 @@ function OpenRouterProviderCard({
                     className="settings-pane__icon-btn"
                     onClick={() => void removeModel(model.id)}
                     disabled={mutatingModelId === model.id}
-                    title="Remove model"
-                    aria-label={`Remove ${label}`}
+                    title={t.settings.providers.removeModel}
+                    aria-label={t.settings.providers.removeLabel(label)}
                   >
                     <Icon icon="solar:trash-bin-trash-linear" width={13} height={13} />
                   </button>
@@ -3662,10 +3674,7 @@ type ToolsSectionProps = {
   openAiStatus: OpenAiProviderStatus | null;
 };
 
-const TOOL_GROUPS = [
-  { id: "main", label: "Main Agent" },
-  { id: "swarm", label: "Swarm Agents" },
-] as const;
+const TOOL_GROUPS = [{ id: "main" }, { id: "swarm" }] as const;
 
 type ToolGroupId = (typeof TOOL_GROUPS)[number]["id"];
 
@@ -3676,6 +3685,7 @@ const SWARM_TOOL_NAMES = new Set([
 
 /** Lot E3: per-project command run after the agent edits files; its errors are shown to the model. */
 function VerifyCommandField({ workspacePath }: { workspacePath: string }) {
+  const t = useT();
   const [command, setCommand] = useState("");
   const [saved, setSaved] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -3700,20 +3710,19 @@ function VerifyCommandField({ workspacePath }: { workspacePath: string }) {
   return (
     <section className="settings-pane__tool-group">
       <label>
-        Vérification après édition (ce projet){" "}
+        {t.settings.verify.label}{" "}
         <input
           type="text"
           value={command}
           onChange={(e) => setCommand(e.target.value)}
-          placeholder="ex. : cargo check, npx tsc --noEmit"
+          placeholder={t.settings.verify.placeholder}
         />
       </label>{" "}
       <button type="button" className="settings-pane__btn" onClick={() => void save()} disabled={command.trim() === saved}>
-        Enregistrer
+                {t.common.save}
       </button>
       <p className="settings-pane__subtitle">
-        Lancée après chaque série d'outils où l'agent a modifié un fichier (120 s max). Si elle échoue, sa
-        sortie est montrée au modèle. Vide : aucune vérification.
+        {t.settings.verify.help}
       </p>
       {error && <p role="alert">{error}</p>}
     </section>
@@ -3722,6 +3731,7 @@ function VerifyCommandField({ workspacePath }: { workspacePath: string }) {
 
 /** Lot A2a: write sandbox of the bash/python tools (macOS). Saved on click. */
 function SandboxToggle() {
+  const t = useT();
   const [enabled, setEnabled] = useState(true);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
@@ -3741,12 +3751,10 @@ function SandboxToggle() {
     <section className="settings-pane__tool-group">
       <label>
         <input type="checkbox" checked={enabled} onChange={(e) => void toggle(e.target.checked)} />{" "}
-        Isoler bash et python (macOS ; Linux si bwrap est installé)
+        {t.settings.sandbox.label}
       </label>
       <p className="settings-pane__subtitle">
-        Les commandes ne peuvent écrire que dans le projet, les dossiers temporaires et les caches
-        (~/.cargo, ~/.npm, ~/.cache, ~/Library/Caches). La lecture et le réseau ne sont pas limités.
-        Appliqué à la prochaine commande.
+        {t.settings.sandbox.help}
       </p>
       {error && <p role="alert">{error}</p>}
     </section>
@@ -3772,6 +3780,7 @@ function ToolsSection({
   onLinkupApiKeyChange,
   openAiStatus,
 }: ToolsSectionProps & { workspacePath: string }) {
+  const t = useT();
   const tools = settings?.tools ?? [];
   const planModePrompt = settings?.planModePrompt ?? "";
   const defaultPlanModePrompt = settings?.defaultPlanModePrompt ?? "";
@@ -3804,16 +3813,16 @@ function ToolsSection({
     <>
       <header className="settings-pane__header">
         <div className="settings-pane__header-text">
-          <h1 className="settings-pane__title">Tools</h1>
+          <h1 className="settings-pane__title">{t.settings.tools.title}</h1>
           <p className="settings-pane__subtitle">
-            {loading ? "Loading…" : `${enabledCount}/${tools.length} enabled`}
+            {loading ? t.common.loading : t.settings.tools.enabledCount(enabledCount, tools.length)}
           </p>
         </div>
         <div className="settings-pane__actions">
           {status && (
             <span
               className="settings-pane__status"
-              data-tone={status === "Saved" || status === "Deleted" ? "ok" : "error"}
+              data-tone={status === t.common.saved || status === t.settings.pane.skillDeleted ? "ok" : "error"}
             >
               {status}
             </span>
@@ -3825,7 +3834,7 @@ function ToolsSection({
             disabled={loading || saving || tools.length === 0}
           >
             <Icon icon={enabledCount === 0 ? "solar:check-square-linear" : "solar:minus-square-linear"} width={13} height={13} />
-            <span>{enabledCount === 0 ? "Select all" : "Deselect all"}</span>
+            <span>{enabledCount === 0 ? t.settings.tools.selectAll : t.settings.tools.deselectAll}</span>
           </button>
           <button
             type="button"
@@ -3839,7 +3848,7 @@ function ToolsSection({
               width={13}
               height={13}
             />
-            <span>{saving ? "Saving…" : "Save"}</span>
+            <span>{saving ? t.common.saving : t.common.save}</span>
           </button>
         </div>
       </header>
@@ -3850,9 +3859,9 @@ function ToolsSection({
           <VerifyCommandField workspacePath={workspacePath} />
           <section className="settings-pane__tool-group">
             <div className="settings-pane__tool-group-head">
-              <h2>Plan mode prompt</h2>
+              <h2>{t.settings.tools.planPromptTitle}</h2>
               <span>
-                {planModePrompt === defaultPlanModePrompt ? "Default" : "Custom"}
+                {planModePrompt === defaultPlanModePrompt ? t.settings.tools.default : t.settings.tools.custom}
               </span>
             </div>
             <PlanModePromptSettingsItem
@@ -3864,12 +3873,12 @@ function ToolsSection({
           {hasImageTool && (
             <section className="settings-pane__tool-group">
               <div className="settings-pane__tool-group-head">
-                <h2>Image generation</h2>
+                <h2>{t.settings.tools.imageGeneration}</h2>
               </div>
               <div
                 className="settings-pane__tool-provider-switch"
                 role="group"
-                aria-label="Image provider"
+                aria-label={t.settings.tools.imageProvider}
               >
                 <button
                   type="button"
@@ -3893,12 +3902,13 @@ function ToolsSection({
                 >
                   <div className="settings-pane__tool-toggle-text">
                     <span className="settings-pane__tool-toggle-label">
-                      Use OpenAI subscription
+                      {t.settings.tools.useSubscription}
+
                     </span>
                     <span className="settings-pane__tool-toggle-hint">
                       {openAiConnected
-                        ? "Authenticate image requests with your connected OpenAI account instead of an API key."
-                        : "Connect OpenAI in Settings → Providers to use your subscription."}
+                        ? t.settings.tools.subscriptionHintOn
+: t.settings.tools.subscriptionHintOff}
                     </span>
                   </div>
                   <button
@@ -3908,8 +3918,8 @@ function ToolsSection({
                     aria-checked={subscriptionActive}
                     aria-label={
                       subscriptionActive
-                        ? "Disable OpenAI subscription mode"
-                        : "Enable OpenAI subscription mode"
+                        ? t.settings.tools.disableSubscription
+: t.settings.tools.enableSubscription
                     }
                     data-on={subscriptionActive ? "true" : "false"}
                     disabled={!openAiConnected}
@@ -3925,8 +3935,8 @@ function ToolsSection({
                 <ApiKeyField
                   label={
                     imageProvider === "nanoBanana2"
-                      ? "Gemini API key"
-                      : "OpenAI API key"
+                      ? t.settings.tools.geminiKey
+: t.settings.tools.openaiKey
                   }
                   value={activeImageKey}
                   placeholder={imageProvider === "nanoBanana2" ? "AIza..." : "sk-..."}
@@ -3942,19 +3952,20 @@ function ToolsSection({
           {hasWebSearchTool && (
             <section className="settings-pane__tool-group">
               <div className="settings-pane__tool-group-head">
-                <h2>Web search</h2>
+                <h2>{t.settings.tools.webSearch}</h2>
               </div>
               <div
                 className="settings-pane__tool-provider-switch"
                 role="group"
-                aria-label="Web search provider"
+                aria-label={t.settings.tools.webSearchProvider}
               >
                 <button
                   type="button"
                   data-active={webSearchProvider === "classic" ? "true" : "false"}
                   onClick={() => onWebSearchProviderChange("classic")}
                 >
-                  Classic
+                  {t.settings.tools.classic}
+
                 </button>
                 <button
                   type="button"
@@ -3966,9 +3977,9 @@ function ToolsSection({
               </div>
               {webSearchProvider === "linkup" && (
                 <ApiKeyField
-                  label="LinkUp API key"
+                  label={t.settings.tools.linkupKey}
                   value={linkupApiKey}
-                  placeholder="linkup key"
+                  placeholder={t.settings.tools.linkupPlaceholder}
                   onChange={onLinkupApiKeyChange}
                 />
               )}
@@ -3977,7 +3988,7 @@ function ToolsSection({
           {groups.map((group) => (
             <section className="settings-pane__tool-group" key={group.id}>
               <div className="settings-pane__tool-group-head">
-                <h2>{group.label}</h2>
+                <h2>{group.id === "main" ? t.settings.tools.groupMain : t.settings.tools.groupSwarm}</h2>
                 <span>
                   {group.enabled}/{group.tools.length}
                 </span>
@@ -3996,7 +4007,7 @@ function ToolsSection({
           {!loading && tools.length === 0 && (
             <div className="settings-pane__empty settings-pane__empty--main">
               <WrenchIcon size={22} />
-              <span className="settings-pane__empty-title">No tools</span>
+              <span className="settings-pane__empty-title">{t.settings.tools.none}</span>
             </div>
           )}
         </div>
@@ -4018,6 +4029,7 @@ function PlanModePromptSettingsItem({
   defaultValue: string;
   onChange: (value: string) => void;
 }) {
+  const t = useT();
   const canReset = value !== defaultValue;
   const rows = Math.min(18, Math.max(10, value.split("\n").length + 1));
 
@@ -4029,15 +4041,15 @@ function PlanModePromptSettingsItem({
             <Icon icon="solar:document-text-linear" width={15} height={15} />
           </span>
           <span className="settings-pane__tool-config-label">
-            Prompt injected into Plan mode
+            {t.settings.tools.planInjected}
           </span>
         </span>
         <div className="settings-pane__tool-config-actions">
           <button
             type="button"
             className="settings-pane__icon-btn"
-            aria-label="Reset Plan mode prompt"
-            title="Reset prompt"
+            aria-label={t.settings.tools.resetPlan}
+            title={t.settings.tools.resetPrompt}
             disabled={!canReset}
             onClick={() => onChange(defaultValue)}
           >
@@ -4046,15 +4058,14 @@ function PlanModePromptSettingsItem({
         </div>
       </div>
       <p className="settings-pane__tool-config-help">
-        This text is appended to the system prompt only when the conversation is in
-        Plan mode.
+        {t.settings.tools.planHelp}
       </p>
       <textarea
         className="settings-pane__tool-config-desc settings-pane__tool-config-desc--prompt"
-        aria-label="Plan mode prompt"
+        aria-label={t.settings.tools.planPromptTitle}
         value={value}
         rows={rows}
-        placeholder="Plan mode instructions…"
+        placeholder={t.settings.tools.planPlaceholder}
         onChange={(event) => onChange(event.target.value)}
       />
     </div>
@@ -4068,6 +4079,7 @@ function ToolSettingsItem({
   tool: ToolConfig;
   onUpdate: (patch: Partial<ToolConfig>) => void;
 }) {
+  const t = useT();
   const canReset = tool.description !== tool.defaultDescription;
   const rows = Math.min(8, Math.max(3, tool.description.split("\n").length + 1));
 
@@ -4092,8 +4104,8 @@ function ToolSettingsItem({
           <button
             type="button"
             className="settings-pane__icon-btn"
-            aria-label={`Reset ${tool.name} description`}
-            title="Reset description"
+            aria-label={t.settings.tools.resetToolDesc(tool.name)}
+            title={t.settings.tools.resetDesc}
             disabled={!canReset}
             onClick={() => onUpdate({ description: tool.defaultDescription })}
           >
@@ -4104,7 +4116,7 @@ function ToolSettingsItem({
             className="settings-pane__switch"
             role="switch"
             aria-checked={tool.enabled}
-            aria-label={`${tool.enabled ? "Disable" : "Enable"} ${tool.name}`}
+            aria-label={t.settings.tools.toggleTool(tool.enabled, tool.name)}
             data-on={tool.enabled ? "true" : "false"}
             onClick={() => onUpdate({ enabled: !tool.enabled })}
           >
@@ -4114,14 +4126,14 @@ function ToolSettingsItem({
       </div>
       <div className="settings-pane__tool-config-head">
         <span className="settings-pane__tool-config-label">
-          Demander avant d'exécuter
+          {t.settings.tools.askBefore}
         </span>
         <button
           type="button"
           className="settings-pane__switch"
           role="switch"
           aria-checked={tool.requireApproval === true}
-          aria-label={`Demander avant d'exécuter ${tool.name}`}
+          aria-label={t.settings.tools.askBeforeTool(tool.name)}
           data-on={tool.requireApproval ? "true" : "false"}
           onClick={() => onUpdate({ requireApproval: !tool.requireApproval })}
         >
@@ -4130,7 +4142,7 @@ function ToolSettingsItem({
       </div>
       <textarea
         className="settings-pane__tool-config-desc"
-        aria-label={`${tool.name} description`}
+        aria-label={t.settings.tools.toolDescription(tool.name)}
         value={tool.description}
         rows={rows}
         onChange={(event) => onUpdate({ description: event.target.value })}
@@ -4200,6 +4212,7 @@ function McpSection({
   onDisconnectOAuth,
   onMount,
 }: McpSectionProps) {
+  const t = useT();
   const enabledCount = servers.filter((server) => server.enabled).length;
   const failedCount = probes.filter((probe) => probe.enabled && !probe.ok).length;
 
@@ -4207,13 +4220,13 @@ function McpSection({
     <>
       <header className="settings-pane__header">
         <div className="settings-pane__header-text">
-          <h1 className="settings-pane__title">MCP servers</h1>
+          <h1 className="settings-pane__title">{t.settings.mcp.title}</h1>
           <p className="settings-pane__subtitle">
             {loading
-              ? "Loading servers…"
-              : servers.length === 0
-                ? "Add servers in advanced config, then turn them on here."
-                : `${enabledCount}/${servers.length} enabled${failedCount ? ` · ${failedCount} need attention` : ""}`}
+              ? t.settings.mcp.loadingServers
+: servers.length === 0
+? t.settings.mcp.addHint
+: t.settings.mcp.summary(enabledCount, servers.length, failedCount)}
           </p>
         </div>
         <div className="settings-pane__actions">
@@ -4229,7 +4242,7 @@ function McpSection({
             disabled={loading}
           >
             <Icon icon="solar:code-square-linear" width={13} height={13} />
-            <span>{advancedOpen ? "Hide config" : "Advanced config"}</span>
+            <span>{advancedOpen ? t.settings.mcp.hideConfig : t.settings.mcp.advancedConfig}</span>
           </button>
           <button
             type="button"
@@ -4243,7 +4256,7 @@ function McpSection({
               width={13}
               height={13}
             />
-            <span>{saving ? "Checking…" : dirty ? "Save changes" : "Saved"}</span>
+            <span>{saving ? t.settings.mcp.checking : dirty ? t.settings.mcp.saveChanges : t.common.saved}</span>
           </button>
         </div>
       </header>
@@ -4251,9 +4264,9 @@ function McpSection({
       <div className="settings-pane__body settings-pane__body--mcp">
         <aside className="settings-pane__nav-list">
           <div className="settings-pane__nav-list-head">
-            <span>Servers</span>
+            <span>{t.settings.mcp.servers}</span>
             {probing && (
-              <span className="settings-pane__servers-meta">probing…</span>
+              <span className="settings-pane__servers-meta">{t.settings.mcp.probing}</span>
             )}
           </div>
           <div className="settings-pane__nav-list-items">
@@ -4263,7 +4276,7 @@ function McpSection({
               data-active="false"
               onClick={onAddServer}
               disabled={loading || saving || Boolean(parseError)}
-              title="Add a new MCP server"
+              title={t.settings.mcp.addNew}
             >
               <Icon
                 icon="solar:add-circle-linear"
@@ -4272,7 +4285,7 @@ function McpSection({
                 className="settings-pane__nav-list-item-glyph"
               />
               <span className="settings-pane__nav-list-item-name">
-                Add server
+                {t.settings.mcp.addServer}
               </span>
             </button>
             <div className="settings-pane__nav-list-divider" />
@@ -4292,7 +4305,7 @@ function McpSection({
                 : knownCount ?? null;
               const toggleDisabled =
                 loading || saving || Boolean(parseError);
-              const displayName = server.name || "Untitled";
+              const displayName = server.name || t.settings.mcp.untitled;
               return (
                 <div
                   key={server.id}
@@ -4317,8 +4330,8 @@ function McpSection({
                       <span
                         className="settings-pane__nav-list-item-count"
                         data-on={server.enabled ? "true" : "false"}
-                        title={`${toolCount} tool${toolCount === 1 ? "" : "s"}`}
-                        aria-label={`${toolCount} tool${toolCount === 1 ? "" : "s"}`}
+                        title={t.settings.mcp.toolCount(toolCount)}
+                        aria-label={t.settings.mcp.toolCount(toolCount)}
                       >
                         {toolCount}
                       </span>
@@ -4329,7 +4342,7 @@ function McpSection({
                     className="settings-pane__switch"
                     role="switch"
                     aria-checked={server.enabled}
-                    aria-label={`${server.enabled ? "Disable" : "Enable"} ${displayName}`}
+                    aria-label={t.settings.mcp.toggleServer(server.enabled, displayName)}
                     data-on={server.enabled ? "true" : "false"}
                     disabled={toggleDisabled}
                     onClick={(event) => {
@@ -4344,7 +4357,7 @@ function McpSection({
             })}
             {servers.length === 0 && (
               <div className="settings-pane__nav-list-empty">
-                No servers yet — add one in the raw config.
+                {t.settings.mcp.noServersYet}
               </div>
             )}
           </div>
@@ -4362,11 +4375,11 @@ function McpSection({
                   {dirty ? (
                     <span className="settings-pane__pill" data-tone="dirty">
                       <span className="settings-pane__pill-dot" />
-                      Unsaved
+                      {t.settings.mcp.unsaved}
                     </span>
                   ) : (
                     <span className="settings-pane__pill" data-tone="ok">
-                      Synced
+                      {t.settings.mcp.synced}
                     </span>
                   )}
                 </div>
@@ -4429,8 +4442,8 @@ function McpSection({
             <div className="settings-pane__empty-state">
               <Icon icon="solar:server-square-cloud-linear" width={18} height={18} />
               <div>
-                <strong>No MCP servers configured yet.</strong>
-                <span>Use Advanced config to paste an MCP server block.</span>
+                <strong>{t.settings.mcp.noneConfigured}</strong>
+                <span>{t.settings.mcp.noneHint}</span>
               </div>
             </div>
           )}
@@ -4471,6 +4484,7 @@ function ServerDetail({
   onCancelOAuth,
   onDisconnectOAuth,
 }: ServerDetailProps) {
+  const t = useT();
   const [expandedTools, setExpandedTools] = useState<Set<string>>(
     () => new Set<string>(),
   );
@@ -4501,15 +4515,15 @@ function ServerDetail({
         : "error";
   const statusLabel = !server.enabled
     ? knownToolCount != null
-      ? `${knownToolCount} tool${knownToolCount === 1 ? "" : "s"}`
-      : "disabled"
+      ? t.settings.mcp.toolCount(knownToolCount)
+      : t.settings.mcp.disabled
     : !probe
       ? probing
-        ? "probing…"
-        : "pending"
+        ? t.settings.mcp.probing
+        : t.settings.mcp.pending
       : !probe.ok
-        ? "failed"
-        : `${probe.tools.length} tool${probe.tools.length === 1 ? "" : "s"}`;
+        ? t.settings.mcp.failed
+        : t.settings.mcp.toolCount(probe.tools.length);
   const argsText = server.args.join(" ");
 
   const serverUrl = server.url?.trim() ?? "";
@@ -4526,10 +4540,10 @@ function ServerDetail({
   const oauthError =
     oauthStatus?.connectionState === "error" ? oauthStatus.error : null;
   const authLabel = connecting
-    ? "Connecting\u2026"
+    ? t.settings.mcp.connectingEllipsis
     : authenticated
-      ? "Connected"
-      : "Not connected";
+      ? t.settings.providers.connected
+      : t.settings.providers.notConnected;
   const authTone = connecting ? "pending" : authenticated ? "ok" : "off";
 
   return (
@@ -4539,10 +4553,10 @@ function ServerDetail({
           type="text"
           className="settings-pane__detail-title-input"
           value={server.name}
-          placeholder="Server name"
+          placeholder={t.settings.mcp.serverName}
           onChange={(event) => onChange({ name: event.target.value })}
           disabled={disabled}
-          aria-label="Server name"
+          aria-label={t.settings.mcp.serverName}
         />
         <span className="settings-pane__chip" data-tone={tone}>
           <span className="settings-pane__chip-dot" />
@@ -4553,7 +4567,7 @@ function ServerDetail({
           className="settings-pane__switch"
           role="switch"
           aria-checked={server.enabled}
-          aria-label={server.enabled ? "Disable server" : "Enable server"}
+          aria-label={server.enabled ? t.settings.mcp.disableServer : t.settings.mcp.enableServer}
           data-on={server.enabled ? "true" : "false"}
           disabled={disabled}
           onClick={onToggleEnabled}
@@ -4565,14 +4579,15 @@ function ServerDetail({
       <div className="settings-pane__detail-body">
         <div className="settings-pane__field">
           <label className="settings-pane__field-label" htmlFor={`mcp-${server.id}-command`}>
-            Command
+            {t.settings.mcp.command}
+
           </label>
           <input
             id={`mcp-${server.id}-command`}
             type="text"
             className="settings-pane__field-input"
             value={server.command}
-            placeholder="npx, uvx, /path/to/binary…"
+            placeholder={t.settings.mcp.commandPlaceholder}
             onChange={(event) => onChange({ command: event.target.value })}
             disabled={disabled}
           />
@@ -4580,14 +4595,14 @@ function ServerDetail({
 
         <div className="settings-pane__field">
           <label className="settings-pane__field-label" htmlFor={`mcp-${server.id}-args`}>
-            Arguments (space-separated)
+            {t.settings.mcp.args}
           </label>
           <input
             id={`mcp-${server.id}-args`}
             type="text"
             className="settings-pane__field-input"
             value={argsText}
-            placeholder="--flag value"
+            placeholder={t.settings.mcp.argsPlaceholder}
             onChange={(event) => {
               const next = event.target.value
                 .split(/\s+/)
@@ -4600,14 +4615,14 @@ function ServerDetail({
 
         <div className="settings-pane__field">
           <label className="settings-pane__field-label" htmlFor={`mcp-${server.id}-cwd`}>
-            Working directory (optional)
+            {t.settings.mcp.cwd}
           </label>
           <input
             id={`mcp-${server.id}-cwd`}
             type="text"
             className="settings-pane__field-input"
             value={server.cwd ?? ""}
-            placeholder="/absolute/path"
+            placeholder={t.settings.mcp.cwdPlaceholder}
             onChange={(event) => {
               const value = event.target.value.trim();
               onChange({ cwd: value.length > 0 ? value : null });
@@ -4618,7 +4633,7 @@ function ServerDetail({
 
         <div className="settings-pane__field">
           <div className="settings-pane__field-label-row">
-            <span className="settings-pane__field-label">Environment variables</span>
+            <span className="settings-pane__field-label">{t.settings.mcp.env}</span>
             <button
               type="button"
               className="settings-pane__field-add"
@@ -4626,11 +4641,11 @@ function ServerDetail({
               disabled={disabled}
             >
               <Icon icon="solar:add-circle-linear" width={11} height={11} />
-              <span>Add var</span>
+              <span>{t.settings.mcp.addVar}</span>
             </button>
           </div>
           {server.env.length === 0 ? (
-            <div className="settings-pane__muted">No environment variables.</div>
+            <div className="settings-pane__muted">{t.settings.mcp.noEnv}</div>
           ) : (
             <div className="settings-pane__env-list">
               {server.env.map((entry, index) => (
@@ -4651,7 +4666,7 @@ function ServerDetail({
                     type="text"
                     className="settings-pane__field-input"
                     value={entry.value}
-                    placeholder="value"
+                    placeholder={t.settings.mcp.valuePlaceholder}
                     onChange={(event) => {
                       const next = [...server.env];
                       next[index] = { ...entry, value: event.target.value };
@@ -4667,8 +4682,8 @@ function ServerDetail({
                       onChange({ env: next });
                     }}
                     disabled={disabled}
-                    aria-label="Remove environment variable"
-                    title="Remove"
+                    aria-label={t.settings.mcp.removeEnv}
+                    title={t.common.remove}
                   >
                     <Icon icon="solar:trash-bin-trash-linear" width={12} height={12} />
                   </button>
@@ -4681,7 +4696,7 @@ function ServerDetail({
         <div className="settings-pane__field-actions">
           {confirmingDelete ? (
             <>
-              <span className="settings-pane__muted">Delete this server?</span>
+              <span className="settings-pane__muted">{t.settings.mcp.deleteQuestion}</span>
               <button
                 type="button"
                 className="settings-pane__btn"
@@ -4693,14 +4708,15 @@ function ServerDetail({
                 disabled={disabled}
               >
                 <Icon icon="solar:trash-bin-trash-bold" width={12} height={12} />
-                <span>Confirm delete</span>
+                <span>{t.settings.mcp.confirmDelete}</span>
               </button>
               <button
                 type="button"
                 className="settings-pane__btn"
                 onClick={() => setConfirmingDelete(false)}
               >
-                Cancel
+                {t.common.cancel}
+
               </button>
             </>
           ) : (
@@ -4712,7 +4728,7 @@ function ServerDetail({
               disabled={disabled}
             >
               <Icon icon="solar:trash-bin-trash-linear" width={12} height={12} />
-              <span>Delete server</span>
+              <span>{t.settings.mcp.deleteServer}</span>
             </button>
           )}
         </div>
@@ -4721,7 +4737,8 @@ function ServerDetail({
           <div className="settings-pane__mcp-auth">
             <div className="settings-pane__mcp-auth-head">
               <span className="settings-pane__detail-section">
-                Authentication
+                {t.settings.mcp.authentication}
+
               </span>
               <span className="settings-pane__chip" data-tone={authTone}>
                 <span className="settings-pane__chip-dot" />
@@ -4731,8 +4748,8 @@ function ServerDetail({
             <div className="settings-pane__mcp-auth-row">
               <span className="settings-pane__mcp-auth-hint">
                 {authenticated
-                  ? "Connected over OAuth. Disconnect to remove the stored token."
-                  : "Authenticate in your browser to load this server's tools."}
+                  ? t.settings.mcp.authConnected
+: t.settings.mcp.authPrompt}
               </span>
               {connecting ? (
                 <button
@@ -4745,7 +4762,7 @@ function ServerDetail({
                     width={13}
                     height={13}
                   />
-                  <span>Cancel</span>
+                  <span>{t.common.cancel}</span>
                 </button>
               ) : authenticated ? (
                 <button
@@ -4755,7 +4772,7 @@ function ServerDetail({
                   disabled={oauthBusy}
                 >
                   <Icon icon="solar:logout-2-linear" width={13} height={13} />
-                  <span>{oauthBusy ? "Disconnecting\u2026" : "Disconnect"}</span>
+                  <span>{oauthBusy ? t.settings.mcp.disconnectingEllipsis : t.common.disconnect}</span>
                 </button>
               ) : (
                 <button
@@ -4774,7 +4791,7 @@ function ServerDetail({
                     width={13}
                     height={13}
                   />
-                  <span>{oauthBusy ? "Opening\u2026" : "Connect"}</span>
+                  <span>{oauthBusy ? t.settings.providers.openingEllipsis : t.common.connect}</span>
                 </button>
               )}
             </div>
@@ -4788,7 +4805,7 @@ function ServerDetail({
           <div className="settings-pane__tools-error">{probe.error}</div>
         )}
 
-        <div className="settings-pane__detail-section">Tools</div>
+        <div className="settings-pane__detail-section">{t.settings.mcp.tools}</div>
         <div className="settings-pane__tool-list">
           {probe?.tools.map((tool) => {
             const isOpen = expandedTools.has(tool.toolName);
@@ -4826,7 +4843,7 @@ function ServerDetail({
                       />
                     ) : (
                       <div className="settings-pane__muted">
-                        No description provided.
+                        {t.settings.mcp.noDescription}
                       </div>
                     )}
                   </div>
@@ -4835,11 +4852,11 @@ function ServerDetail({
             );
           })}
           {probe?.ok && probe.tools.length === 0 && (
-            <div className="settings-pane__muted">Server returned no tools.</div>
+            <div className="settings-pane__muted">{t.settings.mcp.noTools}</div>
           )}
           {!probe && (
             <div className="settings-pane__muted">
-              {probing ? "Probing server…" : "No probe data yet — save to apply and probe."}
+              {probing ? t.settings.mcp.probingServer : t.settings.mcp.noProbe}
             </div>
           )}
         </div>
@@ -4883,6 +4900,7 @@ function SubAgentsSection({
   onDuplicate,
   onUpdateSwarm,
 }: SubAgentsSectionProps) {
+  const t = useT();
   const enabledCount = settings.agents.filter((agent) => agent.enabled).length;
   const [showSwarm, setShowSwarm] = useState(false);
 
@@ -4890,18 +4908,18 @@ function SubAgentsSection({
     <>
       <header className="settings-pane__header">
         <div className="settings-pane__header-text">
-          <h1 className="settings-pane__title">Sub-agents</h1>
+          <h1 className="settings-pane__title">{t.settings.sub.title}</h1>
           <p className="settings-pane__subtitle">
             {settings.agents.length === 0
-              ? "Create focused agents the main agent can call as tools."
-              : `${enabledCount}/${settings.agents.length} available to the main agent`}
+              ? t.settings.sub.emptyHint
+: t.settings.sub.available(enabledCount, settings.agents.length)}
           </p>
         </div>
         <div className="settings-pane__actions">
           {status && (
             <span
               className="settings-pane__status"
-              data-tone={status === "Saved" ? "ok" : "error"}
+              data-tone={status === t.common.saved ? "ok" : "error"}
             >
               {status}
             </span>
@@ -4918,7 +4936,7 @@ function SubAgentsSection({
               width={13}
               height={13}
             />
-            <span>{saving ? "Saving…" : "Save"}</span>
+            <span>{saving ? t.common.saving : t.common.save}</span>
           </button>
         </div>
       </header>
@@ -4926,13 +4944,13 @@ function SubAgentsSection({
       <div className="settings-pane__body settings-pane__body--subagents">
         <aside className="settings-pane__nav-list">
           <div className="settings-pane__nav-list-head">
-            <span>Agents</span>
+            <span>{t.settings.sub.agents}</span>
             <button
               type="button"
               className="settings-pane__nav-list-add"
               onClick={onAdd}
-              aria-label="New agent"
-              title="New agent"
+              aria-label={t.settings.sub.newAgent}
+              title={t.settings.sub.newAgent}
             >
               <Icon icon="solar:add-circle-linear" width={13} height={13} />
             </button>
@@ -4946,7 +4964,7 @@ function SubAgentsSection({
               onClick={() => setShowSwarm(true)}
             >
               <Icon icon="solar:users-group-rounded-linear" width={12} height={12} />
-              <span className="settings-pane__nav-list-item-name">Agent Swarm</span>
+              <span className="settings-pane__nav-list-item-name">{t.settings.sub.swarm}</span>
             </button>
             {settings.agents.map((agent) => (
               <button
@@ -4968,13 +4986,13 @@ function SubAgentsSection({
                   aria-hidden
                 />
                 <span className="settings-pane__nav-list-item-name">
-                  {agent.name || "Untitled"}
+                  {agent.name || t.settings.sub.untitled}
                 </span>
               </button>
             ))}
             {!loading && settings.agents.length === 0 && (
               <div className="settings-pane__nav-list-empty">
-                No sub-agents yet — click + to start.
+                {t.settings.sub.none}
               </div>
             )}
           </div>
@@ -5003,7 +5021,8 @@ function SubAgentsSection({
                 height={22}
               />
               <span className="settings-pane__empty-title">
-                Select or create an agent
+                {t.settings.sub.selectOrCreate}
+
               </span>
             </div>
           )}
@@ -5099,7 +5118,7 @@ function settingsThinkingLabel(
   level: (typeof THINKING_LEVELS)[number],
   model: ModelEntry | null,
 ): string {
-  if (model?.provider === "kimi" && level.value !== "off") return "Thinking";
+  if (model?.provider === "kimi" && level.value !== "off") return messages().settings.sw.thinking;
   return level.label;
 }
 
@@ -5112,6 +5131,7 @@ function SwarmSettingsEditor({
   availableModels: readonly ModelEntry[];
   onUpdate: (patch: Partial<SwarmSettings>) => void;
 }) {
+  const t = useT();
   const explicitId =
     swarm.teammateModelSource === "explicit" && swarm.teammateModel
       ? modelIdFromRef(swarm.teammateModel)
@@ -5124,8 +5144,8 @@ function SwarmSettingsEditor({
       ? `model:${explicitId}`
       : swarm.teammateModelSource;
   const options = [
-    { value: "auto", label: "Auto (Haiku 5.5 High si lead Claude)" },
-    { value: "lead", label: "Hériter du modèle du lead" },
+    { value: "auto", label: t.settings.sw.auto },
+    { value: "lead", label: t.settings.sw.inheritLead },
     ...availableModels.map((model) => ({
       value: `model:${model.value}`,
       label: model.label,
@@ -5133,7 +5153,7 @@ function SwarmSettingsEditor({
     })),
   ];
   if (explicitId && !explicitEntry) {
-    options.push({ value: `model:${explicitId}`, label: `${explicitId} (indisponible)` });
+    options.push({ value: `model:${explicitId}`, label: t.settings.sw.unavailableSuffix(explicitId) });
   }
   const numberField = (
     label: string,
@@ -5170,12 +5190,12 @@ function SwarmSettingsEditor({
   return (
     <div className="settings-pane__subagent-editor">
       <div className="settings-pane__detail-head">
-        <span className="settings-pane__detail-title-input">Agent Swarm</span>
+        <span className="settings-pane__detail-title-input">{t.settings.sub.swarm}</span>
       </div>
       <div className="settings-pane__subagent-form">
         <div className="settings-pane__subagent-row">
           <label className="settings-pane__field">
-            <span>Modèle par défaut des teammates</span>
+            <span>{t.settings.sw.defaultModel}</span>
             <SettingsPicker
               value={pickerValue}
               options={options}
@@ -5197,17 +5217,17 @@ function SwarmSettingsEditor({
               }}
             />
           </label>
-          {numberField("Teammates max", "8", swarm.maxTeammates, "maxTeammates", 2, 8)}
+          {numberField(t.settings.sw.maxTeammates, "8", swarm.maxTeammates, "maxTeammates", 2, 8)}
         </div>
         {explicitId && !explicitEntry && (
           <span className="settings-pane__status" data-tone="error">
-            Le modèle {explicitId} n'est pas disponible : configure son provider.
+            {t.settings.sw.modelUnavailable(explicitId)}
           </span>
         )}
         <div className="settings-pane__subagent-row">
-          {numberField("Tours max par agent", "60", swarm.maxTurnsPerAgent, "maxTurnsPerAgent", 1)}
+          {numberField(t.settings.sw.maxTurns, "60", swarm.maxTurnsPerAgent, "maxTurnsPerAgent", 1)}
           {numberField(
-            "Durée max du swarm (s)",
+            t.settings.sw.maxDuration,
             "3600",
             swarm.maxSwarmDurationSecs,
             "maxSwarmDurationSecs",
@@ -5215,9 +5235,7 @@ function SwarmSettingsEditor({
           )}
         </div>
         <p className="settings-pane__subtitle">
-          Priorité : modèle nommé dans le prompt (agent_models) &gt; profil du
-          sous-agent &gt; ce réglage &gt; modèle du lead. Exemple : « lance un
-          swarm, @ui en Sonnet 5 et @api en GPT-6 Luna ».
+          {t.settings.sw.priority}
         </p>
       </div>
     </div>
@@ -5237,6 +5255,7 @@ function SubAgentEditor({
   onDelete: () => void;
   onDuplicate: () => void;
 }) {
+  const t = useT();
   const rawModelId = modelIdFromRef(agent.model);
   const thinking = thinkingFromRef(agent.model);
   // Pas de repli silencieux : un modèle absent reste affiché et signalé.
@@ -5255,7 +5274,7 @@ function SubAgentEditor({
   if (modelMissing) {
     modelOptions.unshift({
       value: rawModelId,
-      label: `${rawModelId} (indisponible)`,
+      label: t.settings.sw.unavailableSuffix(rawModelId),
       icon: undefined,
     });
   }
@@ -5295,16 +5314,16 @@ function SubAgentEditor({
           className="settings-pane__detail-title-input"
           value={agent.name}
           onChange={(event) => onUpdate({ name: event.target.value })}
-          placeholder="Untitled agent"
-          aria-label="Agent name"
+          placeholder={t.settings.sw.untitledAgent}
+          aria-label={t.settings.sw.agentName}
         />
         <div className="settings-pane__detail-head-actions">
           <button
             type="button"
             className="settings-pane__icon-btn"
             onClick={onDuplicate}
-            title="Duplicate agent"
-            aria-label="Duplicate agent"
+            title={t.settings.sw.duplicate}
+            aria-label={t.settings.sw.duplicate}
           >
             <Icon icon="solar:copy-linear" width={13} height={13} />
           </button>
@@ -5319,11 +5338,11 @@ function SubAgentEditor({
                 setConfirmDelete(true);
               }
             }}
-            title={confirmDelete ? "Click again to confirm" : "Delete agent"}
-            aria-label={confirmDelete ? "Confirm delete" : "Delete agent"}
+            title={confirmDelete ? t.settings.sw.clickConfirm : t.settings.sw.deleteAgent}
+            aria-label={confirmDelete ? t.settings.sw.confirmDelete : t.settings.sw.deleteAgent}
           >
             {confirmDelete ? (
-              <span className="settings-pane__icon-btn-confirm">Delete?</span>
+              <span className="settings-pane__icon-btn-confirm">{t.settings.sw.deleteQ}</span>
             ) : (
               <Icon icon="solar:trash-bin-trash-linear" width={13} height={13} />
             )}
@@ -5333,7 +5352,7 @@ function SubAgentEditor({
             className="settings-pane__switch"
             role="switch"
             aria-checked={agent.enabled}
-            aria-label={`${agent.enabled ? "Disable" : "Enable"} ${agent.name}`}
+            aria-label={t.settings.tools.toggleTool(agent.enabled, agent.name)}
             data-on={agent.enabled ? "true" : "false"}
             onClick={() => onUpdate({ enabled: !agent.enabled })}
           >
@@ -5343,17 +5362,16 @@ function SubAgentEditor({
       </div>
 
       <div className="settings-pane__subagent-form">
-        <span className="settings-pane__subtitle" title="Utilisable dans agent_profiles">
+        <span className="settings-pane__subtitle" title={t.settings.sw.idTitle}>
           ID : <code>{agent.id}</code>
         </span>
         {modelMissing && (
           <span className="settings-pane__status" data-tone="error">
-            Le modèle {rawModelId} n'est pas disponible (provider non configuré
-            ou modèle retiré). Choisis-en un autre ou configure le provider.
+            {t.settings.sw.modelMissing(rawModelId)}
           </span>
         )}
         <label className="settings-pane__field settings-pane__field--grow">
-          <span>Description seen by the main agent</span>
+          <span>{t.settings.sw.descSeen}</span>
           <textarea
             value={agent.description}
             onChange={(event) => onUpdate({ description: event.target.value })}
@@ -5362,7 +5380,7 @@ function SubAgentEditor({
 
         <div className="settings-pane__subagent-row">
           <label className="settings-pane__field">
-            <span>Model</span>
+            <span>{t.settings.sw.model}</span>
             <SettingsPicker
               value={modelId}
               options={modelOptions}
@@ -5370,7 +5388,7 @@ function SubAgentEditor({
             />
           </label>
           <label className="settings-pane__field">
-            <span>Thinking</span>
+            <span>{t.settings.sw.thinking}</span>
             <SettingsPicker
               value={thinking}
               options={thinkingOptions.map((level) => ({
@@ -5381,19 +5399,20 @@ function SubAgentEditor({
             />
           </label>
           <div className="settings-pane__field settings-pane__field--toggle">
-            <span>Visibility</span>
+            <span>{t.settings.sw.visibility}</span>
             <button
               type="button"
               className="settings-pane__inline-toggle"
               role="switch"
               aria-checked={agent.hideForSameModel}
-              aria-label="Hide this sub-agent from the main agent when it uses the same model"
-              title="Hide this sub-agent from the main agent when it uses the same model"
+              aria-label={t.settings.sw.hideSame}
+              title={t.settings.sw.hideSame}
               data-on={agent.hideForSameModel ? "true" : "false"}
               onClick={() => onUpdate({ hideForSameModel: !agent.hideForSameModel })}
             >
               <span className="settings-pane__inline-toggle-text">
-                Hide for same model
+                {t.settings.sw.hideSameShort}
+
               </span>
               <span className="settings-pane__inline-toggle-track" aria-hidden="true">
                 <span className="settings-pane__inline-toggle-thumb" />
@@ -5401,18 +5420,19 @@ function SubAgentEditor({
             </button>
           </div>
           <div className="settings-pane__field settings-pane__field--toggle">
-            <span>Swarm</span>
+            <span>{t.settings.sw.swarm}</span>
             <button
               type="button"
               className="settings-pane__inline-toggle"
               role="switch"
               aria-checked={agent.swarmEnabled}
-              title="Autoriser ce profil comme teammate dans team_run"
+              title={t.settings.sw.allowTeammate}
               data-on={agent.swarmEnabled ? "true" : "false"}
               onClick={() => onUpdate({ swarmEnabled: !agent.swarmEnabled })}
             >
               <span className="settings-pane__inline-toggle-text">
-                Usable in swarm
+                {t.settings.sw.usableSwarm}
+
               </span>
               <span className="settings-pane__inline-toggle-track" aria-hidden="true">
                 <span className="settings-pane__inline-toggle-thumb" />
@@ -5422,7 +5442,7 @@ function SubAgentEditor({
         </div>
 
         <label className="settings-pane__field settings-pane__field--grow settings-pane__field--code">
-          <span>Internal prompt</span>
+          <span>{t.settings.sw.internalPrompt}</span>
           <textarea
             value={agent.prompt}
             onChange={(event) => onUpdate({ prompt: event.target.value })}
@@ -5480,6 +5500,7 @@ function SkillsSection({
   onCreateSkill,
   onUpdateSkillContent,
 }: SkillsSectionProps) {
+  const t = useT();
   const total = allSkills?.length ?? 0;
   const visible = skills.length;
   const enabled = allSkills?.filter((skill) => skill.enabled).length ?? 0;
@@ -5488,13 +5509,13 @@ function SkillsSection({
     <>
       <header className="settings-pane__header">
         <div className="settings-pane__header-text">
-          <h1 className="settings-pane__title">Skills</h1>
+          <h1 className="settings-pane__title">{t.settings.skills.title}</h1>
           <p className="settings-pane__subtitle">
             {loading
-              ? "Scanning…"
-              : total === 0
-                ? "Drop SKILL.md files in .agents/skills or ~/.agents/skills."
-                : `${enabled}/${total} available to the agent`}
+              ? t.settings.skills.scanning
+: total === 0
+? t.settings.skills.dropHint
+: t.settings.skills.available(enabled, total)}
           </p>
         </div>
         <div className="settings-pane__actions">
@@ -5502,7 +5523,9 @@ function SkillsSection({
             <span
               className="settings-pane__status"
               data-tone={
-                status === "Saved" || status === "Created" || status === "Deleted"
+                status === t.common.saved ||
+                  status === t.settings.pane.skillCreated ||
+                  status === t.settings.pane.skillDeleted
                   ? "ok"
                   : "error"
               }
@@ -5517,7 +5540,7 @@ function SkillsSection({
             disabled={loading || saving || deleting}
           >
             <Icon icon="solar:add-circle-linear" width={13} height={13} />
-            <span>New skill</span>
+            <span>{t.settings.skills.newSkill}</span>
           </button>
           <button
             type="button"
@@ -5526,7 +5549,7 @@ function SkillsSection({
             disabled={loading || deleting}
           >
             <Icon icon="solar:refresh-linear" width={13} height={13} />
-            <span>Rescan</span>
+            <span>{t.settings.skills.rescan}</span>
           </button>
           <button
             type="button"
@@ -5540,7 +5563,7 @@ function SkillsSection({
               width={13}
               height={13}
             />
-            <span>{saving ? "Saving…" : "Save"}</span>
+            <span>{saving ? t.common.saving : t.common.save}</span>
           </button>
         </div>
       </header>
@@ -5553,8 +5576,8 @@ function SkillsSection({
               type="search"
               value={filter}
               onChange={(event) => onFilterChange(event.target.value)}
-              aria-label="Search skills"
-              placeholder={total ? `Search ${total} skills` : "Search skills"}
+              aria-label={t.settings.skills.searchAria}
+              placeholder={total ? t.settings.skills.searchN(total) : t.settings.skills.search}
             />
           </div>
 
@@ -5565,7 +5588,7 @@ function SkillsSection({
             </div>
           )}
 
-          <div className="settings-pane__detail-section">My skills · {total}</div>
+          <div className="settings-pane__detail-section">{t.settings.skills.mine(total)}</div>
           <div className="settings-pane__skill-scroll">
             {skills.map((skill) => (
               <div
@@ -5588,13 +5611,13 @@ function SkillsSection({
                       className="settings-pane__skill-source"
                       data-source={skill.source}
                     >
-                      {skill.source === "workspace" ? "workspace" : "global"}
+                      {skill.source === "workspace" ? t.settings.skills.workspace : t.settings.skills.global}
                     </span>
                     <span
                       className="settings-pane__skill-state"
                       data-enabled={skill.enabled ? "true" : "false"}
                     >
-                      {skill.conflict ? "name conflict — unavailable" : skill.enabled ? "enabled" : "off"}
+                      {skill.conflict ? t.settings.skills.conflict : skill.enabled ? t.settings.skills.enabled : t.settings.skills.off}
                     </span>
                   </div>
                   <button
@@ -5602,7 +5625,7 @@ function SkillsSection({
                     className="settings-pane__switch"
                     role="switch"
                     aria-checked={skill.enabled}
-                    aria-label={`${skill.enabled ? "Disable" : "Enable"} ${skill.name}`}
+                    aria-label={t.settings.tools.toggleTool(skill.enabled, skill.name)}
                     data-on={skill.enabled ? "true" : "false"}
                     onKeyDown={(event) => {
                       event.stopPropagation();
@@ -5624,16 +5647,17 @@ function SkillsSection({
             ))}
             {!loading && visible === 0 && total > 0 && (
               <div className="settings-pane__muted settings-pane__muted--center">
-                No skills match.
+                {t.settings.skills.noMatch}
+
               </div>
             )}
             {!loading && total === 0 && (
               <div className="settings-pane__empty">
                 <Icon icon="solar:magic-stick-3-linear" width={22} height={22} />
-                <span className="settings-pane__empty-title">No skills yet</span>
+                <span className="settings-pane__empty-title">{t.settings.skills.none}</span>
                 <span className="settings-pane__empty-sub">
-                  Create a folder under <code>.agents/skills/&lt;name&gt;/</code>{" "}
-                  with a <code>SKILL.md</code> file.
+                  {t.settings.skills.createHint1}<code>.agents/skills/&lt;name&gt;/</code>
+                  {t.settings.skills.createHint2}<code>SKILL.md</code>{t.settings.skills.createHint3}
                 </span>
               </div>
             )}
@@ -5656,7 +5680,7 @@ function SkillsSection({
             <div className="settings-pane__empty settings-pane__empty--main">
               <Icon icon="solar:document-text-linear" width={22} height={22} />
               <span className="settings-pane__empty-title">
-                {total === 0 ? "Nothing to preview" : "Select a skill"}
+                {total === 0 ? t.settings.skills.nothingPreview : t.settings.skills.selectSkill}
               </span>
             </div>
           )}
@@ -5668,17 +5692,18 @@ function SkillsSection({
 }
 
 function describeUpdateReport(report: SkillRepositoryUpdateReport): string {
-  if (!report.updated) return `${report.repository.name} : déjà à jour.`;
-  const added = report.addedSkills.length ? ` · ajoutés : ${report.addedSkills.join(", ")}` : "";
-  const removed = report.removedSkills.length ? ` · retirés : ${report.removedSkills.join(", ")}` : "";
+  const r = messages().settings.repos;
+  if (!report.updated) return r.reportUpToDate(report.repository.name);
+  const added = report.addedSkills.length ? ` · ${r.reportAdded(report.addedSkills.join(", "))}` : "";
+  const removed = report.removedSkills.length ? ` · ${r.reportRemoved(report.removedSkills.join(", "))}` : "";
   return `${report.repository.name} : ${report.previousRevision.slice(0, 7)} → ${report.newRevision.slice(0, 7)}${added}${removed}`;
 }
 
-const RECOMMENDED_REPOSITORIES: { name: string; url: string; description: string }[] = [
+const RECOMMENDED_REPOSITORIES: { name: string; url: string }[] = [
   {
     name: "data-analytics-skills",
     url: "https://github.com/nimrodfisher/data-analytics-skills.git",
-    description: "33 skills d'analyse de données (MIT) : audit qualité, documentation, storytelling, visualisation, communication.",
+    
   },
 ];
 
@@ -5687,6 +5712,7 @@ function RepositorySkillsSection({ workspacePath, onChanged, blocked }: {
   onChanged: () => void;
   blocked: boolean;
 }) {
+  const t = useT();
   const [repositories, setRepositories] = useState<SkillRepository[]>([]);
   const [url, setUrl] = useState("");
   const [adding, setAdding] = useState(false);
@@ -5769,7 +5795,7 @@ function RepositorySkillsSection({ workspacePath, onChanged, blocked }: {
           failures.push(`${repository.name}: ${err instanceof Error ? err.message : String(err)}`);
         }
       }
-      setNotice(reports.length ? reports.map(describeUpdateReport) : ["Tous les dépôts sont à jour."]);
+      setNotice(reports.length ? reports.map(describeUpdateReport) : [messages().settings.repos.allUpToDate]);
       if (failures.length) setError(failures.join(" · "));
       setUpstream({});
       await refresh();
@@ -5795,22 +5821,22 @@ function RepositorySkillsSection({ workspacePath, onChanged, blocked }: {
   return (
     <details className="settings-pane__repositories" aria-busy={busy}>
       <summary className="settings-pane__repositories-summary">
-        <span>Git repositories · {repositories.length}</span>
-        <span className="settings-pane__muted">Import and manage skills</span>
+        <span>{t.settings.repos.summary(repositories.length)}</span>
+        <span className="settings-pane__muted">{t.settings.repos.importManage}</span>
       </summary>
       <div className="settings-pane__repositories-content">
       <div className="settings-pane__nav-list-head">
-        <span>Git repositories · {repositories.length}</span>
+        <span>{t.settings.repos.summary(repositories.length)}</span>
         <button type="button" className="settings-pane__btn" disabled={disabled}
-          onClick={() => setAdding(!adding)} aria-expanded={adding}>Add repository</button>
+          onClick={() => setAdding(!adding)} aria-expanded={adding}>{t.settings.repos.addRepository}</button>
       </div>
-      <p className="settings-pane__muted">One switch enables the entire repository. Cloning never runs scripts or installs dependencies.</p>
+      <p className="settings-pane__muted">{t.settings.repos.switchNote}</p>
       <div className="settings-pane__field-actions">
         <button type="button" className="settings-pane__btn" disabled={disabled || updatingAll || repositories.length === 0}
-          onClick={() => void updateAll()}>{updatingAll ? "Mise à jour…" : "Tout mettre à jour"}</button>
+          onClick={() => void updateAll()}>{updatingAll ? t.settings.repos.updating : t.settings.repos.updateAll}</button>
       </div>
       {notice.map((line, index) => <p key={index} className="settings-pane__muted" role="status">{line}</p>)}
-      {blocked && <p className="settings-pane__muted">Save manual skill changes before managing repositories.</p>}
+      {blocked && <p className="settings-pane__muted">{t.settings.repos.saveFirst}</p>}
       {adding && (
         <form className="settings-pane__field" onSubmit={(event) => {
           event.preventDefault();
@@ -5821,12 +5847,12 @@ function RepositorySkillsSection({ workspacePath, onChanged, blocked }: {
             setAdding(false);
           });
         }}>
-          <label className="settings-pane__field-label" htmlFor="skill-repository-url">Git URL</label>
+          <label className="settings-pane__field-label" htmlFor="skill-repository-url">{t.settings.repos.gitUrl}</label>
           <input id="skill-repository-url" className="settings-pane__field-input" type="text"
             placeholder="https://github.com/owner/skills.git" value={url}
             onChange={(event) => setUrl(event.target.value)} disabled={disabled} required />
           <button className="settings-pane__btn" type="submit" disabled={disabled || !url.trim()}>
-            {busy ? "Installing…" : "Clone repository"}
+            {busy ? t.settings.repos.installing : t.settings.repos.clone}
           </button>
         </form>
       )}
@@ -5834,16 +5860,16 @@ function RepositorySkillsSection({ workspacePath, onChanged, blocked }: {
       {RECOMMENDED_REPOSITORIES.length > 0 && !repositories.some((repository) => RECOMMENDED_REPOSITORIES.some((recommended) =>
         repository.url.replace(/\/?(\.git)?$/, "") === recommended.url.replace(/\/?(\.git)?$/, ""))) && (
         <div className="settings-pane__field">
-          <p className="settings-pane__muted">Recommended repositories:</p>
+          <p className="settings-pane__muted">{t.settings.repos.recommended}</p>
           {RECOMMENDED_REPOSITORIES.map((recommended) => (
             <div key={recommended.url} className="settings-pane__field-actions">
               <div>
                 <strong>{recommended.name}</strong>
-                <p className="settings-pane__muted">{recommended.description}</p>
+                <p className="settings-pane__muted">{t.settings.repos.recommendedDescription}</p>
                 <code className="settings-pane__skill-path">{recommended.url}</code>
               </div>
               <button type="button" className="settings-pane__btn" disabled={disabled}
-                onClick={() => void run(async () => { await api.addSkillRepository(recommended.url); })}>Add</button>
+                onClick={() => void run(async () => { await api.addSkillRepository(recommended.url); })}>{t.common.add}</button>
             </div>
           ))}
         </div>
@@ -5851,47 +5877,47 @@ function RepositorySkillsSection({ workspacePath, onChanged, blocked }: {
       <div className="settings-pane__repository-list">
         {repositories.map((repository) => (
           <details key={repository.id} className="settings-pane__tool">
-            <summary className="settings-pane__tool-name">{repository.name} · {repository.enabled ? "enabled" : "disabled"} · {repository.skills.length} skills</summary>
+            <summary className="settings-pane__tool-name">{t.settings.repos.stateLine(repository.name, repository.enabled, repository.skills.length)}</summary>
             <div className="settings-pane__tool-body">
               <code className="settings-pane__skill-path">{repository.url}</code>
               <div className="settings-pane__field-actions">
                 <button type="button" className="settings-pane__switch" role="switch"
-                  aria-label={`Mise à jour auto ${repository.name}`} aria-checked={repository.autoUpdate}
+                  aria-label={t.settings.repos.autoUpdateLabel(repository.name)} aria-checked={repository.autoUpdate}
                   data-on={repository.autoUpdate ? "true" : "false"} disabled={disabled}
                   onClick={() => void run(() => api.setSkillRepositoryAutoUpdate(repository.id, !repository.autoUpdate))}>
                   <span className="settings-pane__switch-thumb" />
                 </button>
-                <span>Mise à jour auto</span>
+                <span>{t.settings.repos.autoUpdate}</span>
               </div>
-              {repository.autoUpdate && <p className="settings-pane__muted">Vérifié au démarrage puis toutes les 6 heures. Un skill est un texte donné tel quel à l'agent : un dépôt tiers peut donc injecter des instructions. N'activez ce réglage que pour des dépôts de confiance.</p>}
+              {repository.autoUpdate && <p className="settings-pane__muted">{t.settings.repos.autoUpdateNote}</p>}
               {(() => {
                 const status = upstream[repository.id];
                 return status && status !== "checking" && status.updateAvailable
-                  ? <span className="settings-pane__badge" data-tone="primary">Mise à jour disponible</span>
+                  ? <span className="settings-pane__badge" data-tone="primary">{t.settings.repos.updateAvailable}</span>
                   : null;
               })()}
               {repository.pending && (
                 <div role="status">
-                  <span className="settings-pane__badge" data-tone="primary">Mise à jour en attente</span>
-                  <p className="settings-pane__muted">Fichiers modifiés ({repository.pending.changedFiles.length}) :</p>
+                  <span className="settings-pane__badge" data-tone="primary">{t.settings.repos.updatePending}</span>
+                  <p className="settings-pane__muted">{t.settings.repos.changedFiles(repository.pending.changedFiles.length)}</p>
                   <ul>{repository.pending.changedFiles.map((file) => <li key={file}><code>{file}</code></li>)}</ul>
                   <div className="settings-pane__field-actions">
-                    <button type="button" disabled={disabled} onClick={() => void run(() => api.acceptSkillRepositoryUpdate(repository.id))}>Accepter</button>
-                    <button type="button" disabled={disabled} onClick={() => void run(() => api.discardSkillRepositoryUpdate(repository.id))}>Ignorer</button>
+                    <button type="button" disabled={disabled} onClick={() => void run(() => api.acceptSkillRepositoryUpdate(repository.id))}>{t.settings.repos.accept}</button>
+                    <button type="button" disabled={disabled} onClick={() => void run(() => api.discardSkillRepositoryUpdate(repository.id))}>{t.settings.repos.ignore}</button>
                   </div>
                 </div>
               )}
-              <code className="settings-pane__skill-path" title={repository.absolutePath}>Revision: {repository.revision.slice(0, 12)}</code>
+              <code className="settings-pane__skill-path" title={repository.absolutePath}>{t.settings.repos.revision(repository.revision.slice(0, 12))}</code>
               {(() => {
                 const status = upstream[repository.id];
                 if (!status || status === "checking") return null;
                 return status.updateAvailable
-                  ? <p className="settings-pane__muted" role="status">Update available upstream: {status.installedRevision.slice(0, 12)} → {status.remoteRevision.slice(0, 12)}</p>
-                  : <p className="settings-pane__muted" role="status">Up to date with upstream.</p>;
+                  ? <p className="settings-pane__muted" role="status">{t.settings.repos.upstreamAvailable(status.installedRevision.slice(0, 12), status.remoteRevision.slice(0, 12))}</p>
+                  : <p className="settings-pane__muted" role="status">{t.settings.repos.upstreamUpToDate}</p>;
               })()}
               <div className="settings-pane__field-actions">
                 <button type="button" className="settings-pane__switch" role="switch"
-                  aria-label={`Enable all skills from ${repository.name}`} aria-checked={repository.enabled}
+                  aria-label={t.settings.repos.enableAllFrom(repository.name)} aria-checked={repository.enabled}
                   data-on={repository.enabled ? "true" : "false"} disabled={disabled}
                   onClick={() => void run(() => api.setSkillRepositoryEnabled(repository.id, !repository.enabled))}>
                   <span className="settings-pane__switch-thumb" />
@@ -5899,7 +5925,7 @@ function RepositorySkillsSection({ workspacePath, onChanged, blocked }: {
                 <button type="button" className="settings-pane__btn"
                   disabled={disabled || upstream[repository.id] === "checking"}
                   onClick={() => void checkUpstream(repository.id)}>
-                  {upstream[repository.id] === "checking" ? "Checking…" : "Check upstream"}
+                  {upstream[repository.id] === "checking" ? t.settings.repos.checkingEllipsis : t.settings.repos.checkUpstream}
                 </button>
                 <button type="button" className="settings-pane__btn" disabled={disabled}
                   data-tone={(upstream[repository.id] as SkillRepositoryUpstreamStatus | undefined)?.updateAvailable ? "primary" : undefined}
@@ -5910,25 +5936,25 @@ function RepositorySkillsSection({ workspacePath, onChanged, blocked }: {
                       const { [repository.id]: _removed, ...rest } = current;
                       return rest;
                     });
-                  })}>Update</button>
+                  })}>{t.settings.repos.update}</button>
                 <button type="button" className="settings-pane__btn" data-tone="danger-ghost" disabled={disabled}
-                  onClick={() => setConfirmation(repository.id)}>Remove</button>
+                  onClick={() => setConfirmation(repository.id)}>{t.common.remove}</button>
               </div>
               {confirmation === repository.id && <div className="settings-pane__field">
-                <p className="settings-pane__muted">Remove {repository.name} and its installed files? Manual skills are not affected.</p>
+                <p className="settings-pane__muted">{t.settings.repos.removeQuestion(repository.name)}</p>
                 <div className="settings-pane__field-actions">
                   <button type="button" className="settings-pane__btn" data-tone="danger" disabled={disabled}
-                    onClick={() => void run(() => api.removeSkillRepository(repository.id))}>Confirm removal</button>
+                    onClick={() => void run(() => api.removeSkillRepository(repository.id))}>{t.settings.repos.confirmRemoval}</button>
                   <button type="button" className="settings-pane__btn" disabled={busy}
-                    onClick={() => setConfirmation(null)}>Cancel</button>
+                    onClick={() => setConfirmation(null)}>{t.common.cancel}</button>
                 </div>
               </div>}
               {repository.warnings.map((warning, index) => <p key={index} className="settings-pane__editor-error">{warning}</p>)}
               <ul className="settings-pane__repository-skills">
                 {repository.skills.map((skill) => <li key={skill.relativePath}>
                   <strong>{skill.name}</strong>
-                  {skill.conflict && <span className="settings-pane__editor-error">Name conflict — unavailable until resolved</span>}
-                  <p className="settings-pane__muted">{skill.description || "No description provided."}</p>
+                  {skill.conflict && <span className="settings-pane__editor-error">{t.settings.repos.conflictUnresolved}</span>}
+                  <p className="settings-pane__muted">{skill.description || t.settings.repos.noDescription}</p>
                   <code className="settings-pane__skill-path">{skill.relativePath}</code>
                 </li>)}
               </ul>
@@ -5936,7 +5962,7 @@ function RepositorySkillsSection({ workspacePath, onChanged, blocked }: {
           </details>
         ))}
       </div>
-      <p className="settings-pane__muted">Disabling affects future skill loads; instructions already loaded in a conversation remain.</p>
+      <p className="settings-pane__muted">{t.settings.repos.disablingNote}</p>
       </div>
     </details>
   );
@@ -5957,6 +5983,7 @@ function SkillEditor({
   onDelete: () => void;
   onSaveContent: (content: string) => void;
 }) {
+  const t = useT();
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [draft, setDraft] = useState(skill.content);
   const dirty = draft !== skill.content;
@@ -5982,12 +6009,12 @@ function SkillEditor({
               className="settings-pane__skill-source"
               data-source={skill.source}
             >
-              {skill.source === "workspace" ? "workspace" : "global"}
+              {skill.source === "workspace" ? t.settings.skills.workspace : t.settings.skills.global}
             </span>
             {dirty && (
               <span className="settings-pane__pill" data-tone="dirty">
                 <span className="settings-pane__pill-dot" />
-                Unsaved
+                      {t.settings.mcp.unsaved}
               </span>
             )}
           </div>
@@ -5997,26 +6024,26 @@ function SkillEditor({
               className="settings-pane__skill-doc-action"
               onClick={() => onSaveContent(draft)}
               disabled={!dirty || saving || deleting}
-              title="Save SKILL.md"
-              aria-label="Save SKILL.md"
+              title={t.settings.se.saveTitle}
+              aria-label={t.settings.se.saveTitle}
             >
               <Icon
                 icon={saving ? "solar:refresh-linear" : "solar:diskette-linear"}
                 width={13}
                 height={13}
               />
-              <span>{saving ? "Saving…" : "Save"}</span>
+              <span>{saving ? t.common.saving : t.common.save}</span>
             </button>
             <button
               type="button"
               className="settings-pane__skill-doc-action"
               onClick={onReveal}
               disabled={deleting}
-              title="Reveal in Finder"
-              aria-label={`Reveal ${skill.name} in Finder`}
+              title={t.settings.se.revealTitle}
+              aria-label={t.settings.se.revealLabel(skill.name)}
             >
               <Icon icon="solar:folder-open-linear" width={13} height={13} />
-              <span>Reveal</span>
+              <span>{t.settings.se.reveal}</span>
             </button>
             <button
               type="button"
@@ -6024,8 +6051,8 @@ function SkillEditor({
               data-danger="true"
               data-confirm={confirmDelete ? "true" : "false"}
               disabled={deleting}
-              title={confirmDelete ? "Click again to confirm" : "Delete skill"}
-              aria-label={confirmDelete ? "Confirm skill delete" : `Delete ${skill.name}`}
+              title={confirmDelete ? t.settings.sw.clickConfirm : t.settings.se.deleteSkill}
+              aria-label={confirmDelete ? t.settings.se.confirmSkillDelete : t.settings.se.deleteLabel(skill.name)}
               onClick={() => {
                 if (confirmDelete) {
                   onDelete();
@@ -6045,10 +6072,10 @@ function SkillEditor({
               />
               <span>
                 {deleting
-                  ? "Deleting..."
+                  ? t.settings.se.deleting
                   : confirmDelete
-                    ? "Confirm delete"
-                    : "Delete"}
+                    ? t.settings.mcp.confirmDelete
+                    : t.common.delete}
               </span>
             </button>
           </div>
@@ -6236,7 +6263,7 @@ function parseMcpJson(source: string): McpSettings {
   try {
     parsed = JSON.parse(trimmed);
   } catch (err) {
-    throw new Error(err instanceof Error ? err.message : "Invalid JSON");
+    throw new Error(err instanceof Error ? err.message : messages().settings.errors.invalidJson);
   }
 
   return normalizeSettings(settingsFromUnknown(parsed));
@@ -6250,7 +6277,7 @@ function settingsFromUnknown(value: unknown): McpSettings {
   }
 
   if (!isRecord(value)) {
-    throw new Error("JSON must be an object or an array");
+    throw new Error(messages().settings.errors.jsonShape);
   }
 
   if (isRecord(value.mcpServers)) {
@@ -6274,7 +6301,7 @@ function settingsFromUnknown(value: unknown): McpSettings {
 
 function serverFromUnknown(value: unknown, fallbackName: string): McpServerConfig {
   if (!isRecord(value)) {
-    throw new Error(`Invalid MCP config for ${fallbackName}`);
+    throw new Error(messages().settings.errors.invalidMcp(fallbackName));
   }
 
   const name = stringValue(value.name) || fallbackName;
@@ -6285,7 +6312,7 @@ function serverFromUnknown(value: unknown, fallbackName: string): McpServerConfi
   const command = stringValue(value.command);
   const url = stringValue(value.url);
   if (!command && !url) {
-    throw new Error(`Missing command or url for ${name}`);
+    throw new Error(messages().settings.errors.missingCommand(name));
   }
 
   return {
@@ -6461,6 +6488,7 @@ function ApiKeyField({
   placeholder?: string;
   onChange: (value: string) => void;
 }) {
+  const t = useT();
   const [revealed, setRevealed] = useState(false);
   const [copied, setCopied] = useState(false);
 
@@ -6497,8 +6525,8 @@ function ApiKeyField({
             type="button"
             className="settings-pane__icon-btn"
             onClick={() => setRevealed((v) => !v)}
-            title={revealed ? "Hide key" : "Show key"}
-            aria-label={revealed ? "Hide key" : "Show key"}
+            title={revealed ? t.settings.keys.hideKey : t.settings.keys.showKey}
+                aria-label={revealed ? t.settings.keys.hideKey : t.settings.keys.showKey}
             disabled={!value}
           >
             <Icon
@@ -6511,8 +6539,8 @@ function ApiKeyField({
             type="button"
             className="settings-pane__icon-btn"
             onClick={handleCopy}
-            title={copied ? "Copied" : "Copy key"}
-            aria-label={copied ? "Copied" : "Copy key"}
+            title={copied ? t.common.copied : t.settings.keys.copyKey}
+            aria-label={copied ? t.common.copied : t.settings.keys.copyKey}
             disabled={!value}
           >
             <Icon
@@ -6701,33 +6729,9 @@ function DatabaseGlyph() {
   return <Icon icon="solar:database-linear" width={13} height={13} />;
 }
 
-const TOOL_LABEL: Record<string, string> = {
-  bash: "Shell",
-  bash_input: "Shell input",
-  python: "Python",
-  read: "Read",
-  edit_file: "Edit file",
-  write_file: "Write file",
-  glob: "Glob",
-  grep: "Grep",
-  web_search: "Web search",
-  web_fetch: "Web fetch",
-  create_image: "Create image",
-  question: "Question",
-  todo_list: "To-do list",
-  load_mcp_tool: "Load MCP tool",
-  skill: "Load skill",
-  team_run: "Team run",
-  team_status: "Team status",
-  team_stop: "Team stop",
-  send_message: "Send message",
-  clean_context: "Clean context",
-  update_goal: "Update goal",
-  context_compaction: "Compact context",
-  database_list_sources: "List database sources",
-  database_describe_schema: "Describe database schema",
-  database_execute_query: "Execute database query",
-};
+function toolLabel(name: string): string | undefined {
+  return (messages().settings.toolLabels as Record<string, string>)[name];
+}
 
 const TOOL_ICON: Record<string, string> = {
   python: "solar:code-square-linear",
@@ -6751,10 +6755,10 @@ function labelForTool(tool: ToolConfig | string): string {
   if (typeof tool !== "string") {
     const displayName = tool.displayName?.trim();
     if (displayName) return displayName;
-    return TOOL_LABEL[canonicalToolName(tool.name)] ?? humanizeToolName(tool.name);
+    return toolLabel(canonicalToolName(tool.name)) ?? humanizeToolName(tool.name);
   }
   const name = tool;
-  return TOOL_LABEL[canonicalToolName(name)] ?? humanizeToolName(name);
+  return toolLabel(canonicalToolName(name)) ?? humanizeToolName(name);
 }
 
 function humanizeToolName(name: string): string {
