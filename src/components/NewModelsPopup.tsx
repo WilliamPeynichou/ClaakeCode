@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { MODEL_ANNOUNCEMENTS_KEY, PROVIDERS, useModelCatalogVersion } from "../lib/models";
 import { parseModelAnnouncements, type ModelAnnouncementState } from "../lib/modelAnnouncements";
 import "./NewModelsPopup.css";
+import { useT } from "../lib/i18n";
 
 function read(): ModelAnnouncementState | null {
   try {
@@ -12,6 +13,7 @@ function read(): ModelAnnouncementState | null {
 }
 
 export function NewModelsPopup() {
+  const t = useT();
   const version = useModelCatalogVersion();
   const dialog = useRef<HTMLDialogElement>(null);
   const [state, setState] = useState(read);
@@ -49,11 +51,11 @@ export function NewModelsPopup() {
       onCancel={(event) => { event.preventDefault(); dismiss(); }}>
       <div className="new-models__layout">
         <header>
-          <span className="new-models__eyebrow">Catalogue Claake Code</span>
-          <h2 id="new-models-title">De nouveaux<br /><em>possibles.</em></h2>
-          <p id="new-models-description">{pending.length === 1 ? "Un nouveau modèle est disponible" : `${pending.length} nouveaux modèles sont disponibles`} dans votre sélecteur, selon les providers connectés. Aucune mise à jour à installer.</p>
+          <span className="new-models__eyebrow">{t.app.newModels.eyebrow}</span>
+          <h2 id="new-models-title">{t.app.newModels.titleLine1}<br /><em>{t.app.newModels.titleLine2}</em></h2>
+          <p id="new-models-description">{t.app.newModels.description(pending.length)}</p>
         </header>
-        <ul aria-label="Nouveaux modèles">
+        <ul aria-label={t.app.newModels.listLabel}>
           {pending.map((model) => (
             <li key={model.value}>
               <span>{PROVIDERS.find((provider) => provider.value === model.provider)?.label ?? model.provider}</span>
@@ -62,7 +64,7 @@ export function NewModelsPopup() {
           ))}
         </ul>
       </div>
-      <footer><button type="button" autoFocus onClick={dismiss}>C’est noté</button></footer>
+      <footer><button type="button" autoFocus onClick={dismiss}>{t.app.newModels.gotIt}</button></footer>
     </dialog>
   );
 }

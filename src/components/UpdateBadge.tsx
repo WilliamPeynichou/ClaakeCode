@@ -4,6 +4,8 @@ import { Icon } from "@iconify/react";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { api } from "../lib/ipc";
 import type { UpdateInfo, UpdateProgress } from "../types";
+import { useT } from "../lib/i18n";
+import type { Messages } from "../i18n/en";
 
 type Status =
   | { kind: "idle" }
@@ -24,6 +26,7 @@ const FINISHED_EVENT = "updater://finished";
 /// is on the latest version; expands into a pill + popover when an update is
 /// available, downloading, or ready to install.
 export function UpdateBadge() {
+  const t = useT();
   const [status, setStatus] = useState<Status>({ kind: "idle" });
   const [open, setOpen] = useState(false);
 
@@ -196,10 +199,10 @@ export function UpdateBadge() {
         type="button"
         className="titlebar__update-pill"
         onClick={onPillClick}
-        title={pillTitle(status)}
+        title={pillTitle(status, t)}
       >
         <Icon icon={pillIcon(status)} width={12} height={12} />
-        <span className="titlebar__update-label">{pillLabel(status, percent)}</span>
+        <span className="titlebar__update-label">{pillLabel(status, percent, t)}</span>
         {status.kind === "downloading" && (
           <span className="titlebar__update-bar" aria-hidden="true">
             <span
@@ -237,6 +240,7 @@ function UpdatePopover({
   onInstall: () => void;
   onDismiss: () => void;
 }) {
+  const t = useT();
   const info = status.info;
   const isDownloading = status.kind === "downloading";
 
@@ -249,13 +253,13 @@ function UpdatePopover({
   }, [info.notes]);
 
   return (
-    <div className="titlebar__update-popover" role="dialog" aria-label="App update">
+    <div className="titlebar__update-popover" role="dialog" aria-label={t.app.updateBadge.dialogLabel}>
       <div className="titlebar__update-popover-head">
         <span className="titlebar__update-popover-title">
-          New version {info.version}
+          {t.app.updateBadge.newVersion(info.version ?? "")}
         </span>
         <span className="titlebar__update-popover-sub">
-          You are on {info.currentVersion}
+          {t.app.updateBadge.currentVersion(info.currentVersion)}
         </span>
       </div>
       {notes && (
@@ -281,7 +285,7 @@ function UpdatePopover({
           onClick={onDismiss}
           disabled={isDownloading}
         >
-          Later
+          {t.app.updateBadge.later}
         </button>
         <button
           type="button"
@@ -289,7 +293,7 @@ function UpdatePopover({
           onClick={onInstall}
           disabled={isDownloading}
         >
-          {isDownloading ? "Downloading…" : "Install & restart"}
+          {isDownloading ? t.app.updateBadge.downloading : t.app.updateBadge.install}
         </button>
       </div>
     </div>
@@ -317,31 +321,33 @@ function pillIcon(status: Status): string {
   }
 }
 
-function pillLabel(status: Status, percent: number | null): string {
+function pillLabel(status: Status, percent: number | null, t: Messages): string {
+  const m = t.app.updateBadge;
   switch (status.kind) {
     case "available":
-      return `New version ${status.info.version ?? ""}`.trim();
+      return m.newVersion(status.info.version ?? "").trim();
     case "downloading":
-      return percent !== null ? `Downloading ${percent}%` : "Downloading…";
+      return percent !== null ? m.downloadingPercent(percent) : m.downloading;
     case "ready":
-      return "Restart to update";
+      return m.ready;
     case "error":
-      return "Update failed";
+      return m.failed;
     default:
       return "";
   }
 }
 
-function pillTitle(status: Status): string {
+function pillTitle(status: Status, t: Messages): string {
+  const m = t.app.updateBadge;
   switch (status.kind) {
     case "available":
-      return `Update ${status.info.version} available — click to view and install`;
+      return m.availableTitle(status.info.version ?? "");
     case "downloading":
-      return "Downloading the update…";
+      return m.downloadingTitle;
     case "ready":
-      return "Update downloaded — click to restart and apply";
+      return m.readyTitle;
     case "error":
-      return `Update failed: ${status.message}. Click to retry.`;
+      return m.failedTitle(status.message);
     default:
       return "";
   }

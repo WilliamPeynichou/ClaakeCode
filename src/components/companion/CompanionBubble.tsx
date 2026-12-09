@@ -40,6 +40,7 @@ import {
   textAttachmentFromFile,
 } from "./companionChatApi";
 import "./companionBubble.css";
+import { useT } from "../../lib/i18n";
 
 type Props = {
   /** Ferme la bulle (le clic sur Claaky ou le raccourci la rouvrent). */
@@ -57,6 +58,7 @@ const COMPOSER_MAX_HEIGHT_PX = 96;
  * Claake Code, ouvert au besoin par le backend). Autonome : ne dépend pas de la fenêtre principale.
  */
 export function CompanionBubble({ onClose }: Props) {
+  const t = useT();
   const [mode, setMode] = useState<CompanionMode>(DEFAULT_COMPANION_SETTINGS.defaultMode);
   const [models, setModels] = useState<ModelEntry[]>([]);
   const [model, setModel] = useState<string>("");
@@ -235,7 +237,7 @@ export function CompanionBubble({ onClose }: Props) {
     const files = spoken === undefined ? attachments : [];
     if ((spoken === undefined && busy) || (!value && files.length === 0)) return;
     if (models.length === 0) {
-      setError("Aucun modèle autorisé.");
+      setError(t.app.companionBubble.noModel);
       return;
     }
     setError(null);
@@ -252,7 +254,7 @@ export function CompanionBubble({ onClose }: Props) {
     if (mode === "code") {
       try {
         await invoke<void>(COMPANION_COMMANDS.forwardToClaakeCode, { input });
-        setNotice("Transmis à Claake Code.");
+        setNotice(t.app.companionBubble.forwarded);
         if (spoken === undefined) {
           setText("");
           setAttachments([]);
@@ -345,7 +347,7 @@ export function CompanionBubble({ onClose }: Props) {
       for (const file of images) {
         added.push({
           kind: "image",
-          name: file.name || "image-collée.png",
+          name: file.name || t.app.companionBubble.pastedImage,
           mime: "image/png",
           dataBase64: await imageFileToPngBase64(file),
         });
@@ -396,30 +398,30 @@ export function CompanionBubble({ onClose }: Props) {
       aria-label="Chat Claaky"
       data-speaking={voice.phase === "speaking" ? "true" : undefined}
     >
-      <header className="companion-bubble__head" data-tauri-drag-region title="Glisser pour déplacer">
+      <header className="companion-bubble__head" data-tauri-drag-region title={t.app.companionBubble.dragToMove}>
         <div className="companion-bubble__title" data-tauri-drag-region>
           <strong data-tauri-drag-region>{conversationTitle || "Claaky"}</strong>
           {conversationId && <span className="companion-bubble__muted">{modelLabel}</span>}
         </div>
         <div className="companion-bubble__actions">
-          <button type="button" onClick={reset} aria-label="Nouvelle conversation" title="Nouvelle conversation">
+          <button type="button" onClick={reset} aria-label={t.app.companionBubble.newConversation} title={t.app.companionBubble.newConversation}>
             +
           </button>
           <button
             type="button"
             onClick={() => setShowHistory((value) => !value)}
             aria-pressed={showHistory}
-            title="Historique du compagnon"
+            title={t.app.companionBubble.historyTitle}
           >
-            Historique
+            {t.app.companionBubble.history}
           </button>
           {conversationId && (
-            <button type="button" onClick={() => void continueInApp()} title="Reprendre dans Claake Code">
-              Continuer dans Claake Code
+            <button type="button" onClick={() => void continueInApp()} title={t.app.companionBubble.continueTitle}>
+              {t.app.companionBubble.continueLabel}
             </button>
           )}
           {onClose && (
-            <button type="button" onClick={onClose} aria-label="Fermer la bulle" title="Fermer (Échap)">
+            <button type="button" onClick={onClose} aria-label={t.app.companionBubble.closeBubble} title={t.app.companionBubble.closeTitle}>
               ×
             </button>
           )}
@@ -428,7 +430,7 @@ export function CompanionBubble({ onClose }: Props) {
 
       {showHistory && (
         <ul className="companion-bubble__history">
-          {history.length === 0 && <li className="companion-bubble__muted">Aucune conversation.</li>}
+          {history.length === 0 && <li className="companion-bubble__muted">{t.app.companionBubble.noConversations}</li>}
           {history.map((item) => (
             <li key={item.id}>
               <button type="button" onClick={() => void openConversation(item.id)}>
@@ -436,7 +438,7 @@ export function CompanionBubble({ onClose }: Props) {
               </button>
               <button
                 type="button"
-                aria-label={`Supprimer « ${item.title} »`}
+                aria-label={t.app.companionBubble.deleteConversation(item.title)}
                 onClick={() => void removeConversation(item.id)}
               >
                 ×
@@ -449,7 +451,7 @@ export function CompanionBubble({ onClose }: Props) {
       <div className="companion-bubble__messages" ref={listRef} aria-live="polite">
         {messages.length === 0 && (
           <p className="companion-bubble__muted">
-            Posez une question. Mode Code : la tâche part dans Claake Code.
+            {t.app.companionBubble.emptyHint}
           </p>
         )}
         {messages.map((message) => (
@@ -458,7 +460,7 @@ export function CompanionBubble({ onClose }: Props) {
             className={`companion-bubble__message companion-bubble__message--${message.role}`}
           >
             {message.attachmentNames.length > 0 && (
-              <span className="companion-bubble__muted">Pièces jointes : {message.attachmentNames.join(", ")}</span>
+              <span className="companion-bubble__muted">{t.app.companionBubble.attachments}{message.attachmentNames.join(", ")}</span>
             )}
             <MessageText message={message} />
           </div>
@@ -475,7 +477,7 @@ export function CompanionBubble({ onClose }: Props) {
               <span>{attachment.name}</span>
               <button
                 type="button"
-                aria-label={`Retirer ${attachment.name}`}
+                aria-label={t.app.companionBubble.removeAttachment(attachment.name)}
                 onClick={() => setAttachments((current) => current.filter((_, i) => i !== index))}
               >
                 ×
@@ -493,13 +495,13 @@ export function CompanionBubble({ onClose }: Props) {
           onChange={(event) => setText(event.target.value)}
           onKeyDown={onKeyDown}
           onPaste={(event) => void onPaste(event)}
-          placeholder={mode === "ask" ? "Demandez à Claaky…" : "Décrivez la tâche pour Claake Code…"}
+          placeholder={mode === "ask" ? t.app.companionBubble.askPlaceholder : t.app.companionBubble.codePlaceholder}
           rows={1}
-          aria-label="Message"
+          aria-label={t.app.companionBubble.message}
           data-voice-draft={voice.drafting ? "true" : undefined}
         />
         <div className="companion-bubble__controls">
-          <div className="companion-bubble__mode" role="group" aria-label="Mode">
+          <div className="companion-bubble__mode" role="group" aria-label={t.app.companionBubble.mode}>
             <button
               type="button"
               aria-pressed={mode === "ask"}
@@ -518,10 +520,10 @@ export function CompanionBubble({ onClose }: Props) {
           <select
             value={model}
             onChange={(event) => setModel(event.target.value)}
-            aria-label="Modèle"
+            aria-label={t.app.companionBubble.model}
             disabled={models.length === 0}
           >
-            {models.length === 0 && <option value="">Aucun modèle autorisé</option>}
+            {models.length === 0 && <option value="">{t.app.companionBubble.noModelOption}</option>}
             {models.map((m) => (
               <option key={m.value} value={m.value}>
                 {m.label}
@@ -535,29 +537,29 @@ export function CompanionBubble({ onClose }: Props) {
             onClick={() => (voice.active ? voice.toggleMute() : void voice.start())}
             title={
               !voice.active
-                ? "Mode vocal : parlez à Claaky"
+                ? t.app.companionBubble.voiceTitle
                 : voice.muted
-                  ? "Reprendre (⌘⇧M)"
-                  : "Pause (⌘⇧M)"
+                  ? t.app.companionBubble.resumeTitle
+                  : t.app.companionBubble.pauseTitle
             }
           >
-            {!voice.active ? "Voix" : voice.muted ? "Reprendre" : "Pause"}
+            {!voice.active ? t.app.companionBubble.voice : voice.muted ? t.app.companionBubble.resume : t.app.companionBubble.pause}
           </button>
           {voice.active && (
             <button
               type="button"
               aria-pressed={voice.deafened}
               onClick={voice.toggleDeafen}
-              title={voice.deafened ? "Remettre la voix de Claaky (⌘⇧D)" : "Couper la voix de Claaky (⌘⇧D)"}
+              title={voice.deafened ? t.app.companionBubble.undeafenTitle : t.app.companionBubble.deafenTitle}
             >
-              {voice.deafened ? "Son coupé" : "Son"}
+              {voice.deafened ? t.app.companionBubble.muted : t.app.companionBubble.sound}
             </button>
           )}
-          <button type="button" onClick={() => void capture()} title="Capturer une zone de l'écran">
-            Zone
+          <button type="button" onClick={() => void capture()} title={t.app.companionBubble.captureTitle}>
+            {t.app.companionBubble.capture}
           </button>
-          <label className="companion-bubble__file" title="Joindre un fichier texte">
-            Fichier
+          <label className="companion-bubble__file" title={t.app.companionBubble.attachTitle}>
+            {t.app.companionBubble.file}
             <input
               type="file"
               accept={TEXT_FILE_ACCEPT}
@@ -570,7 +572,7 @@ export function CompanionBubble({ onClose }: Props) {
           </label>
           {busy ? (
             <button type="button" onClick={() => void cancel()}>
-              Arrêter
+              {t.app.companionBubble.stop}
             </button>
           ) : (
             <button
@@ -579,7 +581,7 @@ export function CompanionBubble({ onClose }: Props) {
               onClick={() => void send()}
               disabled={!text.trim() && attachments.length === 0}
             >
-              Envoyer
+              {t.app.companionBubble.send}
             </button>
           )}
         </div>

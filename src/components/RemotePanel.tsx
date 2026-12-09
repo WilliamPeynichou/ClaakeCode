@@ -4,6 +4,7 @@ import { Icon } from "@iconify/react";
 import QRCodeLib from "qrcode";
 import { api } from "../lib/ipc";
 import type { RemoteDevice, RemoteStatus } from "../types";
+import { useT } from "../lib/i18n";
 
 type Props = {
   initialStatus?: RemoteStatus | null;
@@ -13,6 +14,7 @@ type Props = {
 const REMOTE_STATUS_EVENT = "remote-status-changed";
 
 export function RemotePanel({ initialStatus = null, onStatusChange }: Props) {
+  const t = useT();
   const [status, setStatus] = useState<RemoteStatus | null>(initialStatus);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -88,15 +90,13 @@ export function RemotePanel({ initialStatus = null, onStatusChange }: Props) {
   const revokeDevice = useCallback(
     (device: RemoteDevice) => {
       if (
-        !window.confirm(
-          `Revoke ${device.name}? It loses access immediately and must pair again.`,
-        )
+        !window.confirm(t.app.remote.confirmRevoke(device.name))
       ) {
         return;
       }
       void runAction(() => api.remoteRevokeDevice(device.id));
     },
-    [runAction],
+    [runAction, t],
   );
 
   const enabled = status?.enabled ?? false;
@@ -111,10 +111,9 @@ export function RemotePanel({ initialStatus = null, onStatusChange }: Props) {
       <div className="remote-panel__inner">
         <header className="remote-panel__head">
           <div className="remote-panel__head-text">
-            <h1>Remote</h1>
+            <h1>{t.app.remote.title}</h1>
             <p>
-              Drive your Claake Code chats from your iPhone. Messages are end-to-end
-              encrypted between this computer and your phone; the relay only forwards them.
+              {t.app.remote.intro}
             </p>
           </div>
           <button
@@ -125,7 +124,7 @@ export function RemotePanel({ initialStatus = null, onStatusChange }: Props) {
             data-on={enabled ? "true" : "false"}
             disabled={busy || !status}
             onClick={() => setEnabled(!enabled)}
-            title={enabled ? "Disable Remote" : "Enable Remote"}
+            title={enabled ? t.app.remote.disable : t.app.remote.enable}
           >
             <span className="remote-panel__switch-thumb" />
           </button>
@@ -134,24 +133,24 @@ export function RemotePanel({ initialStatus = null, onStatusChange }: Props) {
         <div className="remote-panel__status" role="list">
           <StatusChip
             icon="solar:cloud-linear"
-            label="Relay"
-            value={status?.relayConnected ? "Connected" : "Offline"}
+            label={t.app.remote.relay}
+            value={status?.relayConnected ? t.app.remote.connected : t.app.remote.offline}
             tone={status?.relayConnected ? "ok" : "off"}
           />
           <StatusChip
             icon="solar:smartphone-linear"
-            label="Devices"
+            label={t.app.remote.devices}
             value={
               activeDevices.length === 0
-                ? "None paired"
-                : `${onlineCount}/${activeDevices.length} online`
+                ? t.app.remote.nonePaired
+                : t.app.remote.onlineCount(onlineCount, activeDevices.length)
             }
             tone={onlineCount > 0 ? "ok" : "off"}
           />
           <StatusChip
             icon="solar:shield-check-linear"
-            label="Reachable"
-            value={status?.reachable ? "Yes" : "No"}
+            label={t.app.remote.reachable}
+            value={status?.reachable ? t.app.remote.yes : t.app.remote.no}
             tone={status?.reachable ? "ok" : "off"}
           />
         </div>
@@ -159,8 +158,8 @@ export function RemotePanel({ initialStatus = null, onStatusChange }: Props) {
         <section className="remote-panel__block">
           <div className="remote-panel__block-head">
             <div>
-              <h2>Pairing</h2>
-              <p>The 6-digit code is accepted only while this screen is open.</p>
+              <h2>{t.app.remote.pairing}</h2>
+              <p>{t.app.remote.pairingNote}</p>
             </div>
             <button
               type="button"
@@ -169,13 +168,13 @@ export function RemotePanel({ initialStatus = null, onStatusChange }: Props) {
               disabled={busy || !enabled}
               onClick={pairing ? stopPairing : startPairing}
             >
-              {pairing ? "Close" : "Open pairing"}
+              {pairing ? t.common.close : t.app.remote.openPairing}
             </button>
           </div>
 
           {pairing ? (
             <div className="remote-panel__pairing">
-              <div className="remote-panel__code" aria-label="Pairing code">
+              <div className="remote-panel__code" aria-label={t.app.remote.pairingCode}>
                 {pairing.code.split("").map((digit, index) => (
                   <span key={`${digit}-${index}`}>{digit}</span>
                 ))}
@@ -183,22 +182,21 @@ export function RemotePanel({ initialStatus = null, onStatusChange }: Props) {
               <QrCode value={pairing.qrUrl} />
               <div className="remote-panel__pairing-copy">
                 <ol className="remote-panel__steps">
-                  <li>Scan the QR code with the iPhone camera.</li>
-                  <li>In Safari, tap Share, then Add to Home Screen.</li>
-                  <li>Open Claake from the Home Screen and enter this code.</li>
+                  <li>{t.app.remote.step1}</li>
+                  <li>{t.app.remote.step2}</li>
+                  <li>{t.app.remote.step3}</li>
                 </ol>
                 <a href={pairing.qrUrl}>{pairing.qrUrl}</a>
                 <small>
-                  {pairing.attemptsRemaining} attempt
-                  {pairing.attemptsRemaining === 1 ? "" : "s"} left before lockout.
+                  {t.app.remote.attemptsLeft(pairing.attemptsRemaining)}
                 </small>
               </div>
             </div>
           ) : (
             <p className="remote-panel__hint">
               {enabled
-                ? "Open pairing to show a code and a QR code for your iPhone."
-                : "Enable Remote first, then open pairing to add a device."}
+                ? t.app.remote.hintOpen
+                : t.app.remote.hintEnable}
             </p>
           )}
         </section>
@@ -206,13 +204,13 @@ export function RemotePanel({ initialStatus = null, onStatusChange }: Props) {
         <section className="remote-panel__block">
           <div className="remote-panel__block-head">
             <div>
-              <h2>Paired devices</h2>
-              <p>Revoke instantly if a phone is lost, sold, or replaced.</p>
+              <h2>{t.app.remote.pairedDevices}</h2>
+              <p>{t.app.remote.pairedNote}</p>
             </div>
           </div>
 
           {activeDevices.length === 0 ? (
-            <p className="remote-panel__hint">No devices are paired yet.</p>
+            <p className="remote-panel__hint">{t.app.remote.noDevices}</p>
           ) : (
             <div className="remote-panel__devices">
               {activeDevices.map((device) => (
@@ -229,8 +227,7 @@ export function RemotePanel({ initialStatus = null, onStatusChange }: Props) {
           {revokedDevices.length > 0 && (
             <details className="remote-panel__revoked">
               <summary>
-                {revokedDevices.length} revoked device
-                {revokedDevices.length === 1 ? "" : "s"}
+                {t.app.remote.revokedCount(revokedDevices.length)}
               </summary>
               <div className="remote-panel__devices">
                 {revokedDevices.map((device) => (
@@ -246,7 +243,7 @@ export function RemotePanel({ initialStatus = null, onStatusChange }: Props) {
             type="button"
             className="remote-panel__error"
             onClick={() => setError(null)}
-            title="Dismiss"
+            title={t.app.remote.dismiss}
           >
             <Icon icon="solar:danger-triangle-linear" width={14} height={14} />
             <span>{error}</span>
@@ -288,6 +285,7 @@ function DeviceRow({
   revoked?: boolean;
   onRevoke?: () => void;
 }) {
+  const t = useT();
   const connected = !revoked && device.connected;
   return (
     <div
@@ -302,19 +300,19 @@ function DeviceRow({
         <strong>{device.name}</strong>
         <span>
           {revoked
-            ? "Revoked"
+            ? t.app.remote.revoked
             : connected
-              ? "Connected now"
+              ? t.app.remote.connectedNow
               : device.lastSeenAtMs
-                ? `Last seen ${formatDate(device.lastSeenAtMs)}`
-                : `Paired ${formatDate(device.pairedAtMs)}`}
+                ? t.app.remote.lastSeen(formatDate(device.lastSeenAtMs))
+                : t.app.remote.paired(formatDate(device.pairedAtMs))}
         </span>
       </div>
       <div className="remote-panel__device-actions">
         {device.pushEnabled && !revoked && (
-          <span className="remote-panel__device-push" title="Push notifications enabled">
+          <span className="remote-panel__device-push" title={t.app.remote.pushTitle}>
             <Icon icon="solar:bell-linear" width={12} height={12} />
-            Push
+            {t.app.remote.push}
           </span>
         )}
         {!revoked && (
@@ -324,7 +322,7 @@ function DeviceRow({
             disabled={busy}
             onClick={onRevoke}
           >
-            Revoke
+            {t.app.remote.revoke}
           </button>
         )}
       </div>
@@ -333,6 +331,7 @@ function DeviceRow({
 }
 
 function QrCode({ value }: { value: string }) {
+  const t = useT();
   // Generated locally: the pairing URL contains a secret and must never reach a third-party service.
   const [src, setSrc] = useState<string | null>(null);
   useEffect(() => {
@@ -344,7 +343,7 @@ function QrCode({ value }: { value: string }) {
   }, [value]);
   return (
     <div className="remote-panel__qr">
-      {src && <img src={src} alt="Pairing QR code" width={112} height={112} />}
+      {src && <img src={src} alt={t.app.remote.qrAlt} width={112} height={112} />}
     </div>
   );
 }

@@ -8,6 +8,7 @@ import type {
   OpenRouterModel,
   ThinkingLevel,
 } from "../types";
+import { messages } from "./i18n";
 
 export type ModelId = string;
 export type ProviderId = "anthropic" | "openai" | "google" | "xai" | "kimi" | "mistral" | "openrouter";
@@ -93,15 +94,15 @@ export const PROVIDERS: {
   },
 ];
 
-export const THINKING_LEVELS: { value: ThinkingLevel; label: string }[] = [
-  { value: "off", label: "Off" },
-  { value: "minimal", label: "Minimal" },
-  { value: "low", label: "Low" },
-  { value: "medium", label: "Medium" },
-  { value: "high", label: "High" },
-  { value: "xhigh", label: "XHigh" },
-  { value: "max", label: "Max" },
-];
+/** Labels are getters so they follow the current language each time they are read. */
+export const THINKING_LEVELS: { value: ThinkingLevel; label: string }[] = (
+  ["off", "minimal", "low", "medium", "high", "xhigh", "max"] as const
+).map((value) => ({
+  value,
+  get label() {
+    return messages().app.thinkingLevels[value];
+  },
+}));
 
 export const MODELS: ModelEntry[] = [
   {
