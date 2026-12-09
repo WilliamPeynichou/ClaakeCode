@@ -310,7 +310,7 @@ test("Gemini: project discovery, model naming and the fallback endpoint", async 
   assert.match(res.body, /Gemini\./);
   const up = lastCall("/cloudcode-pa.googleapis.com/v1internal:streamGenerateContent");
   assert.equal(up.json.project, "proj-42");
-  assert.equal(up.json.model, "gemini-pro-agent");
+  assert.equal(up.json.model, "gemini-3.8-flash-tiered");
   assert.match(up.json.request.systemInstruction.parts[0].text, /^You are Antigravity/);
   assert.equal(up.json.request.systemInstruction.parts.at(-1).text, "Sois bref.");
 });

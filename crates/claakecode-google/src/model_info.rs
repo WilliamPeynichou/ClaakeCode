@@ -1,6 +1,6 @@
 use claakecode_core::{Effort, EffortMode, ModelCapabilities, ModelRef};
 
-pub const MODEL_ID: &str = "gemini-3.1-pro";
+pub const MODEL_ID: &str = "gemini-3.8-flash-tiered";
 pub const GEMINI_WINDOW: u32 = 1_048_576;
 pub const GEMINI_MAX_OUTPUT: u32 = 65_535;
 
@@ -14,7 +14,14 @@ struct GoogleModelInfo {
 
 const MODELS: &[GoogleModelInfo] = &[
     GoogleModelInfo {
-        id: "gemini-3.1-pro",
+        id: "gemini-4-hydrogen-sonar",
+        context_window: GEMINI_WINDOW,
+        preferred_window: 950_000,
+        max_output_tokens: GEMINI_MAX_OUTPUT,
+        supports_images: true,
+    },
+    GoogleModelInfo {
+        id: "gemini-3.8-flash-tiered",
         context_window: GEMINI_WINDOW,
         preferred_window: 950_000,
         max_output_tokens: GEMINI_MAX_OUTPUT,
@@ -28,7 +35,7 @@ const MODELS: &[GoogleModelInfo] = &[
         supports_images: true,
     },
     GoogleModelInfo {
-        id: "gemini-3.5-flash",
+        id: "gemini-3.5-flash-lite",
         context_window: GEMINI_WINDOW,
         preferred_window: 950_000,
         max_output_tokens: GEMINI_MAX_OUTPUT,
@@ -43,16 +50,14 @@ const MODELS: &[GoogleModelInfo] = &[
     },
 ];
 
-/// Legacy / thinking-suffixed names that map onto a canonical model (mirrors `models.ts`).
+/// Legacy names that map onto a served model (mirrors `models.ts`). Google retired 3.1 Pro and
+/// 3.5 Flash; Antigravity now serves its pro and flash tiers with 3.8 Flash.
 fn alias_target(name: &str) -> Option<&'static str> {
     match name {
-        "gemini-3.1-pro-preview" | "gemini-3.1-pro-low" | "gemini-3.1-pro-high" => {
-            Some("gemini-3.1-pro")
-        }
         "gemini-3-flash-preview" => Some("gemini-3-flash"),
-        "gemini-3.5-flash-low" | "gemini-3.5-flash-medium" | "gemini-3.5-flash-high" => {
-            Some("gemini-3.5-flash")
-        }
+        "gemini-3.1-pro" | "gemini-3.1-pro-preview" | "gemini-3.1-pro-low" | "gemini-3.1-pro-high"
+        | "gemini-3.5-flash" | "gemini-3.5-flash-low" | "gemini-3.5-flash-medium"
+        | "gemini-3.5-flash-high" => Some("gemini-3.8-flash-tiered"),
         _ => None,
     }
 }
@@ -74,31 +79,15 @@ pub fn antigravity_model_and_thinking(
     let base = canonical_model(model).name;
     let requested = effort.or(model.effort).unwrap_or(Effort::High);
     let is_pro = is_gemini_pro_model(&base);
+    // Pro, tiered and Gemini 4 models reject `minimal`; clamp them to low.
+    let accepts_minimal = !is_pro && !base.ends_with("-tiered") && !base.starts_with("gemini-4");
     let thinking_level = match requested {
-        // Antigravity's pro models do not accept `minimal`; clamp them to low.
-        Effort::None => {
-            if is_pro {
-                "low"
-            } else {
-                "minimal"
-            }
-        }
-        Effort::Low => "low",
+        Effort::None if accepts_minimal => "minimal",
+        Effort::None | Effort::Low => "low",
         Effort::Medium => "medium",
         Effort::High | Effort::Xhigh | Effort::Max => "high",
     };
 
-    // Antigravity exposes 3.5-flash uniquement sous l'ID `gemini-3.5-flash-low`.
-    // Le thinkingLevel reste libre, mais l'ID modèle est figé.
-    if base == "gemini-3.5-flash" {
-        return ("gemini-3.5-flash-low".into(), Some(thinking_level));
-    }
-    // Gemini 3.1 Pro on Antigravity is always routed to the agentic variant
-    // (`gemini-pro-agent`), which is the fine-tuned artefact for tool use and
-    // long thinking. The `thinkingLevel` is still variable.
-    if base == "gemini-3.1-pro" {
-        return ("gemini-pro-agent".into(), Some(thinking_level));
-    }
     if is_pro {
         (format!("{base}-{thinking_level}"), Some(thinking_level))
     } else {
@@ -129,10 +118,11 @@ pub fn capabilities(model: &ModelRef) -> ModelCapabilities {
 
 pub fn is_gemini3_model(model_id: &str) -> bool {
     let lower = model_id.to_ascii_lowercase();
-    // Antigravity exposes several aliases for Gemini 3.x family. They all
+    // Antigravity exposes several aliases for Gemini 3.x and 4.x. They all
     // share the same thought_signature / multimodal function response
     // requirements, so treat them uniformly.
     lower.contains("gemini-3")
+        || lower.contains("gemini-4")
         || lower == "gemini-pro-agent"
         || lower.starts_with("gemini-pro-agent")
 }
@@ -148,10 +138,11 @@ mod tests {
     #[test]
     fn aliases_resolve_and_unknown_names_are_kept() {
         let name = |n: &str| canonical_model(&ModelRef::new("google", n)).name;
-        assert_eq!(name("gemini-3.1-pro-high"), "gemini-3.1-pro");
+        assert_eq!(name("gemini-3.1-pro-high"), "gemini-3.8-flash-tiered");
+        assert_eq!(name("gemini-3.1-pro"), "gemini-3.8-flash-tiered");
         assert_eq!(name("gemini-3-flash-preview"), "gemini-3-flash");
-        assert_eq!(name("gemini-3.5-flash-medium"), "gemini-3.5-flash");
-        assert_eq!(name("gemini-3.5-flash"), "gemini-3.5-flash");
+        assert_eq!(name("gemini-3.5-flash-medium"), "gemini-3.8-flash-tiered");
+        assert_eq!(name("gemini-3.5-flash-lite"), "gemini-3.5-flash-lite");
         assert_eq!(name("gemini-9-future"), "gemini-9-future");
     }
 
@@ -160,7 +151,7 @@ mod tests {
         let caps = capabilities(&ModelRef::new("google", "gemini-9-future"));
         assert_eq!(caps.model.name, "gemini-9-future");
         assert_eq!((caps.context_window, caps.max_output_tokens), (200_000, 32_000));
-        let known = capabilities(&ModelRef::new("google", "gemini-3.1-pro"));
+        let known = capabilities(&ModelRef::new("google", "gemini-4-hydrogen-sonar"));
         assert_eq!(known.context_window, GEMINI_WINDOW);
     }
 
@@ -169,5 +160,16 @@ mod tests {
         let (id, level) =
             antigravity_model_and_thinking(&ModelRef::new("google", "gemini-9-flash"), None);
         assert_eq!((id.as_str(), level), ("gemini-9-flash", Some("high")));
+    }
+
+    #[test]
+    fn served_models_never_get_minimal_thinking() {
+        for name in ["gemini-3.8-flash-tiered", "gemini-4-hydrogen-sonar", "gemini-3.1-pro"] {
+            let model = ModelRef::new("google", name).with_effort(Effort::None);
+            let (id, level) = antigravity_model_and_thinking(&model, None);
+            assert_eq!(level, Some("low"), "{id}");
+        }
+        let lite = ModelRef::new("google", "gemini-3.5-flash-lite").with_effort(Effort::None);
+        assert_eq!(antigravity_model_and_thinking(&lite, None).1, Some("minimal"));
     }
 }

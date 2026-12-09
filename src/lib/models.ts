@@ -287,9 +287,16 @@ export const MODELS: ModelEntry[] = [
     supportsFast: true,
   },
   {
-    value: "google:gemini-3.1-pro",
+    value: "google:gemini-4-hydrogen-sonar",
     provider: "google",
-    label: "Gemini 3.1 Pro",
+    label: "Gemini 4 Hydrogen",
+    thinking: ["low", "medium", "high"],
+    defaultThinking: "high",
+  },
+  {
+    value: "google:gemini-3.8-flash-tiered",
+    provider: "google",
+    label: "Gemini 3.8 Flash",
     thinking: ["low", "medium", "high"],
     defaultThinking: "high",
   },
@@ -301,9 +308,9 @@ export const MODELS: ModelEntry[] = [
     defaultThinking: "high",
   },
   {
-    value: "google:gemini-3.5-flash",
+    value: "google:gemini-3.5-flash-lite",
     provider: "google",
-    label: "Gemini 3.5 Flash",
+    label: "Gemini 3.5 Flash Lite",
     thinking: ["minimal", "low", "medium", "high"],
     defaultThinking: "high",
   },
@@ -741,19 +748,21 @@ function normalizedModelName(provider: string, name: string): string {
   return name;
 }
 
+// Google retired these; Antigravity now serves its pro and flash tiers with 3.8 Flash.
+const RETIRED_GOOGLE_MODELS = new Set([
+  "gemini-3.1-pro",
+  "gemini-3.1-pro-preview",
+  "gemini-3.1-pro-low",
+  "gemini-3.1-pro-high",
+  "gemini-3.5-flash",
+  "gemini-3.5-flash-low",
+  "gemini-3.5-flash-medium",
+  "gemini-3.5-flash-high",
+]);
+
 function normalizedGoogleModelName(name: string): string {
-  if (name === "gemini-3.1-pro-preview") return "gemini-3.1-pro";
   if (name === "gemini-3-flash-preview") return "gemini-3-flash";
-  if (name === "gemini-3.1-pro-low" || name === "gemini-3.1-pro-high") {
-    return "gemini-3.1-pro";
-  }
-  if (
-    name === "gemini-3.5-flash-low" ||
-    name === "gemini-3.5-flash-medium" ||
-    name === "gemini-3.5-flash-high"
-  ) {
-    return "gemini-3.5-flash";
-  }
+  if (RETIRED_GOOGLE_MODELS.has(name)) return "gemini-3.8-flash-tiered";
   return name;
 }
 

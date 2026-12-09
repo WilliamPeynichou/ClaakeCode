@@ -236,10 +236,12 @@ const kimiHeaders = (deviceId: string) => ({
   "X-Msh-Device-Id": deviceId,
 });
 
+// Google retired 3.1 Pro and 3.5 Flash; Antigravity now serves its pro and flash tiers with 3.8 Flash.
+const RETIRED_GEMINI = new Set(["gemini-3.1-pro", "gemini-3.5-flash"]);
+
 /** Antigravity names pro models by thinking level, as crates/claakecode-google/src/model_info.rs does. */
 function antigravityModel(model: string, level: string): string {
-  if (model === "gemini-3.5-flash") return "gemini-3.5-flash-low";
-  if (model === "gemini-3.1-pro") return "gemini-pro-agent";
+  if (RETIRED_GEMINI.has(model)) return "gemini-3.8-flash-tiered";
   return /-pro\b/.test(model) ? `${model}-${level}` : model;
 }
 
