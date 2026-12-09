@@ -1,6 +1,6 @@
 use claakecode_core::{Effort, EffortMode, ModelCapabilities, ModelRef};
 
-pub const MODEL_ID: &str = "gemini-3.8-flash-tiered";
+pub const MODEL_ID: &str = "gemini-4-hydrogen-sonar";
 pub const GEMINI_WINDOW: u32 = 1_048_576;
 pub const GEMINI_MAX_OUTPUT: u32 = 65_535;
 
@@ -51,13 +51,13 @@ const MODELS: &[GoogleModelInfo] = &[
 ];
 
 /// Legacy names that map onto a served model (mirrors `models.ts`). Google retired 3.1 Pro and
-/// 3.5 Flash; Antigravity now serves its pro and flash tiers with 3.8 Flash.
+/// 3.5 Flash; Gemini 4 Hydrogen is the model we offer instead.
 fn alias_target(name: &str) -> Option<&'static str> {
     match name {
         "gemini-3-flash-preview" => Some("gemini-3-flash"),
         "gemini-3.1-pro" | "gemini-3.1-pro-preview" | "gemini-3.1-pro-low" | "gemini-3.1-pro-high"
         | "gemini-3.5-flash" | "gemini-3.5-flash-low" | "gemini-3.5-flash-medium"
-        | "gemini-3.5-flash-high" => Some("gemini-3.8-flash-tiered"),
+        | "gemini-3.5-flash-high" => Some("gemini-4-hydrogen-sonar"),
         _ => None,
     }
 }
@@ -138,10 +138,10 @@ mod tests {
     #[test]
     fn aliases_resolve_and_unknown_names_are_kept() {
         let name = |n: &str| canonical_model(&ModelRef::new("google", n)).name;
-        assert_eq!(name("gemini-3.1-pro-high"), "gemini-3.8-flash-tiered");
-        assert_eq!(name("gemini-3.1-pro"), "gemini-3.8-flash-tiered");
+        assert_eq!(name("gemini-3.1-pro-high"), "gemini-4-hydrogen-sonar");
+        assert_eq!(name("gemini-3.1-pro"), "gemini-4-hydrogen-sonar");
         assert_eq!(name("gemini-3-flash-preview"), "gemini-3-flash");
-        assert_eq!(name("gemini-3.5-flash-medium"), "gemini-3.8-flash-tiered");
+        assert_eq!(name("gemini-3.5-flash-medium"), "gemini-4-hydrogen-sonar");
         assert_eq!(name("gemini-3.5-flash-lite"), "gemini-3.5-flash-lite");
         assert_eq!(name("gemini-9-future"), "gemini-9-future");
     }

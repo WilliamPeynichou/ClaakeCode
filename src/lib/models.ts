@@ -294,27 +294,6 @@ export const MODELS: ModelEntry[] = [
     defaultThinking: "high",
   },
   {
-    value: "google:gemini-3.8-flash-tiered",
-    provider: "google",
-    label: "Gemini 3.8 Flash",
-    thinking: ["low", "medium", "high"],
-    defaultThinking: "high",
-  },
-  {
-    value: "google:gemini-3-flash",
-    provider: "google",
-    label: "Gemini 3 Flash",
-    thinking: ["minimal", "low", "medium", "high"],
-    defaultThinking: "high",
-  },
-  {
-    value: "google:gemini-3.5-flash-lite",
-    provider: "google",
-    label: "Gemini 3.5 Flash Lite",
-    thinking: ["minimal", "low", "medium", "high"],
-    defaultThinking: "high",
-  },
-  {
     value: "xai:composer-2.5",
     provider: "xai",
     label: "Composer 2.5",
@@ -748,7 +727,7 @@ function normalizedModelName(provider: string, name: string): string {
   return name;
 }
 
-// Google retired these; Antigravity now serves its pro and flash tiers with 3.8 Flash.
+// Google retired these; Gemini 4 Hydrogen is the model we offer instead.
 const RETIRED_GOOGLE_MODELS = new Set([
   "gemini-3.1-pro",
   "gemini-3.1-pro-preview",
@@ -762,7 +741,7 @@ const RETIRED_GOOGLE_MODELS = new Set([
 
 function normalizedGoogleModelName(name: string): string {
   if (name === "gemini-3-flash-preview") return "gemini-3-flash";
-  if (RETIRED_GOOGLE_MODELS.has(name)) return "gemini-3.8-flash-tiered";
+  if (RETIRED_GOOGLE_MODELS.has(name)) return "gemini-4-hydrogen-sonar";
   return name;
 }
 
