@@ -1,2 +1,40 @@
 /** Voice mode: voice bar, notices and voice commands. */
-export const voice = {};
+export const voice = {
+  phase: {
+    starting: "Getting the mic ready…",
+    listening: "Listening",
+    muted: "Paused · text kept, click the mic again to resume",
+    hearing: "I hear you…",
+    transcribing: "Transcribing…",
+    speaking: "Reading the summary",
+  },
+  downloadingModel: (percent: number) => `Downloading the speech model… ${percent} %`,
+  confirmModelDownload: (mb: number) =>
+    `Voice runs locally and needs a one-time download of the speech model (about ${mb} MB). Download it now?`,
+  dictationOff: "macOS Dictation is turned off: on-device speech recognition cannot start.",
+  enableDictation: "Turn on Dictation",
+  useAppleServers: "Use Apple servers",
+  keepWhisper: "Keep Whisper (slower)",
+  appleServersPrivacy: "With Apple servers, your voice is sent to Apple to be transcribed.",
+  meterHint: "Only the foreground voice (in color) is transcribed",
+  stopReading: "Stop reading",
+  stopReadingShortcut: "Stop reading (Esc)",
+  exitVoice: "Leave voice mode",
+  close: "Close",
+  enableVoice: "Turn on voice mode",
+  resume: "Resume (⌘⇧M)",
+  pause: "Pause (⌘⇧M)",
+  unmuteAgent: "Turn the agent's voice back on",
+  muteAgent: "Mute the agent's voice",
+  summary: "Summary",
+  replaySummary: "Replay the summary",
+  nothingHeard: "I didn't catch anything: speak closer to the mic or louder.",
+  speechDenied:
+    "Speech recognition denied: allow Claake Code in System Settings › Privacy & Security › Speech Recognition.",
+  speechUnavailable: "macOS speech recognition is not available right now.",
+  micDenied:
+    "Microphone denied: allow access in System Settings › Privacy & Security › Microphone, then try again.",
+  noMic: "No microphone found.",
+  micBusy: "The microphone is already used by another app.",
+  micUnavailable: "The microphone is not available in this window.",
+};

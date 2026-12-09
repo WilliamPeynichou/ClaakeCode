@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import { messages } from "./i18n";
 import { api } from "./ipc";
 import { extractSpoken } from "./spoken";
 import {
@@ -34,9 +35,7 @@ export async function ensureDictationModel(onProgress?: (fraction: number) => vo
   const status = await api.dictationModelStatus();
   if (status.installed) return true;
   const mb = Math.round(status.sizeBytes / 1_000_000);
-  const ok = window.confirm(
-    `Voice runs locally and needs a one-time download of the speech model (about ${mb} MB). Download it now?`,
-  );
+  const ok = window.confirm(messages().voice.confirmModelDownload(mb));
   if (!ok) return false;
   onProgress?.(0);
   const unlisten = await listen<{ received: number; total: number }>(
@@ -297,11 +296,9 @@ export function useVoiceMode(opts: Options) {
         needsChoiceRef.current = true;
         setNeedsChoice(true);
       } else if (message === "speech_denied") {
-        setError(
-          "Reconnaissance vocale refusée : autorise Claake Code dans Réglages Système › Confidentialité et sécurité › Reconnaissance vocale.",
-        );
+        setError(messages().voice.speechDenied);
       } else if (message === "speech_unavailable") {
-        setError("La reconnaissance vocale de macOS n'est pas disponible pour le moment.");
+        setError(messages().voice.speechUnavailable);
       } else {
         setError(message);
       }
@@ -324,7 +321,7 @@ export function useVoiceMode(opts: Options) {
       try {
         const text = await transcript;
         if (generation !== generationRef.current) return;
-        if (!text.trim()) setNotice("Je n'ai rien compris : parle plus près du micro ou plus fort.");
+        if (!text.trim()) setNotice(messages().voice.nothingHeard);
         // A new phrase may already own the composer: only touch it if not.
         const ownsComposer = messageRef.current === message;
         const input = interpretTranscript(text);
@@ -510,7 +507,7 @@ export function useVoiceMode(opts: Options) {
     } catch (e) {
       release();
       setModelProgress(null);
-      setError(micErrorMessage(e));
+      setError(micErrorMessage(e, messages().voice));
       changePhase("off");
     }
   }, [changePhase, onFrame, onSpeechFailure, release, resumeListening, showDraft]);

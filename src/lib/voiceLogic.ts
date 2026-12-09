@@ -1,3 +1,5 @@
+import type { Messages } from "../i18n/en";
+
 export const TARGET_RATE = 16_000;
 export const END_SILENCE_MS = 2000;
 /** How often the composer shows a fresh partial transcript while the user speaks. */
@@ -9,14 +11,12 @@ export const PRE_ROLL_MS = 300;
 export type VoiceCommand = "stop" | "repeat" | "exit";
 
 /** getUserMedia failures in words the user can act on. */
-export function micErrorMessage(e: unknown): string {
+export function micErrorMessage(e: unknown, t: Messages["voice"]): string {
   const name = e instanceof DOMException ? e.name : "";
-  if (name === "NotAllowedError" || name === "SecurityError") {
-    return "Micro refusé : autorise l'accès dans Réglages Système › Confidentialité et sécurité › Micro, puis réessaie.";
-  }
-  if (name === "NotFoundError") return "Aucun micro détecté.";
-  if (name === "NotReadableError") return "Le micro est déjà utilisé par une autre app.";
-  if (!navigator.mediaDevices?.getUserMedia) return "Le micro n'est pas disponible dans cette fenêtre.";
+  if (name === "NotAllowedError" || name === "SecurityError") return t.micDenied;
+  if (name === "NotFoundError") return t.noMic;
+  if (name === "NotReadableError") return t.micBusy;
+  if (!navigator.mediaDevices?.getUserMedia) return t.micUnavailable;
   return e instanceof Error ? e.message : String(e);
 }
 
@@ -30,6 +30,7 @@ export function normalizeSpeech(text: string): string {
     .trim();
 }
 
+/** Both languages at once: a French speaker may say "stop", an English one may not switch the UI. */
 const COMMANDS: Record<string, VoiceCommand> = {
   stop: "stop",
   arrete: "stop",
@@ -37,6 +38,8 @@ const COMMANDS: Record<string, VoiceCommand> = {
   repeat: "repeat",
   "passe a l ecrit": "exit",
   "mode ecrit": "exit",
+  "text mode": "exit",
+  "switch to text": "exit",
 };
 
 export type VoiceInput = { kind: "command"; command: VoiceCommand } | { kind: "message"; text: string } | { kind: "ignore" };

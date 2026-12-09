@@ -63,10 +63,14 @@ fn sha256_matches(digest_bytes: &[u8], expected: &str) -> bool {
 
 fn check_length(samples: &[f32]) -> Result<(), String> {
     if samples.is_empty() {
-        return Err("No audio recorded.".into());
+        return Err(crate::i18n::tr("Aucun son enregistré.", "No audio recorded.").into());
     }
     if samples.len() > MAX_SAMPLES {
-        return Err("Recording is longer than 2 minutes.".into());
+        return Err(crate::i18n::tr(
+            "L'enregistrement dépasse 2 minutes.",
+            "Recording is longer than 2 minutes.",
+        )
+        .into());
     }
     Ok(())
 }
@@ -88,7 +92,7 @@ async fn download(app: &AppHandle, dest: &Path) -> Result<(), String> {
     let response = reqwest::get(MODEL_URL)
         .await
         .and_then(|r| r.error_for_status())
-        .map_err(|e| format!("Model download failed: {e}"))?;
+        .map_err(download_failed)?;
     let total = response.content_length().unwrap_or(MODEL_SIZE);
     let mut file = tokio::fs::File::create(&part)
         .await
@@ -98,7 +102,7 @@ async fn download(app: &AppHandle, dest: &Path) -> Result<(), String> {
     let mut last_emit = 0u64;
     let mut stream = response.bytes_stream();
     while let Some(chunk) = stream.next().await {
-        let chunk = chunk.map_err(|e| format!("Model download failed: {e}"))?;
+        let chunk = chunk.map_err(download_failed)?;
         hasher.update(&chunk);
         file.write_all(&chunk).await.map_err(|e| e.to_string())?;
         received += chunk.len() as u64;
@@ -110,7 +114,11 @@ async fn download(app: &AppHandle, dest: &Path) -> Result<(), String> {
     file.flush().await.map_err(|e| e.to_string())?;
     drop(file);
     if !sha256_matches(hasher.finish().as_ref(), MODEL_SHA256) {
-        return Err("Downloaded model is corrupted (SHA-256 mismatch).".into());
+        return Err(crate::i18n::tr(
+            "Le modèle téléchargé est corrompu (SHA-256 différent).",
+            "Downloaded model is corrupted (SHA-256 mismatch).",
+        )
+        .into());
     }
     tokio::fs::rename(&part, dest)
         .await
@@ -126,7 +134,11 @@ pub(super) async fn dictation_download_model(app: AppHandle) -> Result<(), Strin
         return Ok(());
     }
     if DOWNLOADING.swap(true, Ordering::SeqCst) {
-        return Err("Model download already in progress.".into());
+        return Err(crate::i18n::tr(
+            "Le modèle est déjà en cours de téléchargement.",
+            "Model download already in progress.",
+        )
+        .into());
     }
     let result = download(&app, &dest).await;
     DOWNLOADING.store(false, Ordering::SeqCst);
@@ -143,8 +155,15 @@ fn context(path: &Path) -> Result<Arc<WhisperContext>, String> {
     let path = path.to_str().ok_or("invalid model path")?;
     // Routes whisper.cpp's per-token stderr output through tracing (debug level, hidden by default).
     whisper_rs::install_logging_hooks();
-    let ctx = WhisperContext::new_with_params(path, WhisperContextParameters::default())
-        .map_err(|e| format!("Could not load the speech model: {e}"))?;
+    let ctx = WhisperContext::new_with_params(path, WhisperContextParameters::default()).map_err(
+        |e| {
+            if crate::i18n::french() {
+                format!("Impossible de charger le modèle vocal : {e}")
+            } else {
+                format!("Could not load the speech model: {e}")
+            }
+        },
+    )?;
     Ok(CONTEXT.get_or_init(|| Arc::new(ctx)).clone())
 }
 
@@ -220,16 +239,22 @@ pub(crate) fn system_language() -> Option<String> {
         .find_map(|key| std::env::var(key).ok().filter(|value| !value.is_empty()))
 }
 
-/// Whisper's code for the system language ("fr"): guessing ("auto") often picks English
-/// for a short French phrase.
+fn download_failed(e: reqwest::Error) -> String {
+    if crate::i18n::french() {
+        format!("Échec du téléchargement du modèle : {e}")
+    } else {
+        format!("Model download failed: {e}")
+    }
+}
+
+/// Whisper's code for the interface language: guessing ("auto") often picks English for a
+/// short French phrase.
 fn whisper_language() -> &'static str {
-    static LANGUAGE: OnceLock<String> = OnceLock::new();
-    LANGUAGE.get_or_init(|| {
-        system_language()
-            .and_then(|tag| tag.split(['-', '_', '.']).next().map(str::to_lowercase))
-            .filter(|code| whisper_rs::get_lang_id(code).is_some())
-            .unwrap_or_else(|| "auto".into())
-    })
+    if crate::i18n::french() {
+        "fr"
+    } else {
+        "en"
+    }
 }
 
 /// Whisper invents subtitles credits and thanks on silence; those are never real speech.
@@ -306,7 +331,11 @@ pub(super) async fn transcribe_audio(
     check_length(&samples)?;
     let path = model_path(&app)?;
     if !path.is_file() {
-        return Err("Speech model is not installed.".into());
+        return Err(crate::i18n::tr(
+            "Le modèle vocal n'est pas installé.",
+            "Speech model is not installed.",
+        )
+        .into());
     }
     let text = tokio::task::spawn_blocking(move || transcribe(&path, &samples, &vocabulary))
         .await

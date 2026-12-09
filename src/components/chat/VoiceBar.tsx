@@ -2,17 +2,8 @@ import { createContext, useContext } from "react";
 import { Icon } from "@iconify/react";
 import type { MeterBar, VoicePhase } from "../../lib/useVoiceMode";
 import { splitSpoken } from "../../lib/spoken";
+import { useT } from "../../lib/i18n";
 import { Markdown } from "./Markdown";
-
-const PHASE_LABEL: Record<VoicePhase, string> = {
-  off: "",
-  starting: "Préparation du micro…",
-  listening: "À l'écoute",
-  muted: "En pause · texte gardé, reclique sur le micro pour reprendre",
-  hearing: "Je vous entends…",
-  transcribing: "Transcription…",
-  speaking: "Lecture de la synthèse",
-};
 
 export type VoiceBarState = {
   phase: VoicePhase;
@@ -30,12 +21,13 @@ export type VoiceBarState = {
 
 export function VoiceBar({ voice }: { voice: VoiceBarState }) {
   const { phase, level, error, notice, modelProgress } = voice;
+  const t = useT().voice;
   if (phase === "off") {
     return (
       <div className="voice-bar" data-phase="off" role="alert">
         <span className="voice-bar__label">{error}</span>
         <span className="voice-bar__spacer" />
-        <button type="button" className="voice-bar__btn" onClick={voice.exit} title="Fermer" aria-label="Fermer">
+        <button type="button" className="voice-bar__btn" onClick={voice.exit} title={t.close} aria-label={t.close}>
           <Icon icon="solar:close-circle-linear" width={15} height={15} />
         </button>
       </div>
@@ -43,27 +35,25 @@ export function VoiceBar({ voice }: { voice: VoiceBarState }) {
   }
   const label =
     modelProgress !== null
-      ? `Téléchargement du modèle vocal… ${Math.round(modelProgress * 100)} %`
-      : PHASE_LABEL[phase];
+      ? t.downloadingModel(Math.round(modelProgress * 100))
+      : t.phase[phase];
   return (
     <>
       {voice.needsChoice && (
         <div className="voice-choice" role="alert">
-          <p>
-            La Dictée de macOS est désactivée : la reconnaissance vocale locale ne peut pas démarrer.
-          </p>
+          <p>{t.dictationOff}</p>
           <div className="voice-choice__actions">
             <button type="button" className="voice-choice__btn" data-primary="true" onClick={() => voice.chooseEngine("settings")}>
-              Activer la Dictée
+              {t.enableDictation}
             </button>
             <button type="button" className="voice-choice__btn" onClick={() => voice.chooseEngine("apple-server")}>
-              Utiliser les serveurs Apple
+              {t.useAppleServers}
             </button>
             <button type="button" className="voice-choice__btn" onClick={() => voice.chooseEngine("whisper")}>
-              Garder Whisper (plus lent)
+              {t.keepWhisper}
             </button>
           </div>
-          <small>Avec les serveurs Apple, votre voix est envoyée à Apple pour être transcrite.</small>
+          <small>{t.appleServersPrivacy}</small>
         </div>
       )}
       <div className="voice-bar" data-phase={phase} role="status">
@@ -76,7 +66,7 @@ export function VoiceBar({ voice }: { voice: VoiceBarState }) {
           <span
             className="voice-meter"
             aria-hidden="true"
-            title="Seule la voix au premier plan (en couleur) est transcrite"
+            title={t.meterHint}
           >
             {voice.meter.map((bar, i) => (
               <span
@@ -99,8 +89,8 @@ export function VoiceBar({ voice }: { voice: VoiceBarState }) {
             type="button"
             className="voice-bar__btn"
             onClick={voice.stopSpeaking}
-            title="Arrêter la lecture (Échap)"
-            aria-label="Arrêter la lecture"
+            title={t.stopReadingShortcut}
+            aria-label={t.stopReading}
           >
             <Icon icon="solar:stop-circle-bold" width={15} height={15} />
           </button>
@@ -109,8 +99,8 @@ export function VoiceBar({ voice }: { voice: VoiceBarState }) {
           type="button"
           className="voice-bar__btn"
           onClick={voice.exit}
-          title="Quitter le mode vocal"
-          aria-label="Quitter le mode vocal"
+          title={t.exitVoice}
+          aria-label={t.exitVoice}
         >
           <Icon icon="solar:close-circle-linear" width={15} height={15} />
         </button>
@@ -129,7 +119,8 @@ export function VoiceMicButton({
   voice: { active: boolean; phase: VoicePhase; muted: boolean; level: number; start: () => Promise<void>; toggleMute: () => void };
 }) {
   const { active, phase, muted } = voice;
-  const label = !active ? "Activer le mode vocal" : muted ? "Reprendre (⌘⇧M)" : "Pause (⌘⇧M)";
+  const t = useT().voice;
+  const label = !active ? t.enableVoice : muted ? t.resume : t.pause;
   return (
     <button
       type="button"
@@ -151,14 +142,15 @@ export function VoiceMicButton({
 
 /** Mutes the agent's voice (Discord-style headphones), shown next to the voice-mode button. */
 export function DeafenButton({ deafened, onToggle }: { deafened: boolean; onToggle: () => void }) {
+  const t = useT().voice;
   return (
     <button
       type="button"
       className="composer__iconbtn composer__deafen"
       data-active={deafened ? "true" : undefined}
       onClick={onToggle}
-      title={deafened ? "Remettre la voix de l'agent (⌘⇧D)" : "Couper la voix de l'agent (⌘⇧D)"}
-      aria-label={deafened ? "Remettre la voix de l'agent" : "Couper la voix de l'agent"}
+      title={`${deafened ? t.unmuteAgent : t.muteAgent} (⌘⇧D)`}
+      aria-label={deafened ? t.unmuteAgent : t.muteAgent}
       aria-pressed={deafened}
     >
       <Icon
@@ -180,18 +172,19 @@ export function SpokenCard({
   pending?: boolean;
   onReplay?: () => void;
 }) {
+  const t = useT().voice;
   return (
     <aside className="spoken-card" data-pending={pending ? "true" : undefined}>
       <div className="spoken-card__head">
         <Icon icon="solar:soundwave-linear" width={14} height={14} />
-        <span>Synthèse</span>
+        <span>{t.summary}</span>
         {onReplay && !pending && (
           <button
             type="button"
             className="spoken-card__replay"
             onClick={onReplay}
-            title="Rejouer la synthèse"
-            aria-label="Rejouer la synthèse"
+            title={t.replaySummary}
+            aria-label={t.replaySummary}
           >
             <Icon icon="solar:play-circle-linear" width={15} height={15} />
           </button>
@@ -205,7 +198,7 @@ export function SpokenCard({
 /** Set while voice mode is active: report cards get a ▶ button that reads them aloud. */
 export const VoiceReadContext = createContext<((text: string) => void) | null>(null);
 
-/** Réponse assistant en Markdown ; le bloc <spoken> devient une carte « Synthèse ». */
+/** Assistant reply as Markdown; the <spoken> block becomes a summary card. */
 export function AssistantMarkdown({ text, onOpenFile }: { text: string; onOpenFile: (path: string) => void }) {
   const { body, spoken, pending } = splitSpoken(text);
   const read = useContext(VoiceReadContext);

@@ -144,32 +144,37 @@ mod apple {
 
     static SESSION: Mutex<Option<Session>> = Mutex::new(None);
 
-    /// One recognizer for the app's lifetime: each new one opens another assistantd connection.
-    struct Recognizer(Retained<SFSpeechRecognizer>);
+    /// One recognizer per interface language: each new one opens another assistantd connection.
+    struct Recognizer {
+        french: bool,
+        inner: Retained<SFSpeechRecognizer>,
+    }
     // SAFETY: only used under the RECOGNIZER lock to start tasks, which Apple allows off the main thread.
     unsafe impl Send for Recognizer {}
     static RECOGNIZER: Mutex<Option<Recognizer>> = Mutex::new(None);
 
     fn recognizer() -> Result<Retained<SFSpeechRecognizer>, String> {
         let mut shared = RECOGNIZER.lock().unwrap();
-        if let Some(Recognizer(recognizer)) = shared.as_ref() {
-            return Ok(recognizer.clone());
+        let french = crate::i18n::french();
+        if let Some(recognizer) = shared.as_ref().filter(|r| r.french == french) {
+            return Ok(recognizer.inner.clone());
         }
         // Without a locale Apple uses the app's language, English (the bundle has no other
         // localization), and turned French speech into English words.
-        let recognizer = crate::dictation::system_language()
-            .and_then(|tag| {
-                let locale = NSLocale::initWithLocaleIdentifier(
-                    NSLocale::alloc(),
-                    &NSString::from_str(&tag),
-                );
-                unsafe { SFSpeechRecognizer::initWithLocale(SFSpeechRecognizer::alloc(), &locale) }
-            })
-            .or_else(|| unsafe { SFSpeechRecognizer::init(SFSpeechRecognizer::alloc()) })
-            .ok_or(SPEECH_UNAVAILABLE)?;
+        let locale = NSLocale::initWithLocaleIdentifier(
+            NSLocale::alloc(),
+            &NSString::from_str(&crate::i18n::speech_locale()),
+        );
+        let recognizer =
+            unsafe { SFSpeechRecognizer::initWithLocale(SFSpeechRecognizer::alloc(), &locale) }
+                .or_else(|| unsafe { SFSpeechRecognizer::init(SFSpeechRecognizer::alloc()) })
+                .ok_or(SPEECH_UNAVAILABLE)?;
         // Results arrive off the main thread, so they never wait on the UI.
         unsafe { recognizer.setQueue(&NSOperationQueue::new()) };
-        *shared = Some(Recognizer(recognizer.clone()));
+        *shared = Some(Recognizer {
+            french,
+            inner: recognizer.clone(),
+        });
         Ok(recognizer)
     }
     static NEXT_ID: AtomicU64 = AtomicU64::new(1);
@@ -361,7 +366,11 @@ mod apple {
         match result {
             Ok(Ok(outcome)) => outcome,
             Ok(Err(_)) => Ok(String::new()),
-            Err(_) => Err("La reconnaissance vocale ne répond pas.".into()),
+            Err(_) => Err(crate::i18n::tr(
+                "La reconnaissance vocale ne répond pas.",
+                "Speech recognition is not responding.",
+            )
+            .into()),
         }
     }
 

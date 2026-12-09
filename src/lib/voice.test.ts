@@ -41,6 +41,8 @@ test("normalizeSpeech and commands", () => {
   assert.deepEqual(interpretTranscript("Répète"), { kind: "command", command: "repeat" });
   assert.deepEqual(interpretTranscript("Passe à l'écrit."), { kind: "command", command: "exit" });
   assert.deepEqual(interpretTranscript("Mode écrit"), { kind: "command", command: "exit" });
+  assert.deepEqual(interpretTranscript("Text mode."), { kind: "command", command: "exit" });
+  assert.deepEqual(interpretTranscript("Repeat"), { kind: "command", command: "repeat" });
 });
 
 test("commands only count as the whole phrase", () => {

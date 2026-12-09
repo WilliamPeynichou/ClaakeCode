@@ -23,6 +23,19 @@ pub(crate) fn french() -> bool {
     }
 }
 
+/// The speech recognition locale: the interface language, in the system's region when the
+/// system speaks that language ("fr-CA"), else its main region.
+pub(crate) fn speech_locale() -> String {
+    let (code, fallback) = if french() {
+        ("fr", "fr-FR")
+    } else {
+        ("en", "en-US")
+    };
+    crate::dictation::system_language()
+        .filter(|tag| tag.to_lowercase().starts_with(code))
+        .unwrap_or_else(|| fallback.into())
+}
+
 /// The message in the interface language.
 pub(crate) fn tr(fr: &'static str, en: &'static str) -> &'static str {
     if french() {
@@ -43,7 +56,10 @@ pub fn set_ui_language(app: AppHandle, language: String) -> Result<(), String> {
     if french() == wants_french {
         return Ok(());
     }
-    LANGUAGE.store(if wants_french { FRENCH } else { ENGLISH }, Ordering::Relaxed);
+    LANGUAGE.store(
+        if wants_french { FRENCH } else { ENGLISH },
+        Ordering::Relaxed,
+    );
     #[cfg(not(target_os = "windows"))]
     platform::install_desktop_menu(&app).map_err(platform::error_to_string)?;
     #[cfg(target_os = "windows")]
