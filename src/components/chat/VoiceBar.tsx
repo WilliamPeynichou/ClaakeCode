@@ -19,6 +19,7 @@ export type VoiceBarState = {
   level: number;
   meter: MeterBar[];
   error: string | null;
+  notice: string | null;
   modelProgress: number | null;
   canSpeak: boolean;
   needsChoice: boolean;
@@ -28,7 +29,7 @@ export type VoiceBarState = {
 };
 
 export function VoiceBar({ voice }: { voice: VoiceBarState }) {
-  const { phase, level, error, modelProgress } = voice;
+  const { phase, level, error, notice, modelProgress } = voice;
   if (phase === "off") {
     return (
       <div className="voice-bar" data-phase="off" role="alert">
@@ -86,7 +87,7 @@ export function VoiceBar({ voice }: { voice: VoiceBarState }) {
             ))}
           </span>
         )}
-        <span className="voice-bar__label">{error ?? label}</span>
+        <span className="voice-bar__label">{error ?? notice ?? label}</span>
         {modelProgress !== null && (
           <span className="voice-bar__progress" aria-hidden="true">
             <span style={{ width: `${Math.round(modelProgress * 100)}%` }} />

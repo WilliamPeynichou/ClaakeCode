@@ -107,6 +107,8 @@ export function useVoiceMode(opts: Options) {
   const [level, setLevel] = useState(0);
   const [meter, setMeter] = useState<MeterBar[]>(EMPTY_METER);
   const [error, setError] = useState<string | null>(null);
+  /** Shown until the next phrase when the last one gave no text. */
+  const [notice, setNotice] = useState<string | null>(null);
   const [modelProgress, setModelProgress] = useState<number | null>(null);
   const canSpeak = typeof window !== "undefined" && "speechSynthesis" in window;
 
@@ -241,6 +243,7 @@ export function useVoiceMode(opts: Options) {
   const exit = useCallback(() => {
     release();
     setError(null);
+    setNotice(null);
     mutedRef.current = false;
     setMuted(false);
     deafenedRef.current = false;
@@ -321,6 +324,7 @@ export function useVoiceMode(opts: Options) {
       try {
         const text = await transcript;
         if (generation !== generationRef.current) return;
+        if (!text.trim()) setNotice("Je n'ai rien compris : parle plus près du micro ou plus fort.");
         // A new phrase may already own the composer: only touch it if not.
         const ownsComposer = messageRef.current === message;
         const input = interpretTranscript(text);
@@ -384,6 +388,7 @@ export function useVoiceMode(opts: Options) {
       // Outside the foreground voice, recognition gets silence: background chatter never reaches it.
       const heard = detector.gateOpen ? frame : new Float32Array(frame.length);
       if (event === "start") {
+        setNotice(null);
         messageRef.current += 1;
         // While the previous message is still being transcribed, the composer shows its draft.
         baseRef.current = inFlightRef.current > 0 ? "" : optsRef.current.composerText();
@@ -615,6 +620,7 @@ export function useVoiceMode(opts: Options) {
     level,
     meter,
     error,
+    notice,
     modelProgress,
     canSpeak,
     start,

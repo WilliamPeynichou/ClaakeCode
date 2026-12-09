@@ -83,7 +83,8 @@ export type DetectorEvent = "start" | "split" | "end" | "discard" | null;
 export const VOICE_OVER_NOISE = 3;
 /** Quieter sounds than this share of the phrase's loudest voice (~-12 dB) are someone else. */
 export const VOICE_OF_PEAK = 0.25;
-export const MIN_VOICE_LEVEL = 0.015;
+/** ~-46 dB: built-in Mac mics put normal speech near -45 dB, so a higher floor silenced most words. */
+export const MIN_VOICE_LEVEL = 0.005;
 /** Keeps the gate open briefly after the voice drops, so word endings are not cut. */
 export const GATE_HOLD_MS = 300;
 const PEAK_HALF_LIFE_MS = 6000;

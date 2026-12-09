@@ -83,6 +83,14 @@ test("phrase ends after 2000 ms of silence", () => {
   assert.equal(d.inPhrase, false);
 });
 
+test("a quiet mic still passes the voice (~-43 dB)", () => {
+  const d = new PhraseDetector();
+  assert.deepEqual(feed(d, 0.0005, 1000), []);
+  assert.deepEqual(feed(d, 0.007, 1000), ["start"]);
+  assert.equal(d.gateOpen, true);
+  assert.deepEqual(feed(d, 0.0005, 2000), ["end"]);
+});
+
 test("a pause shorter than 2000 ms keeps the phrase", () => {
   const d = new PhraseDetector();
   assert.deepEqual(feed(d, 0.2, 500), ["start"]);
