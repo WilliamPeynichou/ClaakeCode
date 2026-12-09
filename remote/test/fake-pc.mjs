@@ -288,6 +288,25 @@ export function startFakePc({
       if (seenRequests.has(dedupe)) throw new Error("duplicate remote request rejected");
       seenRequests.add(dedupe);
       requestId = cmd.requestId;
+      if (cmd.command.type === "ask_provider_call") {
+        if (cmd.command.provider !== "openai") {
+          sendTo(device, { type: "ask_provider_stream", request_id: requestId,
+            error: { code: "provider_unavailable", message: "Ce fournisseur n'est pas disponible via ton Mac." } });
+        } else {
+          const bytes = Buffer.from(`data: ${JSON.stringify({ type: "response.output_text.delta", delta: "Salut depuis ton Mac 🍀" })}\n\ndata: [DONE]\n\n`);
+          // Split even within UTF-8 characters to exercise byte-preserving transport.
+          for (let offset = 0; offset < bytes.length; offset += 7) {
+            sendTo(device, { type: "ask_provider_stream", request_id: requestId, chunk: bytes.subarray(offset, offset + 7).toString("base64") });
+          }
+          sendTo(device, { type: "ask_provider_stream", request_id: requestId, done: true });
+        }
+        return;
+      }
+      if (cmd.command.type === "presence") {
+        sendTo(device, { type: "response", request_id: requestId, ok: true,
+          data: { visible: cmd.command.visible, askProviders: ["openai"] }, error: null });
+        return;
+      }
       const data = await execute(device, cmd);
       sendTo(device, { type: "response", request_id: requestId, ok: true, data, error: null });
     } catch (err) {

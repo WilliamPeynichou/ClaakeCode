@@ -26,6 +26,29 @@ Sign-in needs a GitHub OAuth App: put `GITHUB_CLIENT_SECRET`, `ALLOWED_GITHUB_LO
 
 Subscriptions (`worker/providers.ts`): the phone signs in to Claude, ChatGPT, Gemini or Kimi once, with the same OAuth clients as the desktop app, or saves a Mistral API key. The Worker keeps the credentials AES-GCM encrypted in D1 with `PROVIDER_ENCRYPTION_KEY`, refreshes them, and relays `POST /v1/providers/<provider>/chat`: the phone builds the provider's request body (`app/src/ask/models.ts`), the Worker adds the account's headers and envelope and streams the answer back. `PROVIDER_TEST_URL` sends every upstream call to `test/fake-providers.mjs`.
 
+### ChatGPT subscription through a paired Mac
+
+ChatGPT may block requests from the Worker's IPs. When the paired Mac is online and
+has ChatGPT connected, Ask uses its existing encrypted Remote channel instead.
+No Worker route or OAuth token transfer is needed. An API-key account (`Clé API`)
+continues using the Worker. Other subscriptions also keep their existing Worker path.
+
+The encrypted `presence` response includes `askProviders` (currently `["openai"]`, or
+`[]` when unavailable). The phone sends `{ requestId, token, command: {
+ type: "ask_provider_call", provider: "openai", body } }`. The Mac replies with
+`{ type: "ask_provider_stream", request_id, chunk }`, then `done: true` or
+`error: { code, message }`. Each `chunk` is base64 for up to 12 KiB of raw SSE bytes;
+UTF-8 decoding happens only after reassembly. Request IDs follow the existing wire
+style: camelCase in the phone envelope, snake_case in the Mac payload.
+`ask_provider_cancel` with `request_id` stops an in-flight call.
+
+The Mac uses its installed OpenAI provider, shared refresh lock and desktop headers,
+with the fixed Codex Responses URL and no HTTP redirects. Request bodies are limited
+to 512 KiB, plain messages and inline attachments; arbitrary URLs and tools are refused.
+At most four Ask requests run at once, each for at most five minutes. Disconnecting,
+revoking the phone or stopping Remote cancels its request. No workspace needs to be open.
+Capabilities refresh on presence changes and every 25 seconds while connected.
+
 ### Phone app without the Mac
 
 `test/fake-pc.mjs` is a fake Mac. It speaks the same protocol as `src-tauri/src/remote.rs` and serves French demo conversations.
@@ -52,7 +75,8 @@ npm run check  # type-checks the phone app
 
 - `push.test.mjs`: Web Push encryption and VAPID signatures.
 - `relay.test.mjs`: relay routing, pairing and keepalive.
-- `fake-pc.test.mjs`: drives the fake Mac like the phone does.
+- `fake-pc.test.mjs`: drives the fake Mac like the phone does, including concurrent encrypted Ask streams.
+- `mac-provider-client.test.mjs`: exercises the actual PWA transport and Ask routing with a simulated browser/Mac (ordering, UTF-8, errors, abort, offline state, API keys).
 - `ask.test.mjs`: the Ask API and the subscriptions, signed in through a fake GitHub (port 8792), with fake providers (port 8793).
 
 The last three start `wrangler dev` (ports 8788, 8789 and 8791), each with a fresh local D1. Set `RELAY_URL=http://host:port` to test a running relay instead.

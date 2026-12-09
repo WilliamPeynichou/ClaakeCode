@@ -29,11 +29,16 @@ const PAIRING_LOCK_MS: i64 = 60 * 1000;
 const REMOTE_PROTOCOL_VERSION: u32 = 1;
 const REMOTE_AEAD_AAD: &[u8] = b"sinew-remote-v1";
 const REMOTE_ATTACHMENT_MAX_BYTES: usize = 15 * 1024 * 1024;
+const ASK_CHUNK_BYTES: usize = 12 * 1024;
+const ASK_CONCURRENT_CALLS: usize = 4;
+const ASK_CALL_LIMIT: Duration = Duration::from_secs(300);
 
 #[derive(Clone)]
 pub(super) struct RemoteRuntime {
     inner: Arc<Mutex<RemoteRuntimeInner>>,
     relay_tx: Arc<Mutex<Option<mpsc::UnboundedSender<RelayClientFrame>>>>,
+    ask_slots: Arc<tokio::sync::Semaphore>,
+    ask_calls: Arc<Mutex<HashMap<String, Arc<Notify>>>>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -125,6 +130,8 @@ impl RemoteRuntime {
                 connect_generation: 0,
             })),
             relay_tx: Arc::new(Mutex::new(None)),
+            ask_slots: Arc::new(tokio::sync::Semaphore::new(ASK_CONCURRENT_CALLS)),
+            ask_calls: Arc::new(Mutex::new(HashMap::new())),
         }
     }
 
@@ -575,12 +582,33 @@ impl RemoteRuntime {
         if token_hash(&command_envelope.token) != device.token_hash {
             return Err(anyhow::anyhow!("remote device token rejected"));
         }
+        if command_envelope.request_id.is_empty() || command_envelope.request_id.len() > 200 {
+            return Err(anyhow::anyhow!("Identifiant de demande invalide."));
+        }
         self.touch_device_seen(app, device_id).await?;
         let request_id = command_envelope.request_id.clone();
         self.remember_request_id(device_id, &request_id).await?;
-        let result = self
-            .execute_phone_command(app, device_id, command_envelope)
-            .await;
+        // Ask and presence are account-level commands: no workspace needs to be open.
+        if let RemotePhoneCommand::AskProviderCall { provider, body } = &command_envelope.command {
+            self.start_ask_call(app, device_id, request_id, provider.clone(), body.clone()).await;
+            return Ok(());
+        }
+        if let RemotePhoneCommand::AskProviderCancel { request_id: target } = &command_envelope.command {
+            if let Some(cancel) = self.ask_calls.lock().await.get(&format!("{device_id}:{target}")) {
+                cancel.notify_one();
+            }
+            return self.send_response_to_device(device_id, request_id, true, Some(json!({"cancelled": true})), None).await;
+        }
+        let result = if let RemotePhoneCommand::Presence { visible } = &command_envelope.command {
+            let mut inner = self.inner.lock().await;
+            if *visible { inner.visible_devices.insert(device_id.to_string()); }
+            else { inner.visible_devices.remove(device_id); }
+            drop(inner);
+            let state = app.state::<DesktopState>();
+            Ok(json!({"visible": visible, "askProviders": ask_providers(&state)}))
+        } else {
+            self.execute_phone_command(app, device_id, command_envelope).await
+        };
         match result {
             Ok(mut data) => {
                 trim_for_phone(&mut data);
@@ -599,6 +627,68 @@ impl RemoteRuntime {
             }
         }
         Ok(())
+    }
+
+    async fn send_ask_frame(&self, device_id: &str, request_id: &str, chunk: Option<String>, error: Option<Value>) -> Result<()> {
+        self.send_encrypted_to_device(device_id, &RemotePcPayload::AskProviderStream {
+            request_id: request_id.to_string(),
+            done: if chunk.is_none() && error.is_none() { Some(true) } else { None },
+            chunk,
+            error,
+        }).await
+    }
+
+    async fn start_ask_call(&self, app: &AppHandle, device_id: &str, request_id: String, provider: String, body: Value) {
+        let slot = self.ask_slots.clone().try_acquire_owned();
+        let state = app.state::<DesktopState>();
+        let installed = ask_provider(&state, &provider);
+        let (slot, installed) = match (slot, installed) {
+            (Ok(slot), Ok(installed)) => (slot, installed),
+            (_, result) => {
+                let message = result.err().unwrap_or_else(|| "Trop de réponses en cours sur ton Mac. Réessaie dans un instant.".into());
+                let _ = self.send_ask_frame(device_id, &request_id, None, Some(json!({"code": "provider_unavailable", "message": message}))).await;
+                return;
+            }
+        };
+        let cancel = Arc::new(Notify::new());
+        let call_key = format!("{device_id}:{request_id}");
+        self.ask_calls.lock().await.insert(call_key.clone(), cancel.clone());
+        let runtime = self.clone();
+        let device_id = device_id.to_string();
+        let generation = self.inner.lock().await.connect_generation;
+        tauri::async_runtime::spawn(async move {
+            let _slot = slot;
+            let stream_call = async {
+                let mut stream = installed.stream_subscription(body).await.map_err(ask_error)?;
+                while let Some(bytes) = stream.next().await {
+                    for chunk in ask_chunks(&bytes.map_err(ask_error)?) {
+                        runtime.send_ask_frame(&device_id, &request_id, Some(chunk), None).await?;
+                    }
+                }
+                Ok::<(), anyhow::Error>(())
+            };
+            let disconnected = async {
+                let mut interval = tokio::time::interval(Duration::from_secs(1));
+                loop {
+                    interval.tick().await;
+                    let inner = runtime.inner.lock().await;
+                    if !inner.settings.enabled || inner.connect_generation != generation
+                        || !inner.connected_devices.contains(&device_id)
+                        || inner.settings.devices.iter().any(|d| d.id == device_id && d.revoked_at_ms.is_some()) {
+                        break;
+                    }
+                }
+            };
+            let result = tokio::select! {
+                result = stream_call => result,
+                _ = cancel.notified() => Err(anyhow::anyhow!("Tu as arrêté la réponse.")),
+                _ = disconnected => Err(anyhow::anyhow!("La connexion avec ton Mac a été coupée.")),
+                _ = tokio::time::sleep(ASK_CALL_LIMIT) => Err(anyhow::anyhow!("ChatGPT met trop de temps à répondre sur ton Mac. Réessaie.")),
+            };
+            let error = result.err().map(|e| json!({"code": "provider_error", "message": e.to_string()}));
+            let _ = runtime.send_ask_frame(&device_id, &request_id, None, error).await;
+            runtime.ask_calls.lock().await.remove(&call_key);
+        });
     }
 
     async fn remember_request_id(&self, device_id: &str, request_id: &str) -> Result<()> {
@@ -975,14 +1065,9 @@ impl RemoteRuntime {
                     .await?;
                 Ok(json!({ "subscribed": false }))
             }
-            RemotePhoneCommand::Presence { visible } => {
-                let mut inner = self.inner.lock().await;
-                if visible {
-                    inner.visible_devices.insert(device_id.to_string());
-                } else {
-                    inner.visible_devices.remove(device_id);
-                }
-                Ok(json!({ "visible": visible }))
+            RemotePhoneCommand::AskProviderCall { .. } | RemotePhoneCommand::AskProviderCancel { .. }
+            | RemotePhoneCommand::Presence { .. } => {
+                Err(anyhow::anyhow!("Commande Ask inattendue."))
             }
             RemotePhoneCommand::Ping => Ok(json!({ "pong": true, "nowMs": now_ms() })),
         }
@@ -1681,6 +1766,8 @@ struct RemotePhoneEnvelope {
 #[derive(Debug, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 enum RemotePhoneCommand {
+    AskProviderCall { provider: String, body: Value },
+    AskProviderCancel { request_id: String },
     Bootstrap,
     ListConversations,
     CreateConversation {
@@ -1771,6 +1858,15 @@ struct RemoteAttachmentInput {
 #[derive(Debug, Serialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 enum RemotePcPayload {
+    AskProviderStream {
+        request_id: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        chunk: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        done: Option<bool>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        error: Option<Value>,
+    },
     Response {
         request_id: String,
         ok: bool,
@@ -1787,6 +1883,41 @@ enum RemotePcPayload {
         active_turns: Vec<ActiveTurnSummary>,
     },
     DeviceRevoked,
+}
+
+fn ask_provider(state: &DesktopState, provider: &str) -> std::result::Result<Arc<dyn Provider>, String> {
+    validate_ask_provider(provider)?;
+    let installed = providers::provider_from_registry(state, provider)
+        .map_err(|_| "Connecte ChatGPT dans les réglages de ton Mac.".to_string())?;
+    if !installed.supports_subscription_relay() {
+        return Err("Connecte ton abonnement ChatGPT dans les réglages de ton Mac.".into());
+    }
+    Ok(installed)
+}
+
+fn ask_error(error: claakecode_core::AppError) -> anyhow::Error {
+    use claakecode_core::AppError;
+    let message = match error {
+        AppError::Auth(message) | AppError::InvalidRequest(message) | AppError::Network(message)
+        | AppError::Provider(message) => message,
+        _ => "La réponse de ChatGPT sur ton Mac a échoué. Réessaie.".into(),
+    };
+    anyhow::anyhow!(message)
+}
+
+fn validate_ask_provider(provider: &str) -> std::result::Result<(), String> {
+    if provider == "openai" { Ok(()) }
+    else { Err("Ce fournisseur n'est pas disponible via ton Mac.".into()) }
+}
+
+fn ask_providers(state: &DesktopState) -> Vec<&'static str> {
+    if ask_provider(state, "openai").is_ok() { vec!["openai"] } else { Vec::new() }
+}
+
+// 12 KiB raw => 16 KiB base64, well below the relay's WebSocket message limit,
+// including JSON and AES-GCM overhead. Base64 preserves split UTF-8 bytes exactly.
+fn ask_chunks(bytes: &[u8]) -> Vec<String> {
+    bytes.chunks(ASK_CHUNK_BYTES).map(|chunk| B64.encode(chunk)).collect()
 }
 
 fn remote_bootstrap(state: &DesktopState, workspace_path: &str) -> Result<WorkspaceBootstrap> {
@@ -2037,6 +2168,32 @@ pub(super) fn public_relay_url_for_ws(ws_url: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ask_provider_allowlist_and_frames() {
+        assert!(validate_ask_provider("openai").is_ok());
+        for provider in ["anthropic", "google", "http://localhost", "openai/../google", ""] {
+            assert!(validate_ask_provider(provider).is_err());
+        }
+        let command: RemotePhoneCommand = serde_json::from_value(json!({
+            "type": "ask_provider_call", "provider": "openai", "body": {"model": "gpt-6"}
+        })).unwrap();
+        assert!(matches!(command, RemotePhoneCommand::AskProviderCall { provider, .. } if provider == "openai"));
+        let bytes = "🍀é\n".repeat(10000).into_bytes();
+        let mut restored = Vec::new();
+        for chunk in ask_chunks(&bytes) {
+            let raw = B64.decode(&chunk).unwrap();
+            assert!(raw.len() <= 12 * 1024);
+            restored.extend(raw);
+            let payload = RemotePcPayload::AskProviderStream {
+                request_id: "req-test".into(), chunk: Some(chunk), done: None, error: None,
+            };
+            let envelope = encrypt_json(&[1; 32], &payload).unwrap();
+            assert!(serde_json::to_vec(&envelope).unwrap().len() < 32 * 1024);
+        }
+        assert_eq!(restored, bytes);
+        assert!(ask_chunks(&[]).is_empty());
+    }
 
     #[test]
     fn phone_commands_parse() {
