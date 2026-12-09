@@ -46,3 +46,7 @@ Un dossier par module métier (users, auth, billing...). Adapte les extensions �
 
 ## Squelette minimal
 Un module `example` avec : entité, port + token, use case `create-example`, repository en mémoire, contrôleur, module de câblage, `common/` vide. Un test : le use case crée une entité via le repository en mémoire.
+
+## Garde-fou exécutable
+Règles : `rules/hexagonal.json`. Vérifié : couches `domain` / `application` / `infrastructure` / câblage / `common`, sens des imports, motifs `.entity`, `.usecase`, `.controller`, aucun paquet externe dans `domain` et `application`.
+Non vérifié : un module qui importe l'infrastructure d'un autre module (les couches regroupent tous les modules), le token `UPPER_SNAKE_CASE` des ports. En Python, autorise dans `allowedExternal` les modules standard voulus.

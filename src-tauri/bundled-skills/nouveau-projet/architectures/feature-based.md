@@ -35,3 +35,8 @@ Tests à côté du code de la feature. Un test de bout en bout par feature (entr
 
 ## Squelette minimal
 Une feature `example` (api, logic, data, index) + `shared/` + `app/`. Un test : la logique renvoie le résultat attendu avec une donnée en mémoire.
+
+## Garde-fou exécutable
+Règles : `rules/feature-based.json`, écrit pour la feature `example`. Duplique les couches `example-*` pour chaque nouvelle feature : une feature ne peut alors importer que l'`index`/`types` d'une autre si tu l'ajoutes dans ses dépendances permises. Vérifié : api -> logic -> data, `shared` n'importe aucune feature, `app` passe par l'`index`.
+En Python, `__init__.py` de la feature est sa porte publique (`example-public`) ; laisse `src/features/` sans `__init__.py` (paquet namespace) ou classe-le dans une couche.
+Non vérifié : la règle « copier avant de mettre dans `shared` ».

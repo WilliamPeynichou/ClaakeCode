@@ -1,0 +1,56 @@
+{
+  "version": 1,
+  "sourceRoots": [
+    "src"
+  ],
+  "layers": {
+    "handlers": [
+      "src/handlers/**"
+    ],
+    "core": [
+      "src/core/**"
+    ],
+    "adapters": [
+      "src/adapters/**"
+    ],
+    "config": [
+      "src/config/**"
+    ]
+  },
+  "allowedDependencies": {
+    "handlers": [
+      "handlers",
+      "core",
+      "adapters",
+      "config"
+    ],
+    "core": [
+      "core"
+    ],
+    "adapters": [
+      "adapters",
+      "core",
+      "config"
+    ],
+    "config": [
+      "config"
+    ]
+  },
+  "allowedExternal": {
+    "core": []
+  },
+  "placement": [
+    {
+      "glob": "**/*.handler.*",
+      "layer": "handlers"
+    },
+    {
+      "glob": "**/*.adapter.*",
+      "layer": "adapters"
+    }
+  ],
+  "aliases": {
+    "@/": "src/"
+  },
+  "exceptions": []
+}

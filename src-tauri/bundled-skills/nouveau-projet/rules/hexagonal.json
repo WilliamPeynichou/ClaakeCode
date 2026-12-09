@@ -1,0 +1,71 @@
+{
+  "version": 1,
+  "sourceRoots": [
+    "src"
+  ],
+  "layers": {
+    "domain": [
+      "src/modules/*/domain/**"
+    ],
+    "application": [
+      "src/modules/*/application/**"
+    ],
+    "infrastructure": [
+      "src/modules/*/infrastructure/**"
+    ],
+    "wiring": [
+      "src/modules/*.module.*",
+      "src/modules/*/*.module.*"
+    ],
+    "common": [
+      "src/common/**"
+    ]
+  },
+  "allowedDependencies": {
+    "domain": [
+      "domain"
+    ],
+    "application": [
+      "application",
+      "domain"
+    ],
+    "infrastructure": [
+      "infrastructure",
+      "application",
+      "domain",
+      "common"
+    ],
+    "wiring": [
+      "wiring",
+      "infrastructure",
+      "application",
+      "domain",
+      "common"
+    ],
+    "common": [
+      "common"
+    ]
+  },
+  "allowedExternal": {
+    "domain": [],
+    "application": []
+  },
+  "placement": [
+    {
+      "glob": "**/*.entity.*",
+      "layer": "domain"
+    },
+    {
+      "glob": "**/*.controller.*",
+      "layer": "infrastructure"
+    },
+    {
+      "glob": "**/*.usecase.*",
+      "layer": "application"
+    }
+  ],
+  "aliases": {
+    "@/": "src/"
+  },
+  "exceptions": []
+}
