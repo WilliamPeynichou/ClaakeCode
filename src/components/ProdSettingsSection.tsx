@@ -57,7 +57,8 @@ export function ProdSection({
   onRunAction,
   onOpenInstallUrl,
 }: ProdSectionProps) {
-  const t = useT().sections.prod;
+  const messages = useT();
+  const t = messages.sections.prod;
   const [selectedProviderId, setSelectedProviderId] = useState<string>(
     providers[0]?.id ?? "",
   );
@@ -95,7 +96,7 @@ export function ProdSection({
           {status && (
             <span
               className="settings-pane__status"
-              data-tone={status === "Refreshed" || status === "Saved" ? "ok" : "pending"}
+              data-tone={status === messages.settings.pane.refreshed || status === messages.common.saved ? "ok" : "pending"}
             >
               {status}
             </span>
