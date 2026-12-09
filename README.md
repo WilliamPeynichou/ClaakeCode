@@ -87,7 +87,7 @@ Claake Code started as a fork of [Sinew](https://github.com/Paseru/sinew) (0.1.5
 ## ✅ Verification status
 
 > [!NOTE]
-> What changed in each version is in the [release notes](https://github.com/WilliamPeynichou/ClaakeCode/releases). This table lists the features added since 0.2.8 and says what was and was not verified.
+> What changed in each version is in the [release notes](https://github.com/WilliamPeynichou/ClaakeCode/releases). This table lists the features added since 0.2.8 (up to 0.5.0) and says what was and was not verified.
 
 | Area | Change | Status |
 |---|---|---|
@@ -104,11 +104,23 @@ Claake Code started as a fork of [Sinew](https://github.com/Paseru/sinew) (0.1.5
 | | Per-project "check after edit" command. | |
 | **Learning** | "Learning and recall" switch, lessons with evidence and statuses, automatic candidate lessons, Lessons screen ([details](#learning)). | |
 | | Agent bench of 20 small Python tasks and a stricter lesson validation ([details](#bench)). | Only run with a scripted fake model, never with a real model. |
-| **RLM / Auto Compute** | The bundle now ships `prime-agent-runtime`, without which the persistent Python kernel could not be installed. | Fix written; the kernel start was **not observed**; needs a new release. |
+| **RLM / Auto Compute** | The bundle now ships `prime-agent-runtime`, without which the persistent Python kernel could not be installed. | The kernel runs in the packaged macOS app. |
 | | Auto Compute passes the last 6 tool results and the list of uncommitted files; a button sends the result back to the source chat's composer without sending it. | |
 | **Docs** | The README no longer makes an exclusivity claim for `clean_context` / `todo_list`. | |
+| **Design** | Soft design system (0.3.0): light by default, pill-shaped controls, split-screen home with an animated scene around Claaky, chat motion design, new Monaco theme. | |
+| **IDE** | Autosave 1 second after you stop typing and when a tab closes; saving no longer overwrites what you type meanwhile (0.3.1). | |
+| | Far fewer false red underlines in Monaco: missing modules and JSX are no longer flagged in single-file checks; JSON accepts comments and trailing commas (0.3.1). | |
+| **Chat** | The composer caret lines up with the typed text (0.3.1). | |
+| **Voice** | Voice mode in every chat (classic, RLM, Claaky): live transcript, sent after 2 s of silence, spoken "Synthèse" report, voice commands ("stop", "répète", "mode écrit"), noise filtering (0.3.2). | macOS uses Apple speech recognition; Windows and Linux use local Whisper. |
+| | Quiet microphones: the voice filter accepts speech down to -46 dB, and a phrase with no text shows "Je n'ai rien compris…" (0.4.3). | |
+| | French on the Mac: Apple speech uses the Mac's first language instead of the app's (English); recognition stays on the Mac when Dictation is on; Whisper uses the system language instead of guessing (0.4.4). | Verified in the packaged macOS app with French speech. The Whisper change was not tried on Windows or Linux. |
+| **Remote** | Claake Code Remote is an iPhone web app: 6-digit pairing, end-to-end encrypted frames, live chats, push notifications (iOS 16.4+), revocation of paired phones; new Cloudflare relay (0.4.0). | Tested on a real iPhone. Phones paired with older versions must pair again. |
+| | Claake Ask: standalone mobile app in the web app (Conversations, Vocal, Remote), GitHub sign-in (invite only), projects with documents, provider subscriptions stored encrypted on the relay (0.4.1). | Providers reported not working on the iPhone; a fix is planned. |
+| **Windows** | RLM chat (Prime Agent, persistent Python) and Auto Compute run on Windows; the installer bundles Prime and `uv`; no console windows; quitting stops all processes (0.4.1). | Built and released by CI; not yet confirmed on a real Windows PC. `bash()` in Prime needs Git for Windows. |
+| | Fix: `git worktree add` no longer fails on `\\?\E:\...` paths, so RLM chats and app-made worktrees work on Windows (0.4.2). | |
+| **Languages** | The desktop app is in French or English: every screen, Rust error messages and the macOS menu. The language follows the system and can be changed in Settings › About; voice recognition follows it (0.5.0). | Automated tests in both languages. The Claake Code Remote web app stays in French; prompts sent to models stay in English. |
 
-**Numbers:** 490 Rust tests across the workspace (358 in the app crate), 21 TypeScript and script tests, TypeScript check clean. All of them run on every pull request ([CI](.github/workflows/ci.yml)).
+**Numbers:** 500 Rust tests across the workspace (361 in the app crate), 22 TypeScript and script tests, TypeScript check clean. All of them run on every pull request ([CI](.github/workflows/ci.yml)).
 
 <a id="quick-start"></a>
 ## 🚀 Quick start
