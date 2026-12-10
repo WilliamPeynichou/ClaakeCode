@@ -3,7 +3,16 @@ import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { messages } from "./i18n";
 import { api } from "./ipc";
 import { extractSpoken } from "./spoken";
-import { VoiceFinalQueue, WhisperPhrase } from "./voiceLifecycle";
+import { CorrectionFailed, VoiceFinalQueue, WhisperPhrase, correctPhrase } from "./voiceLifecycle";
+import {
+  WHISPER_MODELS,
+  engineLabel,
+  readVoiceEngine,
+  readVoiceGeminiModel,
+  readWhisperModel,
+  saveVoiceEngine,
+  type WhisperModelId,
+} from "./voiceSettings";
 import {
   PARTIAL_EVERY_MS,
   PRE_ROLL_MS,
@@ -18,33 +27,26 @@ import {
   type VoiceCommand,
 } from "./voiceLogic";
 
-/** macOS: "apple" (on-device Speech), "apple-server" (Apple servers allowed); else Whisper. */
-export type VoiceEngine = "apple" | "apple-server" | "whisper";
-const ENGINE_KEY = "claake.voiceEngine";
-
-export function readVoiceEngine(): VoiceEngine {
-  const saved = localStorage.getItem(ENGINE_KEY);
-  return saved === "apple-server" || saved === "whisper" ? saved : "apple";
-}
-
-export function saveVoiceEngine(engine: VoiceEngine) {
-  localStorage.setItem(ENGINE_KEY, engine);
-}
-
-/** Confirms and downloads the local speech model if missing. False when the user declines. */
-export async function ensureDictationModel(onProgress?: (fraction: number) => void): Promise<boolean> {
-  const status = await api.dictationModelStatus();
+/** Confirms and downloads a local speech model if missing. False when the user declines. */
+export async function ensureDictationModel(
+  model: WhisperModelId,
+  onProgress?: (fraction: number) => void,
+): Promise<boolean> {
+  const status = (await api.dictationModels()).find((m) => m.id === model);
+  if (!status) throw new Error(`Unknown speech model: ${model}`);
   if (status.installed) return true;
   const mb = Math.round(status.sizeBytes / 1_000_000);
   const ok = window.confirm(messages().voice.confirmModelDownload(mb));
   if (!ok) return false;
   onProgress?.(0);
-  const unlisten = await listen<{ received: number; total: number }>(
+  const unlisten = await listen<{ model: string; received: number; total: number }>(
     "dictation-model-progress",
-    (e) => onProgress?.(e.payload.total > 0 ? e.payload.received / e.payload.total : 0),
+    (e) => {
+      if (e.payload.model === model) onProgress?.(e.payload.total > 0 ? e.payload.received / e.payload.total : 0);
+    },
   );
   try {
-    await api.dictationDownloadModel();
+    await api.dictationDownloadModel(model);
   } finally {
     unlisten();
   }
@@ -110,6 +112,9 @@ export function useVoiceMode(opts: Options) {
   /** Shown until the next phrase when the last one gave no text. */
   const [notice, setNotice] = useState<string | null>(null);
   const [modelProgress, setModelProgress] = useState<number | null>(null);
+  const [engineName, setEngineName] = useState<string | null>(null);
+  /** From the end of the last phrase to its final text. */
+  const [lastFinalMs, setLastFinalMs] = useState<number | null>(null);
   const canSpeak = typeof window !== "undefined" && "speechSynthesis" in window;
 
   const optsRef = useRef(opts);
@@ -138,6 +143,9 @@ export function useVoiceMode(opts: Options) {
   const partialBusyRef = useRef(false);
   const engineRef = useRef<"apple" | "whisper">("whisper");
   const allowServerRef = useRef(false);
+  const whisperModelRef = useRef<WhisperModelId>("base");
+  /** Gemini model that corrects each Apple phrase, or null. */
+  const correctionRef = useRef<string | null>(null);
   const speechChainRef = useRef<Promise<unknown>>(Promise.resolve());
   const speechIdRef = useRef<number | null>(null);
   const unlistenRef = useRef<UnlistenFn[]>([]);
@@ -253,6 +261,8 @@ export function useVoiceMode(opts: Options) {
     needsChoiceRef.current = false;
     setNeedsChoice(false);
     setModelProgress(null);
+    setEngineName(null);
+    setLastFinalMs(null);
     changePhase("off");
   }, [changePhase, release]);
 
@@ -265,9 +275,11 @@ export function useVoiceMode(opts: Options) {
     [exit, repeat],
   );
 
-  const transcribeText = useCallback(async (samples: Float32Array) => {
+  const transcribeText = useCallback(async (samples: Float32Array, partial = false) => {
     const vocabulary = optsRef.current.vocabulary?.();
-    return (await api.transcribeAudio(samples, vocabulary || undefined)).text;
+    const result = await api.transcribeAudio(samples, whisperModelRef.current, partial, vocabulary || undefined);
+    if (result.skipped) throw new Error("partial skipped");
+    return result.text;
   }, []);
 
   /** Puts `voiceText` in the composer after the text typed before speaking. */
@@ -318,12 +330,13 @@ export function useVoiceMode(opts: Options) {
   );
 
   const finalize = useCallback(
-    async (base: string, transcript: Promise<string>, message: number) => {
+    async (base: string, transcript: Promise<string>, message: number, endedAt: number) => {
       const generation = generationRef.current;
       inFlightRef.current += 1;
       try {
         const text = await finalQueueRef.current.enqueue(transcript);
         if (generation !== generationRef.current) return;
+        setLastFinalMs(Math.round(performance.now() - endedAt));
         if (!text.trim()) setNotice(messages().voice.nothingHeard);
         // A new phrase may already own the composer: only touch it if not.
         const ownsComposer = messageRef.current === message;
@@ -341,8 +354,13 @@ export function useVoiceMode(opts: Options) {
         }
       } catch (e) {
         if (generation !== generationRef.current) return;
-        if (messageRef.current === message) optsRef.current.onDraft(base);
-        onSpeechFailure(e);
+        if (e instanceof CorrectionFailed) {
+          if (messageRef.current === message) optsRef.current.onDraft(joinDraft(base, e.fallback));
+          setNotice(messages().voice.correctionFailed);
+        } else {
+          if (messageRef.current === message) optsRef.current.onDraft(base);
+          onSpeechFailure(e);
+        }
       } finally {
         inFlightRef.current -= 1;
       }
@@ -360,7 +378,7 @@ export function useVoiceMode(opts: Options) {
       const phrase = whisperPhraseRef.current;
       partialBusyRef.current = true;
       void phrase.partial(
-        transcribeText(samples),
+        transcribeText(samples, true),
         () => generation === generationRef.current && message === messageRef.current,
         showDraft,
       )
@@ -422,9 +440,17 @@ export function useVoiceMode(opts: Options) {
         if (event === "end") {
           pushSpeech([heard], sampleRate);
           speechIdRef.current = null;
+          const endedAt = performance.now();
+          const heardPhrase = queueSpeech(() => api.speechFinish());
+          const model = correctionRef.current;
+          const phraseSamples = model ? resampleTo16k(concat(phraseRef.current), sampleRate) : null;
+          const transcript =
+            model && phraseSamples
+              ? correctPhrase(heardPhrase, async (appleText) => (await api.geminiTranscribe(phraseSamples, model, appleText)).text)
+              : heardPhrase;
           resetCapture();
           changePhase("transcribing");
-          void finalize(baseRef.current, queueSpeech(() => api.speechFinish()), messageRef.current);
+          void finalize(baseRef.current, transcript, messageRef.current, endedAt);
         } else if (event === "discard") {
           speechIdRef.current = null;
           void queueSpeech(() => api.speechCancel());
@@ -442,18 +468,20 @@ export function useVoiceMode(opts: Options) {
         phraseRef.current = [];
         sincePartialMsRef.current = 0;
       } else if (event === "end") {
+        const endedAt = performance.now();
         const samples = resampleTo16k(concat(phraseRef.current), sampleRate);
         const transcript = whisperPhraseRef.current.finish(transcribeText(samples));
         resetCapture();
         changePhase("transcribing");
-        void finalize(baseRef.current, transcript, messageRef.current);
+        void finalize(baseRef.current, transcript, messageRef.current, endedAt);
       } else if (event === "discard") {
         abandonPhrase();
         resetCapture();
         changePhase(inFlightRef.current > 0 ? "transcribing" : idlePhase());
       } else {
         sincePartialMsRef.current += frameMs;
-        if (sincePartialMsRef.current >= PARTIAL_EVERY_MS && !partialBusyRef.current && inFlightRef.current === 0) {
+        const live = WHISPER_MODELS.find((m) => m.id === whisperModelRef.current)?.livePartials ?? false;
+        if (live && sincePartialMsRef.current >= PARTIAL_EVERY_MS && !partialBusyRef.current && inFlightRef.current === 0) {
           sincePartialMsRef.current = 0;
           partial(resampleTo16k(concat(phraseRef.current), sampleRate));
         }
@@ -471,6 +499,13 @@ export function useVoiceMode(opts: Options) {
       const apple = engine !== "whisper" && (await api.speechSupported());
       engineRef.current = apple ? "apple" : "whisper";
       allowServerRef.current = engine === "apple-server";
+      whisperModelRef.current = readWhisperModel();
+      correctionRef.current = null;
+      if (apple && engine === "apple-gemini") {
+        if (!(await api.getGeminiApiProviderStatus()).connected) throw new Error(messages().voice.geminiKeyMissing);
+        correctionRef.current = readVoiceGeminiModel();
+      }
+      setEngineName(engineLabel(engine, apple, whisperModelRef.current, correctionRef.current ?? readVoiceGeminiModel()));
       if (apple) {
         unlistenRef.current = [
           await listen<{ id: number; text: string }>("speech-partial", (e) => {
@@ -481,7 +516,7 @@ export function useVoiceMode(opts: Options) {
           }),
         ];
       } else {
-        const ready = await ensureDictationModel(setModelProgress);
+        const ready = await ensureDictationModel(whisperModelRef.current, setModelProgress);
         setModelProgress(null);
         if (!ready) return changePhase("off");
       }
@@ -615,6 +650,8 @@ export function useVoiceMode(opts: Options) {
     error,
     notice,
     modelProgress,
+    engineName,
+    lastFinalMs,
     canSpeak,
     start,
     exit,

@@ -2,6 +2,7 @@ pub mod auth;
 pub mod client;
 pub mod gemini_api;
 pub mod gemini_auth;
+pub mod gemini_transcribe;
 pub mod model_info;
 pub mod stream;
 pub mod wire;

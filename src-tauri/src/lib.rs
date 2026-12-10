@@ -389,8 +389,10 @@ pub fn run() {
         .manage(ide_hooks::HookRuntime::default())
         .manage(updater::UpdaterState::new())
         .invoke_handler(tauri::generate_handler![
-            dictation::dictation_model_status,
+            dictation::dictation_models,
             dictation::dictation_download_model,
+            dictation::dictation_delete_model,
+            dictation::gemini_transcribe_audio,
             dictation::transcribe_audio,
             i18n::system_language,
             i18n::set_ui_language,

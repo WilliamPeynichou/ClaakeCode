@@ -1,44 +1,87 @@
 //! Local voice dictation: whisper.cpp through `whisper-rs`, nothing leaves the machine.
 //!
-//! The multilingual ggml base model is downloaded on first use into the app data
-//! directory and checked against a pinned SHA-256.
+//! Multilingual ggml models are downloaded on demand into the app data directory, one
+//! file each, and checked against a pinned SHA-256 (Hugging Face LFS metadata).
 use crate::*;
 use futures_util::StreamExt;
 use ring::digest;
 use std::{
     path::{Path, PathBuf},
     sync::{
-        atomic::{AtomicBool, Ordering},
-        Arc, OnceLock,
+        atomic::{AtomicUsize, Ordering},
+        Arc, Mutex,
     },
 };
 use tokio::io::AsyncWriteExt;
 use whisper_rs::{FullParams, SamplingStrategy, WhisperContext, WhisperContextParameters};
 
-const MODEL_FILE: &str = "ggml-base-q5_1.bin";
-const MODEL_URL: &str =
-    "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base-q5_1.bin";
-const MODEL_SHA256: &str = "422f1ae452ade6f30a004d7e5c6a43195e4433bc370bf23fac9cc591f01a8898";
-const MODEL_SIZE: u64 = 59_707_625;
+const MODEL_URL_BASE: &str = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main";
+
+struct ModelSpec {
+    id: &'static str,
+    file: &'static str,
+    sha256: &'static str,
+    size: u64,
+}
+
+const MODELS: [ModelSpec; 3] = [
+    ModelSpec {
+        id: "base",
+        file: "ggml-base-q5_1.bin",
+        sha256: "422f1ae452ade6f30a004d7e5c6a43195e4433bc370bf23fac9cc591f01a8898",
+        size: 59_707_625,
+    },
+    ModelSpec {
+        id: "small",
+        file: "ggml-small-q5_1.bin",
+        sha256: "ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb",
+        size: 190_085_487,
+    },
+    ModelSpec {
+        id: "large-v3-turbo",
+        file: "ggml-large-v3-turbo-q5_0.bin",
+        sha256: "394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2",
+        size: 574_041_195,
+    },
+];
+
+fn spec(id: &str) -> Result<&'static ModelSpec, String> {
+    MODELS
+        .iter()
+        .find(|m| m.id == id)
+        .ok_or_else(|| format!("Unknown speech model: {id}"))
+}
+
 const PROMPT_HEADER: &str = "x-whisper-prompt";
+const MODEL_HEADER: &str = "x-whisper-model";
+const PARTIAL_HEADER: &str = "x-whisper-partial";
 const MAX_VOCABULARY_CHARS: usize = 400;
 pub(crate) const DEV_VOCABULARY: &str = "commit, merge, push, pull request, branche, build, tests, composer, Tauri, React, TypeScript, Rust, npm, cargo, refactor, bug, fix";
 const PROGRESS_EVENT: &str = "dictation-model-progress";
+const GEMINI_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(20);
 const SAMPLE_RATE: usize = 16_000;
 const MAX_SAMPLES: usize = 2 * 60 * SAMPLE_RATE;
 
-static CONTEXT: OnceLock<Arc<WhisperContext>> = OnceLock::new();
-static DOWNLOADING: AtomicBool = AtomicBool::new(false);
+/// The loaded model: switching models drops the previous one, big models cost gigabytes.
+static CONTEXT: Mutex<Option<(&'static str, Arc<WhisperContext>)>> = Mutex::new(None);
+/// The model being downloaded; one download at a time.
+static DOWNLOADING: Mutex<Option<&'static str>> = Mutex::new(None);
+/// One inference at a time: a final waits here and makes running partials give up.
+static INFERENCE: Mutex<()> = Mutex::new(());
+static FINALS_WAITING: AtomicUsize = AtomicUsize::new(0);
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct ModelStatus {
+    id: &'static str,
     installed: bool,
+    downloading: bool,
     size_bytes: u64,
 }
 
 #[derive(Debug, Clone, Serialize)]
 struct Progress {
+    model: &'static str,
     received: u64,
     total: u64,
 }
@@ -46,11 +89,13 @@ struct Progress {
 #[derive(Debug, Serialize)]
 pub(super) struct Transcript {
     text: String,
+    /// A live partial that was not decoded because the CPU was busy; `text` is empty.
+    skipped: bool,
 }
 
-fn model_path(app: &AppHandle) -> Result<PathBuf, String> {
+fn model_path(app: &AppHandle, spec: &ModelSpec) -> Result<PathBuf, String> {
     let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
-    Ok(dir.join("models").join(MODEL_FILE))
+    Ok(dir.join("models").join(spec.file))
 }
 
 fn hex(bytes: &[u8]) -> String {
@@ -76,24 +121,31 @@ fn check_length(samples: &[f32]) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub(super) async fn dictation_model_status(app: AppHandle) -> Result<ModelStatus, String> {
-    let installed = model_path(&app)?.is_file();
-    Ok(ModelStatus {
-        installed,
-        size_bytes: MODEL_SIZE,
-    })
+pub(super) async fn dictation_models(app: AppHandle) -> Result<Vec<ModelStatus>, String> {
+    let downloading = *DOWNLOADING.lock().map_err(|e| e.to_string())?;
+    MODELS
+        .iter()
+        .map(|m| {
+            Ok(ModelStatus {
+                id: m.id,
+                installed: model_path(&app, m)?.is_file(),
+                downloading: downloading == Some(m.id),
+                size_bytes: m.size,
+            })
+        })
+        .collect()
 }
 
-async fn download(app: &AppHandle, dest: &Path) -> Result<(), String> {
+async fn download(app: &AppHandle, spec: &'static ModelSpec, dest: &Path) -> Result<(), String> {
     let part = dest.with_extension("part");
     tokio::fs::create_dir_all(dest.parent().ok_or("invalid model path")?)
         .await
         .map_err(|e| e.to_string())?;
-    let response = reqwest::get(MODEL_URL)
+    let response = reqwest::get(format!("{MODEL_URL_BASE}/{}", spec.file))
         .await
         .and_then(|r| r.error_for_status())
         .map_err(download_failed)?;
-    let total = response.content_length().unwrap_or(MODEL_SIZE);
+    let total = response.content_length().unwrap_or(spec.size);
     let mut file = tokio::fs::File::create(&part)
         .await
         .map_err(|e| e.to_string())?;
@@ -108,12 +160,19 @@ async fn download(app: &AppHandle, dest: &Path) -> Result<(), String> {
         received += chunk.len() as u64;
         if received - last_emit >= 512 * 1024 {
             last_emit = received;
-            let _ = app.emit(PROGRESS_EVENT, Progress { received, total });
+            let _ = app.emit(
+                PROGRESS_EVENT,
+                Progress {
+                    model: spec.id,
+                    received,
+                    total,
+                },
+            );
         }
     }
     file.flush().await.map_err(|e| e.to_string())?;
     drop(file);
-    if !sha256_matches(hasher.finish().as_ref(), MODEL_SHA256) {
+    if !sha256_matches(hasher.finish().as_ref(), spec.sha256) {
         return Err(crate::i18n::tr(
             "Le modèle téléchargé est corrompu (SHA-256 différent).",
             "Downloaded model is corrupted (SHA-256 mismatch).",
@@ -123,48 +182,97 @@ async fn download(app: &AppHandle, dest: &Path) -> Result<(), String> {
     tokio::fs::rename(&part, dest)
         .await
         .map_err(|e| e.to_string())?;
-    let _ = app.emit(PROGRESS_EVENT, Progress { received, total });
+    let _ = app.emit(
+        PROGRESS_EVENT,
+        Progress {
+            model: spec.id,
+            received,
+            total,
+        },
+    );
     Ok(())
 }
 
 #[tauri::command]
-pub(super) async fn dictation_download_model(app: AppHandle) -> Result<(), String> {
-    let dest = model_path(&app)?;
+pub(super) async fn dictation_download_model(app: AppHandle, model: String) -> Result<(), String> {
+    let spec = spec(&model)?;
+    let dest = model_path(&app, spec)?;
     if dest.is_file() {
         return Ok(());
     }
-    if DOWNLOADING.swap(true, Ordering::SeqCst) {
-        return Err(crate::i18n::tr(
-            "Le modèle est déjà en cours de téléchargement.",
-            "Model download already in progress.",
-        )
-        .into());
+    {
+        let mut downloading = DOWNLOADING.lock().map_err(|e| e.to_string())?;
+        if downloading.is_some() {
+            return Err(crate::i18n::tr(
+                "Un modèle est déjà en cours de téléchargement.",
+                "A model download is already in progress.",
+            )
+            .into());
+        }
+        *downloading = Some(spec.id);
     }
-    let result = download(&app, &dest).await;
-    DOWNLOADING.store(false, Ordering::SeqCst);
+    let result = download(&app, spec, &dest).await;
+    if let Ok(mut downloading) = DOWNLOADING.lock() {
+        *downloading = None;
+    }
     if result.is_err() {
         let _ = tokio::fs::remove_file(dest.with_extension("part")).await;
     }
     result
 }
 
-fn context(path: &Path) -> Result<Arc<WhisperContext>, String> {
-    if let Some(ctx) = CONTEXT.get() {
-        return Ok(ctx.clone());
+#[tauri::command]
+pub(super) async fn dictation_delete_model(app: AppHandle, model: String) -> Result<(), String> {
+    let spec = spec(&model)?;
+    if *DOWNLOADING.lock().map_err(|e| e.to_string())? == Some(spec.id) {
+        return Err(crate::i18n::tr(
+            "Ce modèle est en cours de téléchargement.",
+            "This model is being downloaded.",
+        )
+        .into());
     }
+    {
+        let _turn = INFERENCE.try_lock().map_err(|_| {
+            crate::i18n::tr(
+                "Le modèle est en cours d'utilisation.",
+                "The model is in use.",
+            )
+        })?;
+        let mut loaded = CONTEXT.lock().map_err(|e| e.to_string())?;
+        if loaded.as_ref().is_some_and(|(id, _)| *id == spec.id) {
+            *loaded = None;
+        }
+    }
+    match tokio::fs::remove_file(model_path(&app, spec)?).await {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.to_string()),
+        _ => Ok(()),
+    }
+}
+
+fn context(spec: &'static ModelSpec, path: &Path) -> Result<Arc<WhisperContext>, String> {
+    let mut loaded = CONTEXT.lock().map_err(|e| e.to_string())?;
+    if let Some((id, ctx)) = loaded.as_ref() {
+        if *id == spec.id {
+            return Ok(ctx.clone());
+        }
+    }
+    *loaded = None;
+    let ctx = Arc::new(load_context(path)?);
+    *loaded = Some((spec.id, ctx.clone()));
+    Ok(ctx)
+}
+
+fn load_context(path: &Path) -> Result<WhisperContext, String> {
     let path = path.to_str().ok_or("invalid model path")?;
     // Routes whisper.cpp's per-token stderr output through tracing (debug level, hidden by default).
     whisper_rs::install_logging_hooks();
-    let ctx = WhisperContext::new_with_params(path, WhisperContextParameters::default()).map_err(
-        |e| {
-            if crate::i18n::french() {
-                format!("Impossible de charger le modèle vocal : {e}")
-            } else {
-                format!("Could not load the speech model: {e}")
-            }
-        },
-    )?;
-    Ok(CONTEXT.get_or_init(|| Arc::new(ctx)).clone())
+    WhisperContext::new_with_params(path, WhisperContextParameters::default()).map_err(|e| {
+        if crate::i18n::french() {
+            format!("Impossible de charger le modèle vocal : {e}")
+        } else {
+            format!("Could not load the speech model: {e}")
+        }
+    })
 }
 
 /// Decodes `encodeURIComponent` output; invalid escapes are kept as typed.
@@ -273,12 +381,16 @@ fn is_hallucination(text: &str) -> bool {
         || plain.starts_with("thanks for watching")
 }
 
-fn transcribe(path: &Path, samples: &[f32], vocabulary: &str) -> Result<String, String> {
-    let ctx = context(path)?;
+fn decode(
+    ctx: &WhisperContext,
+    samples: &[f32],
+    vocabulary: &str,
+    threads: usize,
+    partial: bool,
+) -> Result<String, String> {
     let mut state = ctx.create_state().map_err(|e| e.to_string())?;
     let mut params = FullParams::new(SamplingStrategy::Greedy { best_of: 1 });
     params.set_language(Some(whisper_language()));
-    let threads = std::thread::available_parallelism().map_or(4, |n| n.get().min(8));
     params.set_n_threads(threads as i32);
     params.set_translate(false);
     let prompt = initial_prompt(vocabulary);
@@ -289,6 +401,9 @@ fn transcribe(path: &Path, samples: &[f32], vocabulary: &str) -> Result<String, 
     params.set_print_realtime(false);
     params.set_print_special(false);
     params.set_print_timestamps(false);
+    if partial {
+        params.set_abort_callback_safe(|| FINALS_WAITING.load(Ordering::SeqCst) > 0);
+    }
     state.full(params, samples).map_err(|e| e.to_string())?;
     let text: String = state
         .as_iter()
@@ -299,6 +414,76 @@ fn transcribe(path: &Path, samples: &[f32], vocabulary: &str) -> Result<String, 
         String::new()
     } else {
         text.to_string()
+    })
+}
+
+/// Capped at 4: on a 4-core/8-thread Intel i5, 8 threads decode 2.5-3x slower than 4.
+fn default_threads() -> usize {
+    std::thread::available_parallelism().map_or(4, |n| n.get().min(4))
+}
+
+/// Runs one inference at a time. A final waits its turn and stops running partials; a
+/// partial that finds the CPU busy is skipped (`None`).
+fn transcribe(
+    spec: &'static ModelSpec,
+    path: &Path,
+    samples: &[f32],
+    vocabulary: &str,
+    partial: bool,
+) -> Result<Option<String>, String> {
+    let _turn = if partial {
+        match INFERENCE.try_lock() {
+            Ok(guard) if FINALS_WAITING.load(Ordering::SeqCst) == 0 => guard,
+            _ => return Ok(None),
+        }
+    } else {
+        FINALS_WAITING.fetch_add(1, Ordering::SeqCst);
+        let guard = INFERENCE.lock();
+        FINALS_WAITING.fetch_sub(1, Ordering::SeqCst);
+        guard.map_err(|e| e.to_string())?
+    };
+    let ctx = context(spec, path)?;
+    match decode(&ctx, samples, vocabulary, default_threads(), partial) {
+        Err(_) if partial && FINALS_WAITING.load(Ordering::SeqCst) > 0 => Ok(None),
+        result => result.map(Some),
+    }
+}
+
+/// One finished phrase through the Gemini API; `hint` is the on-device transcript. The key is
+/// read here and never leaves Rust.
+#[tauri::command]
+pub(super) async fn gemini_transcribe_audio(
+    request: tauri::ipc::Request<'_>,
+) -> Result<Transcript, String> {
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
+        return Err("Expected raw audio bytes.".into());
+    };
+    let header = |name: &str| {
+        request
+            .headers()
+            .get(name)
+            .and_then(|v| v.to_str().ok())
+            .map(percent_decode)
+            .unwrap_or_default()
+    };
+    let model = header(MODEL_HEADER);
+    let hint = header(PROMPT_HEADER);
+    let samples = samples_from_bytes(bytes)?;
+    check_length(&samples)?;
+    let provider = claakecode_google::gemini_api::GeminiApiProvider::from_default_sources()
+        .map_err(|e| e.to_string())?;
+    let language = if crate::i18n::french() {
+        "French"
+    } else {
+        "English"
+    };
+    let text = provider
+        .transcribe(&model, &samples, language, &hint, GEMINI_TIMEOUT)
+        .await
+        .map_err(|e| e.to_string())?;
+    Ok(Transcript {
+        text,
+        skipped: false,
     })
 }
 
@@ -327,9 +512,17 @@ pub(super) async fn transcribe_audio(
         .and_then(|v| v.to_str().ok())
         .map(percent_decode)
         .unwrap_or_default();
+    let spec = spec(
+        request
+            .headers()
+            .get(MODEL_HEADER)
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or(MODELS[0].id),
+    )?;
+    let partial = request.headers().contains_key(PARTIAL_HEADER);
     let samples = samples_from_bytes(bytes)?;
     check_length(&samples)?;
-    let path = model_path(&app)?;
+    let path = model_path(&app, spec)?;
     if !path.is_file() {
         return Err(crate::i18n::tr(
             "Le modèle vocal n'est pas installé.",
@@ -337,10 +530,15 @@ pub(super) async fn transcribe_audio(
         )
         .into());
     }
-    let text = tokio::task::spawn_blocking(move || transcribe(&path, &samples, &vocabulary))
-        .await
-        .map_err(|e| e.to_string())??;
-    Ok(Transcript { text })
+    let text = tokio::task::spawn_blocking(move || {
+        transcribe(spec, &path, &samples, &vocabulary, partial)
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+    Ok(Transcript {
+        skipped: text.is_none(),
+        text: text.unwrap_or_default(),
+    })
 }
 
 /// WebKitGTK ships with media streams off and denies permission requests without a handler.
@@ -376,7 +574,7 @@ mod tests {
         let sum = digest::digest(&digest::SHA256, b"abc");
         let abc = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
         assert!(sha256_matches(sum.as_ref(), abc));
-        assert!(!sha256_matches(sum.as_ref(), MODEL_SHA256));
+        assert!(!sha256_matches(sum.as_ref(), MODELS[0].sha256));
     }
 
     #[test]
@@ -422,6 +620,52 @@ mod tests {
             "you should push",
         ] {
             assert!(!is_hallucination(text), "{text}");
+        }
+    }
+
+    #[test]
+    fn model_table_is_consistent() {
+        for (i, m) in MODELS.iter().enumerate() {
+            assert_eq!(m.sha256.len(), 64, "{}", m.id);
+            assert!(m.file.starts_with("ggml-") && m.file.ends_with(".bin"));
+            assert!(MODELS[..i].iter().all(|o| o.id != m.id && o.file != m.file));
+        }
+        assert!(spec("nope").is_err());
+        assert_eq!(MODELS[0].file, "ggml-base-q5_1.bin");
+    }
+
+    fn wav_samples(path: &Path) -> Vec<f32> {
+        let bytes = std::fs::read(path).unwrap();
+        let data = bytes.windows(4).position(|w| w == b"data").unwrap() + 8;
+        bytes[data..]
+            .chunks_exact(2)
+            .map(|b| f32::from(i16::from_le_bytes([b[0], b[1]])) / 32768.0)
+            .collect()
+    }
+
+    /// `VOICE_BENCH_DIR=/tmp/voice-bench cargo test -p claakecode -- --ignored --nocapture bench_whisper`
+    /// with `sample.wav` (16 kHz mono) and the ggml files of `MODELS` in that directory.
+    #[test]
+    #[ignore]
+    fn bench_whisper_models() {
+        let dir = PathBuf::from(std::env::var("VOICE_BENCH_DIR").unwrap());
+        let samples = wav_samples(&dir.join("sample.wav"));
+        println!("audio: {:.1} s", samples.len() as f64 / SAMPLE_RATE as f64);
+        for m in &MODELS {
+            let start = std::time::Instant::now();
+            let ctx = load_context(&dir.join(m.file)).unwrap();
+            println!("{} load {:.2?}", m.id, start.elapsed());
+            for threads in [4, 8] {
+                for run in ["cold", "warm"] {
+                    let start = std::time::Instant::now();
+                    let text = decode(&ctx, &samples, "", threads, false).unwrap();
+                    println!(
+                        "{} threads={threads} {run} {:.2?}: {text}",
+                        m.id,
+                        start.elapsed()
+                    );
+                }
+            }
         }
     }
 

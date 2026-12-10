@@ -48,3 +48,21 @@ export class VoiceFinalQueue {
     return next;
   }
 }
+
+/** The Gemini correction failed: `fallback` is the on-device text, to keep for review but never to send. */
+export class CorrectionFailed extends Error {
+  constructor(readonly fallback: string) {
+    super("correction failed");
+  }
+}
+
+/** Replaces the on-device text with the corrected one; silence is not sent to the correction. */
+export async function correctPhrase(heard: Promise<string>, correct: (heard: string) => Promise<string>): Promise<string> {
+  const text = await heard;
+  if (!text.trim()) return text;
+  try {
+    return await correct(text);
+  } catch {
+    throw new CorrectionFailed(text);
+  }
+}

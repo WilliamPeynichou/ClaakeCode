@@ -11081,3 +11081,65 @@ html.companion-window #root {
 .ticket-git { display: flex; flex-direction: column; gap: 6px; }
 .ticket-git__commits { margin: 0; padding-left: 18px; color: var(--text-1); font-size: var(--fs-mono-sm); }
 .ticket-git__diff { max-height: 360px; }
+
+.voice-bar__engine {
+  color: var(--text-3);
+  font-family: var(--font-ui);
+  font-size: var(--fs-xs);
+  white-space: nowrap;
+}
+
+.voice-settings {
+  display: grid;
+  gap: 14px;
+  max-width: 640px;
+}
+
+.voice-settings__group {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.voice-settings__group legend {
+  margin-bottom: 6px;
+  color: var(--text-0);
+  font-family: var(--font-ui);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.voice-settings__option {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  color: var(--text-1);
+  font-family: var(--font-ui);
+  font-size: var(--fs-sm);
+}
+
+.voice-settings__option[data-disabled="true"] {
+  opacity: 0.7;
+}
+
+.voice-settings__option > span {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+}
+
+.voice-settings__option small {
+  color: var(--text-3);
+  font-size: var(--fs-xs);
+}
+
+.voice-settings__row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--text-1);
+  font-family: var(--font-ui);
+  font-size: var(--fs-sm);
+}

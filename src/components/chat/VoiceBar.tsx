@@ -12,6 +12,8 @@ export type VoiceBarState = {
   error: string | null;
   notice: string | null;
   modelProgress: number | null;
+  engineName: string | null;
+  lastFinalMs: number | null;
   canSpeak: boolean;
   needsChoice: boolean;
   chooseEngine: (choice: "settings" | "apple-server" | "whisper") => void;
@@ -84,6 +86,15 @@ export function VoiceBar({ voice }: { voice: VoiceBarState }) {
           </span>
         )}
         <span className="voice-bar__spacer" />
+        {voice.engineName && (
+          <span
+            className="voice-bar__engine"
+            title={voice.lastFinalMs !== null ? t.finalIn((voice.lastFinalMs / 1000).toFixed(1)) : undefined}
+          >
+            {voice.engineName}
+            {voice.lastFinalMs !== null && ` · ${(voice.lastFinalMs / 1000).toFixed(1)} s`}
+          </span>
+        )}
         {phase === "speaking" && (
           <button
             type="button"

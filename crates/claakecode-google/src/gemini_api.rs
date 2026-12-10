@@ -8,7 +8,7 @@ use claakecode_core::{
 
 use crate::{
     client::{read_http_error, rough_token_estimate, to_contents, to_tools},
-    gemini_auth,
+    gemini_auth, gemini_transcribe,
     stream::map_api_stream,
     wire,
 };
@@ -58,6 +58,40 @@ impl GeminiApiProvider {
             return Err(read_http_error(response).await);
         }
         Ok(())
+    }
+
+    /// Transcribes one 16 kHz mono phrase. `hint` is the on-device transcript.
+    pub async fn transcribe(
+        &self,
+        model: &str,
+        samples: &[f32],
+        language: &str,
+        hint: &str,
+        timeout: std::time::Duration,
+    ) -> Result<String> {
+        let model_ref = ModelRef::new(PROVIDER_ID, model);
+        if catalog::capabilities(&model_ref, EffortMode::Tier).is_none() {
+            return Err(unsupported(&model_ref));
+        }
+        let wav = gemini_transcribe::wav_from_samples(samples);
+        let body = gemini_transcribe::build_request(&wav, language, hint);
+        let response = self
+            .http
+            .post(format!("{MODELS_URL}/{model}:generateContent"))
+            .header("x-goog-api-key", self.api_key.clone())
+            .timeout(timeout)
+            .json(&body)
+            .send()
+            .await
+            .map_err(|err| AppError::Network(err.to_string()))?;
+        if !response.status().is_success() {
+            return Err(read_http_error(response).await);
+        }
+        let body: serde_json::Value = response
+            .json()
+            .await
+            .map_err(|err| AppError::Decode(err.to_string()))?;
+        gemini_transcribe::parse_response(&body)
     }
 }
 

@@ -47,6 +47,7 @@ export const settings = {
     performance: "Performance",
     claaky: "Claaky",
     embeddings: "Embeddings",
+    voice: "Voice",
     agents: "Agents",
     sections: "Settings sections",
     performanceTitle: "Model performance",

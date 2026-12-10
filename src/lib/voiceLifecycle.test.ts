@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { VoiceFinalQueue, WhisperPhrase } from "./voiceLifecycle";
+import { CorrectionFailed, VoiceFinalQueue, WhisperPhrase, correctPhrase } from "./voiceLifecycle";
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -100,4 +100,34 @@ test("a rejected queued final is observed and does not block later utterances", 
   assert.equal(await a, "first phrase");
   await b;
   assert.equal(await c, "third phrase");
+});
+
+test("a phrase is replaced by its Gemini correction", async () => {
+  const heard: string[] = [];
+  const text = await correctPhrase(Promise.resolve("bonjour le monde"), async (apple) => {
+    heard.push(apple);
+    return "Bonjour, le monde.";
+  });
+  assert.equal(text, "Bonjour, le monde.");
+  assert.deepEqual(heard, ["bonjour le monde"]);
+});
+
+test("a failed correction keeps the Apple text and is never a plain result", async () => {
+  await assert.rejects(
+    correctPhrase(Promise.resolve("lance les tests"), async () => {
+      throw new Error("timeout");
+    }),
+    (e: unknown) => e instanceof CorrectionFailed && e.fallback === "lance les tests",
+  );
+});
+
+test("an empty Apple phrase skips the correction and an Apple error passes through", async () => {
+  let called = false;
+  const never = async () => {
+    called = true;
+    return "x";
+  };
+  assert.equal(await correctPhrase(Promise.resolve("  "), never), "  ");
+  assert.equal(called, false);
+  await assert.rejects(correctPhrase(Promise.reject(new Error("dictation_disabled")), never), /dictation_disabled/);
 });

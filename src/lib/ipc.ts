@@ -1204,21 +1204,30 @@ export const api = {
       input: { deviceId },
     });
   },
-  dictationModelStatus() {
-    return invoke<{ installed: boolean; sizeBytes: number }>("dictation_model_status");
+  dictationModels() {
+    return invoke<{ id: string; installed: boolean; downloading: boolean; sizeBytes: number }[]>("dictation_models");
   },
-  dictationDownloadModel() {
-    return invoke<void>("dictation_download_model");
+  dictationDownloadModel(model: string) {
+    return invoke<void>("dictation_download_model", { model });
+  },
+  dictationDeleteModel(model: string) {
+    return invoke<void>("dictation_delete_model", { model });
   },
   /** Mono 16 kHz PCM, sent as raw bytes (Tauri passes typed arrays without JSON). */
-  transcribeAudio(samples: Float32Array, vocabulary?: string) {
+  transcribeAudio(samples: Float32Array, model: string, partial: boolean, vocabulary?: string) {
     const bytes = new Uint8Array(samples.buffer, samples.byteOffset, samples.byteLength);
     const hint = vocabulary?.trim();
-    return invoke<{ text: string }>(
-      "transcribe_audio",
-      bytes,
-      hint ? { headers: { "x-whisper-prompt": encodeURIComponent(hint) } } : undefined,
-    );
+    const headers: Record<string, string> = { "x-whisper-model": model };
+    if (partial) headers["x-whisper-partial"] = "1";
+    if (hint) headers["x-whisper-prompt"] = encodeURIComponent(hint);
+    return invoke<{ text: string; skipped: boolean }>("transcribe_audio", bytes, { headers });
+  },
+  /** One phrase corrected by Gemini; `hint` is the on-device text. The key stays in Rust. */
+  geminiTranscribe(samples: Float32Array, model: string, hint: string) {
+    const bytes = new Uint8Array(samples.buffer, samples.byteOffset, samples.byteLength);
+    return invoke<{ text: string }>("gemini_transcribe_audio", bytes, {
+      headers: { "x-whisper-model": model, "x-whisper-prompt": encodeURIComponent(hint) },
+    });
   },
   /** The OS language as a BCP 47 tag ("fr-FR"), not the app bundle's. */
   systemLanguage() {

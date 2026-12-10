@@ -48,6 +48,7 @@ export const settings: typeof en = {
     performance: "Performance",
     claaky: "Claaky",
     embeddings: "Embeddings",
+    voice: "Voix",
     agents: "Agents",
     sections: "Sections des réglages",
     performanceTitle: "Performance des modèles",
