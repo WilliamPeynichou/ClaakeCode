@@ -62,7 +62,7 @@ pub(super) fn get_provider_quota_remaining(
         .map_err(|_| "provider registry is unavailable".to_string())?;
     let observed = state.anthropic_quota.lock()
         .map_err(|_| "quota observation is unavailable".to_string())?.clone();
-    Ok(["anthropic", "openai", "google", "xai", "kimi", "mistral", "openrouter"]
+    Ok(["anthropic", "openai", "google", GEMINI_API_PROVIDER_ID, "xai", "kimi", "mistral", "openrouter"]
         .into_iter()
         .filter(|provider| providers.contains_key(*provider))
         .map(|provider| ProviderQuotaStatus {
@@ -2199,6 +2199,39 @@ pub(super) async fn disconnect_mistral_provider(
         None,
         None,
     ))
+}
+
+#[tauri::command]
+pub(super) fn get_gemini_api_provider_status() -> std::result::Result<GeminiApiProviderStatus, String> {
+    gemini_auth::load_default_auth_status()
+        .map(GeminiApiProviderStatus::from_auth)
+        .map_err(error_to_string)
+}
+
+#[tauri::command]
+pub(super) async fn validate_gemini_api_key(
+    state: State<'_, DesktopState>,
+    input: ValidateGeminiApiKeyInput,
+) -> std::result::Result<GeminiApiProviderStatus, String> {
+    let provider = GeminiApiProvider::new(&input.api_key).map_err(error_to_string)?;
+    provider.validate_key().await.map_err(error_to_string)?;
+    let mut providers = state.providers.lock()
+        .map_err(|_| "provider registry is unavailable".to_string())?;
+    let auth = gemini_auth::save_default_api_key(&input.api_key).map_err(error_to_string)?;
+    providers.insert(GEMINI_API_PROVIDER_ID.into(), Arc::new(provider));
+    Ok(GeminiApiProviderStatus::from_auth(auth))
+}
+
+#[tauri::command]
+pub(super) async fn disconnect_gemini_api_provider(
+    state: State<'_, DesktopState>,
+) -> std::result::Result<GeminiApiProviderStatus, String> {
+    cancel_active_turns_for_provider(&state, GEMINI_API_PROVIDER_ID).await;
+    let mut providers = state.providers.lock()
+        .map_err(|_| "provider registry is unavailable".to_string())?;
+    gemini_auth::delete_default_auth().map_err(error_to_string)?;
+    providers.remove(GEMINI_API_PROVIDER_ID);
+    Ok(GeminiApiProviderStatus::from_auth(Default::default()))
 }
 
 #[tauri::command]

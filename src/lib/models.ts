@@ -10,7 +10,10 @@ import type {
 } from "../types";
 
 export type ModelId = string;
-export type ProviderId = "anthropic" | "openai" | "google" | "xai" | "kimi" | "mistral" | "openrouter";
+export const GEMINI_API_PROVIDER_ID = "gemini-api";
+// Enable only once the bundled Prime runtime can run the Gemini API catalog.
+export const RLM_SUPPORTS_GEMINI_API = false;
+export type ProviderId = "anthropic" | "openai" | "google" | typeof GEMINI_API_PROVIDER_ID | "xai" | "kimi" | "mistral" | "openrouter";
 export type ModeModelSelection = {
   model: ModelId;
   thinking: ThinkingLevel;
@@ -70,6 +73,11 @@ export const PROVIDERS: {
     value: "google",
     label: "Google",
     icon: "simple-icons:google",
+  },
+  {
+    value: GEMINI_API_PROVIDER_ID,
+    label: "Gemini API",
+    icon: "simple-icons:googlegemini",
   },
   {
     value: "xai",
@@ -294,6 +302,34 @@ export const MODELS: ModelEntry[] = [
     defaultThinking: "high",
   },
   {
+    value: "gemini-api:gemini-4-neon",
+    provider: GEMINI_API_PROVIDER_ID,
+    label: "Gemini 4 Neon",
+    thinking: ["low", "medium", "high", "xhigh"],
+    defaultThinking: "high",
+  },
+  {
+    value: "gemini-api:gemini-4-carbon",
+    provider: GEMINI_API_PROVIDER_ID,
+    label: "Gemini 4 Carbon",
+    thinking: ["low", "medium", "high"],
+    defaultThinking: "high",
+  },
+  {
+    value: "gemini-api:gemini-4-hydrogen",
+    provider: GEMINI_API_PROVIDER_ID,
+    label: "Gemini 4 Hydrogen",
+    thinking: ["low", "medium", "high", "xhigh"],
+    defaultThinking: "high",
+  },
+  {
+    value: "gemini-api:gemini-4-argon",
+    provider: GEMINI_API_PROVIDER_ID,
+    label: "Gemini 4 Argon",
+    thinking: ["low", "medium", "high"],
+    defaultThinking: "high",
+  },
+  {
     value: "xai:composer-2.5",
     provider: "xai",
     label: "Composer 2.5",
@@ -389,6 +425,7 @@ const CATALOG_PROVIDERS: ReadonlySet<string> = new Set([
   "anthropic",
   "openai",
   "google",
+  GEMINI_API_PROVIDER_ID,
   "xai",
   "kimi",
 ]);
@@ -571,9 +608,19 @@ export function modelRefFromId(model: ModelId): ModelRef {
   return { provider, name };
 }
 
+function geminiApiThinking(name: string, thinking: ThinkingLevel | undefined): ThinkingLevel {
+  const entry = catalogEntry(GEMINI_API_PROVIDER_ID, name);
+  return thinking && entry?.thinking.includes(thinking)
+    ? thinking
+    : entry?.defaultThinking ?? "high";
+}
+
 export function thinkingFromRef(
   model: ModelRef | null | undefined,
 ): ThinkingLevel {
+  if (model?.provider === GEMINI_API_PROVIDER_ID) {
+    return geminiApiThinking(model.name, model.effort === "none" ? "off" : model.effort ?? undefined);
+  }
   if (model?.provider === "google") {
     if (model.name.endsWith("-low")) return "low";
     if (model.name.endsWith("-medium")) return "medium";
@@ -642,6 +689,10 @@ export function modelRefWithThinking(
   model: ModelRef,
   thinking: ThinkingLevel,
 ): ModelRef {
+  if (model.provider === GEMINI_API_PROVIDER_ID) {
+    const level = geminiApiThinking(model.name, thinking);
+    return { ...model, effort: level === "off" || level === "minimal" ? "none" : level };
+  }
   if (model.provider === "google") {
     const name = normalizedGoogleModelName(model.name);
     if (thinking === "off") return { ...model, name, effort: "low" };

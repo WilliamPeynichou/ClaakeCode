@@ -231,7 +231,7 @@ fn is_expired(expires_at_ms: i64) -> bool {
     now_ms() + REFRESH_SKEW_MS >= expires_at_ms
 }
 
-fn now_ms() -> i64 {
+pub(crate) fn now_ms() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|duration| duration.as_millis() as i64)
@@ -564,7 +564,7 @@ async fn fetch_user_email(http: &reqwest::Client, access_token: &str) -> Result<
         .ok_or_else(|| AppError::Decode("google userinfo missing email".into()))
 }
 
-fn write_auth_file(path: &Path, auth: &StoredAuth) -> Result<()> {
+pub(crate) fn write_auth_file(path: &Path, auth: &impl Serialize) -> Result<()> {
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)
             .map_err(|err| AppError::Auth(format!("unable to create auth directory: {err}")))?;
