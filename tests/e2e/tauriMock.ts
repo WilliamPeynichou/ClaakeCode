@@ -92,6 +92,13 @@ export function installTauriMock(options: MockOptions) {
         { ...ticketBase, id: "t-done", description: "Crash au démarrage", status: "resolved", createdAtMs: now - 9000, updatedAtMs: now - 100, fixedInVersion: "0.5.1" },
       ]
     : [];
+  // Git state of a ticket's fix branch; merging empties the commits ahead of main.
+  let branchMerged = false;
+  const branchStatus = (branch: string) => ({
+    branch, defaultBranch: "main", exists: true, worktreePath: "/tmp/e2e-workspace-claakecode-rlm-old", merged: branchMerged,
+    commits: branchMerged ? [] : [{ hash: "abc1234", subject: "fix: send button (ticket t-old)", date: "2026-12-01T10:00:00+00:00" }],
+    files: branchMerged ? 0 : 1, insertions: branchMerged ? 0 : 3, deletions: 0, uncommitted: 0, mainClean: true,
+  });
   // Ticket threads by id, shared by the owner and admin views.
   const ticketMessages: Record<string, any[]> = {};
   let statsCleared = false;
@@ -351,6 +358,13 @@ export function installTauriMock(options: MockOptions) {
       const t = tickets.find((x) => x.id === input.id);
       if (t) Object.assign(t, { status: "in_progress", fixBranch });
       return { ticketPath: `/tmp/.claakecode/tickets/${input.id}.md`, fixBranch, ticket: t };
+    },
+    admin_tickets_snapshot: () => ({ path: "/tmp/.claakecode/tickets/triage-1.md", count: tickets.filter((t) => t.status !== "resolved" && t.status !== "rejected").length }),
+    ticket_branch_status: ({ input }) => branchStatus(input.branch),
+    ticket_branch_diff: () => ({ diff: "diff --git a/src/send.ts b/src/send.ts\n+fixed", truncated: false }),
+    ticket_branch_merge: ({ input }) => {
+      branchMerged = true;
+      return branchStatus(input.branch);
     },
     "plugin:event|listen": ({ event, handler }) => {
       listeners.set(event, [...(listeners.get(event) ?? []), handler]);

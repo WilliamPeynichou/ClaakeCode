@@ -157,6 +157,7 @@ mod terminal;
 #[cfg(test)]
 mod tests;
 mod ticket_events;
+mod ticket_git;
 mod turns;
 mod typesafe;
 mod updater;
@@ -461,6 +462,10 @@ pub fn run() {
             account::admin_ticket_update,
             account::admin_ticket_reply,
             account::admin_ticket_fix,
+            account::admin_tickets_snapshot,
+            ticket_git::ticket_branch_status,
+            ticket_git::ticket_branch_diff,
+            ticket_git::ticket_branch_merge,
             typesafe::typesafe_get_settings,
             typesafe::typesafe_save_token,
             typesafe::typesafe_clear_token,

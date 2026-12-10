@@ -11060,3 +11060,24 @@ html.companion-window #root {
   padding: 10px 14px; border-radius: var(--r-med); background: var(--bg-float); color: var(--text-0);
   box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35);
 }
+
+/* Tickets board (super admin) */
+.tickets-board { display: flex; flex-direction: column; gap: 12px; height: 100%; min-height: 0; }
+.tickets-board__toolbar { display: flex; gap: 8px; }
+.tickets-board__toolbar input, .tickets-board__toolbar select, .tickets-board__card select {
+  padding: 6px 8px; border: 0; outline: none; border-radius: var(--r-med); background: var(--bg-1); color: var(--text-0); font: inherit;
+}
+.tickets-board__toolbar input { flex: 1; min-width: 0; }
+.tickets-board__body { display: flex; gap: 12px; flex: 1; min-height: 0; }
+.tickets-board__columns { display: grid; grid-template-columns: repeat(5, minmax(180px, 1fr)); gap: 10px; flex: 1; min-width: 0; overflow: auto; align-items: start; }
+.tickets-board__column { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.tickets-board__column-title { display: flex; align-items: center; gap: 6px; margin: 0; font-size: var(--fs-mono-sm); color: var(--text-2); font-weight: 600; }
+.tickets-board__card { display: flex; flex-direction: column; gap: 4px; border-radius: var(--r-med); }
+.tickets-board__card[data-selected="true"] .support-ticket { background: var(--bg-3); }
+.tickets-board__card .support-ticket { flex-direction: column; align-items: flex-start; gap: 4px; }
+.tickets-board__card-text { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; word-break: break-word; }
+.tickets-board__card select { font-size: var(--fs-mono-sm); color: var(--text-2); }
+.tickets-board__detail { flex: 0 0 min(460px, 40%); min-width: 0; overflow: auto; }
+.ticket-git { display: flex; flex-direction: column; gap: 6px; }
+.ticket-git__commits { margin: 0; padding-left: 18px; color: var(--text-1); font-size: var(--fs-mono-sm); }
+.ticket-git__diff { max-height: 360px; }

@@ -143,16 +143,16 @@ pub(super) struct GitCreatePullRequestInput {
     pub(super) target_branch: String,
 }
 
-struct GitCommandOutput {
-    stdout: String,
-    stderr: String,
-    success: bool,
+pub(super) struct GitCommandOutput {
+    pub(super) stdout: String,
+    pub(super) stderr: String,
+    pub(super) success: bool,
 }
 
-struct ParsedWorktree {
-    path: PathBuf,
-    branch: Option<String>,
-    head: Option<String>,
+pub(super) struct ParsedWorktree {
+    pub(super) path: PathBuf,
+    pub(super) branch: Option<String>,
+    pub(super) head: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1058,7 +1058,7 @@ pub(super) fn current_branch(repo_root: &Path) -> Result<Option<String>> {
     }
 }
 
-fn detect_main_branch(repo_root: &Path) -> Result<Option<String>> {
+pub(super) fn detect_main_branch(repo_root: &Path) -> Result<Option<String>> {
     let branches = list_branches(repo_root, None)?;
     let current = current_branch(repo_root)?;
     detect_main_branch_from_branches(repo_root, &branches, current.as_deref())
@@ -1199,7 +1199,7 @@ fn list_worktrees(repository_root: &Path, workspace_root: &Path) -> Result<Vec<G
     Ok(worktrees)
 }
 
-fn list_worktree_records(repo_root: &Path) -> Result<Vec<ParsedWorktree>> {
+pub(super) fn list_worktree_records(repo_root: &Path) -> Result<Vec<ParsedWorktree>> {
     let output = git_checked(repo_root, &["worktree", "list", "--porcelain"])?;
     let mut records = Vec::new();
     let mut current_path: Option<PathBuf> = None;
@@ -1582,7 +1582,7 @@ fn git_checked_owned(repo: &Path, args: &[String]) -> Result<GitCommandOutput> {
     run_checked("git", Some(repo), args)
 }
 
-fn git_output(repo: &Path, args: &[&str]) -> Result<GitCommandOutput> {
+pub(super) fn git_output(repo: &Path, args: &[&str]) -> Result<GitCommandOutput> {
     let owned = args.iter().map(|arg| arg.to_string()).collect::<Vec<_>>();
     run_output("git", Some(repo), &owned)
 }

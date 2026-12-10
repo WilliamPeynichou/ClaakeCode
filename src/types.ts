@@ -1214,6 +1214,24 @@ export type TicketAdminDetail = TicketAdminSummary & {
   messages: TicketMessage[];
 };
 
+export type TicketBranchStatus = {
+  branch: string;
+  defaultBranch: string;
+  exists: boolean;
+  worktreePath: string | null;
+  merged: boolean;
+  commits: { hash: string; subject: string; date: string }[];
+  files: number;
+  insertions: number;
+  deletions: number;
+  uncommitted: number;
+  mainClean: boolean;
+};
+
+export type TicketBranchDiff = { diff: string; truncated: boolean };
+
+export type TicketSnapshot = { path: string; count: number };
+
 export type TicketInput = {
   kind: "bug" | "contact";
   description: string;
