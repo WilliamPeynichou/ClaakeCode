@@ -128,6 +128,7 @@ export class PhraseDetector {
   }
 
   reset() {
+    this.peak = 0;
     this.speaking = false;
     this.silenceMs = 0;
     this.voicedMs = 0;

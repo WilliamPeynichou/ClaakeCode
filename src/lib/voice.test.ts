@@ -93,6 +93,18 @@ test("a quiet mic still passes the voice (~-43 dB)", () => {
   assert.deepEqual(feed(d, 0.0005, 2000), ["end"]);
 });
 
+test("a quieter phrase after a loud one keeps its own peak and room noise", () => {
+  const d = new PhraseDetector();
+  feed(d, 0.0005, 1000);
+  assert.deepEqual(feed(d, 0.2, 1000), ["start"]);
+  assert.deepEqual(feed(d, 0.0005, 2000), ["end"]);
+  const threshold = d.threshold;
+  d.reset();
+  assert.equal(d.threshold, threshold);
+  assert.deepEqual(feed(d, 0.02, 1000), ["start"]);
+  assert.deepEqual(feed(d, 0.0005, 2000), ["end"]);
+});
+
 test("a pause shorter than 2000 ms keeps the phrase", () => {
   const d = new PhraseDetector();
   assert.deepEqual(feed(d, 0.2, 500), ["start"]);

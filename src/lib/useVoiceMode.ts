@@ -3,6 +3,7 @@ import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { messages } from "./i18n";
 import { api } from "./ipc";
 import { extractSpoken } from "./spoken";
+import { VoiceFinalQueue, WhisperPhrase } from "./voiceLifecycle";
 import {
   PARTIAL_EVERY_MS,
   PRE_ROLL_MS,
@@ -131,8 +132,8 @@ export function useVoiceMode(opts: Options) {
   const messageRef = useRef(0);
   const draftShownRef = useRef(-1);
   const baseRef = useRef("");
-  const chunksRef = useRef<Promise<string>[]>([]);
-  const chunkTextsRef = useRef<string[]>([]);
+  const whisperPhraseRef = useRef(new WhisperPhrase());
+  const finalQueueRef = useRef(new VoiceFinalQueue());
   const sincePartialMsRef = useRef(0);
   const partialBusyRef = useRef(false);
   const engineRef = useRef<"apple" | "whisper">("whisper");
@@ -151,6 +152,7 @@ export function useVoiceMode(opts: Options) {
   const idlePhase = useCallback(() => (mutedRef.current ? "muted" : "listening"), []);
 
   const resetCapture = useCallback(() => {
+    whisperPhraseRef.current.invalidatePartials();
     detectorRef.current.reset();
     preRollRef.current = [];
     phraseRef.current = [];
@@ -220,6 +222,7 @@ export function useVoiceMode(opts: Options) {
 
   const release = useCallback(() => {
     generationRef.current += 1;
+    finalQueueRef.current = new VoiceFinalQueue();
     if (canSpeak) window.speechSynthesis.cancel();
     const res = resourcesRef.current;
     resourcesRef.current = null;
@@ -319,7 +322,7 @@ export function useVoiceMode(opts: Options) {
       const generation = generationRef.current;
       inFlightRef.current += 1;
       try {
-        const text = await transcript;
+        const text = await finalQueueRef.current.enqueue(transcript);
         if (generation !== generationRef.current) return;
         if (!text.trim()) setNotice(messages().voice.nothingHeard);
         // A new phrase may already own the composer: only touch it if not.
@@ -354,12 +357,13 @@ export function useVoiceMode(opts: Options) {
     (samples: Float32Array) => {
       const generation = generationRef.current;
       const message = messageRef.current;
+      const phrase = whisperPhraseRef.current;
       partialBusyRef.current = true;
-      void transcribeText(samples)
-        .then((text) => {
-          if (generation !== generationRef.current || message !== messageRef.current) return;
-          showDraft(joinDraft(...chunkTextsRef.current, text));
-        })
+      void phrase.partial(
+        transcribeText(samples),
+        () => generation === generationRef.current && message === messageRef.current,
+        showDraft,
+      )
         .catch(() => {})
         .finally(() => {
           partialBusyRef.current = false;
@@ -390,8 +394,7 @@ export function useVoiceMode(opts: Options) {
         messageRef.current += 1;
         // While the previous message is still being transcribed, the composer shows its draft.
         baseRef.current = inFlightRef.current > 0 ? "" : optsRef.current.composerText();
-        chunksRef.current = [];
-        chunkTextsRef.current = [];
+        whisperPhraseRef.current = new WhisperPhrase();
         sincePartialMsRef.current = 0;
         phraseRef.current = [...preRollRef.current, frame];
         changePhase("hearing");
@@ -435,18 +438,12 @@ export function useVoiceMode(opts: Options) {
         return;
       }
       if (event === "split") {
-        const index = chunksRef.current.length;
-        const chunk = transcribeText(resampleTo16k(concat(phraseRef.current), sampleRate))
-          .then((text) => (chunkTextsRef.current[index] = text))
-          .catch(() => "");
-        chunksRef.current.push(chunk);
+        whisperPhraseRef.current.split(transcribeText(resampleTo16k(concat(phraseRef.current), sampleRate)));
         phraseRef.current = [];
         sincePartialMsRef.current = 0;
       } else if (event === "end") {
         const samples = resampleTo16k(concat(phraseRef.current), sampleRate);
-        const transcript = Promise.all([...chunksRef.current, transcribeText(samples)]).then((parts) =>
-          joinDraft(...parts),
-        );
+        const transcript = whisperPhraseRef.current.finish(transcribeText(samples));
         resetCapture();
         changePhase("transcribing");
         void finalize(baseRef.current, transcript, messageRef.current);
@@ -546,9 +543,7 @@ export function useVoiceMode(opts: Options) {
     } else {
       const rate = resourcesRef.current?.ctx.sampleRate ?? TARGET_RATE;
       const samples = resampleTo16k(concat(phraseRef.current), rate);
-      transcript = Promise.all([...chunksRef.current, transcribeText(samples)]).then((parts) =>
-        joinDraft(...parts),
-      );
+      transcript = whisperPhraseRef.current.finish(transcribeText(samples));
     }
     void transcript
       .then((text) => {
