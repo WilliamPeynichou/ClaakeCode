@@ -11,8 +11,6 @@ import type {
 
 export type ModelId = string;
 export const GEMINI_API_PROVIDER_ID = "gemini-api";
-// Enable only once the bundled Prime runtime can run the Gemini API catalog.
-export const RLM_SUPPORTS_GEMINI_API = false;
 export type ProviderId = "anthropic" | "openai" | "google" | typeof GEMINI_API_PROVIDER_ID | "xai" | "kimi" | "mistral" | "openrouter";
 export type ModeModelSelection = {
   model: ModelId;

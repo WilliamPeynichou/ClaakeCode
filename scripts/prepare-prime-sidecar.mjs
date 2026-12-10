@@ -16,7 +16,7 @@ import { promisify } from "node:util";
 const execFile = promisify(execFileCallback);
 
 export const PRIME_REPO = "https://github.com/WilliamPeynichou/prime-agent.git";
-export const PRIME_SHA = "2baefd68a45bd268e7e9a0333e640a6be5cee7d9";
+export const PRIME_SHA = "20942647bfac3aa22e872142a1a58d87eb7c2821";
 export const UV_VERSION = "0.12.22";
 const UV_SHA256 = {
   "aarch64-apple-darwin": "5d714de09501a59393ceca78f4bc232a50478729640d251907160299b2a93ddd",
@@ -101,7 +101,7 @@ async function ensureUv(triple) {
 
 async function ensurePrime(triple) {
   const out = outputPath("prime-agent", triple);
-  if (await isFile(out)) return console.log(`prime-agent already present: ${triple}`);
+  if (await hasPinnedPrime(out)) return console.log(`prime-agent already present: ${triple}`);
   const src = await primeSource();
   // Prime's release profile keeps debuginfo (~2x size); strip it for the bundle only.
   await run("cargo", ["build", "--release", "--locked", "-p", "pa-cli", "--bin", "prime-agent", "--target", triple], src, {
@@ -110,7 +110,13 @@ async function ensurePrime(triple) {
   });
   await fs.copyFile(path.join(src, "target", triple, "release", `prime-agent${exe(triple)}`), out);
   await fs.chmod(out, 0o755);
+  await fs.writeFile(`${out}.prime-sha`, `${PRIME_SHA}\n`);
   console.log(`prepared ${path.relative(projectRoot, out)}`);
+}
+
+async function hasPinnedPrime(out) {
+  const sha = await fs.readFile(`${out}.prime-sha`, "utf8").catch(() => "");
+  return sha.trim() === PRIME_SHA && await isFile(out);
 }
 
 /** Pinned Prime checkout: CLAAKECODE_PRIME_SRC, or a shallow clone in the temp dir. */
@@ -150,9 +156,11 @@ async function ensureRuntime() {
 
 async function lipo(name, triples) {
   const out = outputPath(name, "universal-apple-darwin");
-  if (await isFile(out)) return;
+  const prime = name === "prime-agent";
+  if (prime ? await hasPinnedPrime(out) : await isFile(out)) return;
   await execFile("lipo", ["-create", "-output", out, ...triples.map((t) => outputPath(name, t))]);
   await fs.chmod(out, 0o755);
+  if (prime) await fs.writeFile(`${out}.prime-sha`, `${PRIME_SHA}\n`);
   console.log(`prepared ${path.relative(projectRoot, out)}`);
 }
 

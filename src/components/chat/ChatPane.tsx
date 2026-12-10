@@ -42,8 +42,6 @@ import {
   PROVIDERS,
   THINKING_LEVELS,
   availableModelsForProviders,
-  GEMINI_API_PROVIDER_ID,
-  RLM_SUPPORTS_GEMINI_API,
   fallbackModelEntry,
   useModelCatalogVersion,
   modelRefFromId,
@@ -168,7 +166,6 @@ const CONTEXT_BREAKDOWN_COLORS: Record<string, string> = {
 
 type Props = {
   workspacePath: string;
-  isRlm: boolean;
   conversationId: string;
   activeModel: ModelRef;
   modeModelSettings: ModeModelSettings;
@@ -430,7 +427,6 @@ export type ExternalDropFeed = {
 
 export function ChatPane({
   workspacePath,
-  isRlm,
   conversationId,
   activeModel,
   modeModelSettings,
@@ -719,16 +715,10 @@ export function ChatPane({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [mistralModels, openRouterModels, catalogVersion],
   );
-  const selectableProviders = useMemo(
-    () => isRlm && !RLM_SUPPORTS_GEMINI_API
-      ? configuredProviders.filter((provider) => provider !== GEMINI_API_PROVIDER_ID)
-      : configuredProviders,
-    [isRlm, configuredProviders],
-  );
   const availableModels = useMemo(
-    () => availableModelsForProviders(selectableProviders, openRouterModels, mistralModels),
+    () => availableModelsForProviders(configuredProviders, openRouterModels, mistralModels),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [selectableProviders, openRouterModels, mistralModels, catalogVersion],
+    [configuredProviders, openRouterModels, mistralModels, catalogVersion],
   );
 
   const baseModeSelections = useMemo(
@@ -777,7 +767,7 @@ export function ChatPane({
   // yet. The selectors stay hidden in that case — there's nothing meaningful
   // to pick from until the user signs into at least one provider.
   const noProvidersConfigured =
-    !selectorLocked && selectableProviders.length === 0;
+    !selectorLocked && configuredProviders.length === 0;
   const thinkingLabel =
     thinkingLevelLabel(
       THINKING_LEVELS.find((l) => l.value === thinking),

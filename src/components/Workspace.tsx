@@ -13,8 +13,6 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { Icon } from "@iconify/react";
 import { api } from "../lib/ipc";
 import {
-  GEMINI_API_PROVIDER_ID,
-  RLM_SUPPORTS_GEMINI_API,
   modelRefFromId,
   modelRefWithThinking,
   thinkingFromRef,
@@ -1575,9 +1573,6 @@ export function Workspace({
         if (
           conversations.find((c) => c.id === conversationId)?.harness === "rlm"
         ) {
-          if (!RLM_SUPPORTS_GEMINI_API && model.provider === GEMINI_API_PROVIDER_ID) {
-            throw new Error(messages().ide.workspace.geminiApiRlmUnavailable);
-          }
           // RLM turns go to the Prime sidecar; the backend refuses other harnesses.
           await api.sendRlmMessage(workspaceAtRequest, conversationId, text, model, thinking, mode, voice);
           return;
@@ -2042,9 +2037,8 @@ export function Workspace({
   // Auto Compute: one click opens a new RLM chat seeded with the current agent chat, on the
   // same model, and starts the turn. The agent chat itself is left untouched.
   const [autoComputing, setAutoComputing] = useState(false);
-  const autoComputeUnavailable = !RLM_SUPPORTS_GEMINI_API && activeConv.model.provider === GEMINI_API_PROVIDER_ID;
   const autoCompute = useCallback(async () => {
-    if (autoComputing || autoComputeUnavailable) return;
+    if (autoComputing) return;
     const source = activeConv;
     const transcript = autoComputeTranscript(source.history);
     if (!transcript) return;
@@ -2114,7 +2108,6 @@ export function Workspace({
   }, [
     activeConv,
     autoComputing,
-    autoComputeUnavailable,
     workspacePath,
     markConversationStreaming,
     markConversationStreamingModel,
@@ -2131,8 +2124,8 @@ export function Workspace({
           type="button"
           className="chat-head__action"
           onClick={() => void autoCompute()}
-          disabled={autoComputeUnavailable || autoComputing || activeConv.history.length === 0}
-          title={autoComputeUnavailable ? t.ide.workspace.geminiApiRlmUnavailable : t.ide.workspace.autoComputeTitle}
+          disabled={autoComputing || activeConv.history.length === 0}
+          title={t.ide.workspace.autoComputeTitle}
         >
           <Icon icon="solar:cpu-bolt-linear" width={13} height={13} />
           <span>{autoComputing ? t.ide.workspace.opening : "Auto Compute"}</span>
@@ -2799,7 +2792,6 @@ export function Workspace({
             </div>
           ) : (
           <ChatPane
-            isRlm={activeSurface === "rlm"}
             headTabs={surfaceTabs}
             headActions={autoComputeAction}
             belowHead={

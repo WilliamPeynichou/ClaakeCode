@@ -1620,6 +1620,7 @@ mod tests {
         write_auth_file(&root.join("agent"), &[
             ("openrouter".into(), PrimeCredential::ApiKey("sk-or-test".into())),
             ("anthropic".into(), PrimeCredential::OAuth { access: "sk-ant-oat-test".into(), expires_ms: far, account_id: None }),
+            ("google".into(), PrimeCredential::ApiKey("gemini-test".into())),
         ]).unwrap();
         let sidecar = Sidecar::start(&SidecarConfig {
             binary: binary.into(), data_dir: root.clone(), uv_dir: None, credentials: vec![],
@@ -1628,6 +1629,7 @@ mod tests {
         let refused = set_model(&sidecar.socket, &sid, "anthropic", "SECRET-short").await.unwrap_err().to_string();
         assert_eq!(refused, "Prime daemon rejected command `set_model`: model unavailable");
         assert!(!refused.contains("SECRET"));
+        set_model(&sidecar.socket, &sid, "google", "gemini-4-neon").await.unwrap();
         let (native, file) = create_rlm_session_with(&sidecar.socket, &root, "native-memory", None,
             "Use native rlm.harness memory mechanisms; do not claim model-weight training.").await.unwrap();
         assert!(!native.is_empty());

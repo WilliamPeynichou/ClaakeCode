@@ -2,6 +2,10 @@
 //! session; this layer owns the sidecar lifecycle, credential injection and event relay.
 use crate::*;
 use claakecode_app::prime::{self, Sidecar, SidecarConfig};
+use claakecode_google::gemini_api::PROVIDER_ID as GEMINI_API_PROVIDER;
+
+// Prime calls the Gemini Developer API `google`, not Claake’s Google OAuth login.
+const PRIME_GEMINI_PROVIDER: &str = "google";
 
 /// Supplemental policy only: Prime's built-in RLM prompt, skills, auto-refine review gates,
 /// memory CRUD, ranking and persistence remain authoritative. This does not train model weights.
@@ -180,6 +184,9 @@ async fn collect_credentials() -> Vec<(String, prime::PrimeCredential)> {
     if let Ok(Some(key)) = claakecode_mistral::load_default_api_key() {
         credentials.push(("mistral".to_string(), PrimeCredential::ApiKey(key)));
     }
+    if let Ok(Some(key)) = claakecode_google::gemini_auth::load_default_api_key() {
+        credentials.push((PRIME_GEMINI_PROVIDER.to_string(), PrimeCredential::ApiKey(key)));
+    }
     credentials
 }
 
@@ -200,12 +207,16 @@ fn prime_provider(provider: &str, credentials: &[(String, prime::PrimeCredential
         "openai" => "openai",
         "openrouter" => "openrouter",
         "mistral" => "mistral",
+        GEMINI_API_PROVIDER => PRIME_GEMINI_PROVIDER,
         "google" => {
             return Err("RLM chat cannot use the Google login: Prime has no Gemini Code Assist provider".into())
         }
         other => return Err(format!("RLM chat does not support provider '{other}' yet")),
     };
     if !has(mapped) {
+        if provider == GEMINI_API_PROVIDER {
+            return Err("Add a Gemini API key in Claake Code settings to use Gemini in the RLM chat".into());
+        }
         return Err(format!("Sign in to {provider} in Claake Code settings to use it in the RLM chat"));
     }
     Ok(mapped)
@@ -274,7 +285,8 @@ async fn apply_model(
     let refused = |_| format!("Prime refused model {}/{} (provider not signed in or unknown to Prime)", model.provider, model.name);
     match prime::set_model(socket, session_id, provider, &model.name).await {
         Ok(()) => {}
-        Err(err) if prime::is_model_unavailable(&err) => {
+        // Use only Gemini models with a native catalog entry and validated provider settings.
+        Err(err) if provider != PRIME_GEMINI_PROVIDER && prime::is_model_unavailable(&err) => {
             let declaration = model_declaration(state, model, provider)?;
             let agent_dir = state.store.path().parent().ok_or("no data dir")?.join("prime").join("agent");
             prime::declare_model(&agent_dir, &declaration).map_err(error_to_string)?;
@@ -322,7 +334,7 @@ async fn ensure_sidecar(
 ) -> std::result::Result<(std::path::PathBuf, Vec<(String, prime::PrimeCredential)>), String> {
     let credentials = collect_credentials().await;
     if credentials.is_empty() {
-        return Err("RLM chat needs a signed-in provider: connect Anthropic, OpenAI, OpenRouter or Mistral in Settings".into());
+        return Err("RLM chat needs a signed-in provider: connect Anthropic, OpenAI, OpenRouter, Mistral or Gemini API in Settings".into());
     }
     let prime_dir = data_root.join("prime");
     std::fs::create_dir_all(&prime_dir).map_err(|err| err.to_string())?;
@@ -368,8 +380,10 @@ pub(super) async fn create_bench_rlm_session(
     let agent_dir = private_root.join("agent");
     prime::write_auth_file(&agent_dir, &credentials).map_err(error_to_string)?;
     let model = ModelInput { provider: provider_id.to_string(), name: model_id.to_string(), use_1m_context: None };
-    let declaration = model_declaration(state, &model, provider)?;
-    prime::declare_model(&agent_dir, &declaration).map_err(error_to_string)?;
+    if provider != PRIME_GEMINI_PROVIDER {
+        let declaration = model_declaration(state, &model, provider)?;
+        prime::declare_model(&agent_dir, &declaration).map_err(error_to_string)?;
+    }
     let sidecar = Sidecar::start(&SidecarConfig {
         binary: sidecar_binary()?, data_dir: private_root, uv_dir: sidecar_dir(), credentials: Vec::new(),
     }).await.map_err(error_to_string)?;
@@ -721,6 +735,14 @@ pub(super) async fn shutdown_rlm(rlm: &SharedRlm) {
 #[cfg(test)]
 mod learning_tests {
     use super::*;
+
+    #[test]
+    fn gemini_api_requires_a_key_and_does_not_enable_google_oauth() {
+        assert!(prime_provider(GEMINI_API_PROVIDER, &[]).unwrap_err().contains("API key"));
+        let credentials = [(PRIME_GEMINI_PROVIDER.into(), prime::PrimeCredential::ApiKey("fake".into()))];
+        assert_eq!(prime_provider(GEMINI_API_PROVIDER, &credentials).unwrap(), "google");
+        assert!(prime_provider("google", &credentials).is_err());
+    }
 
     #[test]
     fn prime_session_names_distinguish_conversations() {
