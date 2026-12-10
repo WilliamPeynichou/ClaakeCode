@@ -5,7 +5,7 @@
 - Plateformes : macOS, Windows et Linux.
 - RLM Prime est expérimental et disponible sur macOS, Windows et Linux. Sous Windows, son outil bash() demande Git for Windows. Il utilise un Python persistant et un worktree Git ; un dépôt avec au moins un commit est requis. Un worktree n’est pas un bac à sable de sécurité.
 - Les modèles nécessitent vos accès fournisseur ; les requêtes et le contexte utile sont envoyés aux services configurés.
-- Version 0.6.0 : connexion GitHub (Réglages > Compte), tickets de support avec journaux expurgés et suivi en direct, statut de correction comparé à votre version, outils admin (réponse, « Corriger » avec la skill /fix-bug), skills /nouveau-projet et /factory-finances. Claake Ask : abonnement ChatGPT via le Mac appairé et clés API Claude, ChatGPT, Gemini et Grok ; notification iPhone des nouveaux tickets pour les admins.
+- Version 0.6.1 : Gemini 4 avec une clé API (Réglages > Fournisseurs) dans le chat, Claaky et le chat RLM, selon les accès de la clé et facturé par Google ; connexion Google limitée à Gemini 4 Hydrogen. Tableau des tickets pour les admins avec panneau git et fusion locale après confirmation, sans push ; skill /triage-tickets en lecture seule. Mode vocal : phrases calmes conservées et résultats Whisper tardifs ignorés.
 
 ## Page unique
 
@@ -15,7 +15,7 @@
 - [Outils, skills et MCP](https://claakecode-web.vercel.app/#outils)
 - [RLM Prime et limites](https://claakecode-web.vercel.app/#rlm)
 - [Leçons et mesures](https://claakecode-web.vercel.app/#apprentissage)
-- [Version 0.6.0 : compte GitHub et tickets de support](https://claakecode-web.vercel.app/#version)
+- [Version 0.6.1 : Gemini par clé API et tableau des tickets](https://claakecode-web.vercel.app/#version)
 - [Questions fréquentes](https://claakecode-web.vercel.app/#faq)
 - [Téléchargements](https://claakecode-web.vercel.app/#telecharger)
 
