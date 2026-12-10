@@ -399,9 +399,9 @@ fn build_generate_request(
         model: model.clone(),
         project: Some(user_data.project_id.clone()),
         request: wire::VertexGenerateContentRequest {
-            contents: to_contents(&request.transcript, &model)?,
+            contents: to_contents(&request.transcript, &model, true),
             system_instruction: system_instruction(request.system_prompt.as_deref()),
-            tools: to_tools(&request.tools),
+            tools: to_tools(&request.tools, true),
             generation_config: Some(generation_config(request, caps, thinking_level)),
             session_id: request.cache_key.clone(),
         },
@@ -411,7 +411,7 @@ fn build_generate_request(
     })
 }
 
-fn system_instruction(text: Option<&str>) -> Option<wire::Content> {
+fn system_instruction(text: Option<&str>) -> Option<wire::SystemInstruction> {
     let mut parts = vec![
         wire::Part::Text {
             text: ANTIGRAVITY_SYSTEM_INSTRUCTION.to_string(),
@@ -433,8 +433,8 @@ fn system_instruction(text: Option<&str>) -> Option<wire::Content> {
             thought_signature: None,
         });
     }
-    Some(wire::Content {
-        role: "user".into(),
+    Some(wire::SystemInstruction {
+        role: Some("user"),
         parts,
     })
 }
@@ -457,7 +457,7 @@ fn generation_config(
     }
 }
 
-fn to_tools(tools: &[ToolDescriptor]) -> Vec<wire::Tool> {
+pub(crate) fn to_tools(tools: &[ToolDescriptor], antigravity: bool) -> Vec<wire::Tool> {
     if tools.is_empty() {
         return Vec::new();
     }
@@ -467,7 +467,8 @@ fn to_tools(tools: &[ToolDescriptor]) -> Vec<wire::Tool> {
             .map(|tool| wire::FunctionDeclaration {
                 name: tool.name.clone(),
                 description: tool.description.clone(),
-                parameters: antigravity_schema(&tool.input_schema),
+                parameters: antigravity.then(|| antigravity_schema(&tool.input_schema)),
+                parameters_json_schema: (!antigravity).then(|| tool.input_schema.clone()),
             })
             .collect(),
     }]
@@ -579,7 +580,11 @@ fn unsupported_schema_field(key: &str) -> bool {
     )
 }
 
-fn to_contents(transcript: &[ChatMessage], model: &str) -> Result<Vec<wire::Content>> {
+pub(crate) fn to_contents(
+    transcript: &[ChatMessage],
+    model: &str,
+    antigravity: bool,
+) -> Vec<wire::Content> {
     let mut contents = Vec::new();
     for message in transcript {
         let role = match message.role {
@@ -593,11 +598,12 @@ fn to_contents(transcript: &[ChatMessage], model: &str) -> Result<Vec<wire::Cont
             }
             match part {
                 Part::Text { text, meta } => {
-                    if !text.is_empty() {
+                    let signature = thought_signature(meta);
+                    if !text.is_empty() || (!antigravity && signature.is_some()) {
                         parts.push(wire::Part::Text {
                             text: text.clone(),
                             thought: None,
-                            thought_signature: thought_signature(meta),
+                            thought_signature: signature,
                         });
                     }
                 }
@@ -614,11 +620,12 @@ fn to_contents(transcript: &[ChatMessage], model: &str) -> Result<Vec<wire::Cont
                     }
                 }
                 Part::Thinking { text, meta } => {
-                    if !text.trim().is_empty() {
+                    let signature = thought_signature(meta);
+                    if !text.trim().is_empty() || (!antigravity && signature.is_some()) {
                         parts.push(wire::Part::Text {
                             text: text.clone(),
                             thought: Some(true),
-                            thought_signature: thought_signature(meta),
+                            thought_signature: signature,
                         });
                     }
                 }
@@ -632,10 +639,14 @@ fn to_contents(transcript: &[ChatMessage], model: &str) -> Result<Vec<wire::Cont
                     parts.push(wire::Part::FunctionCall {
                         function_call: wire::FunctionCall {
                             name: name.clone(),
-                            id: Some(raw_id),
+                            id: antigravity.then_some(raw_id),
                             args: input.clone(),
                         },
-                        thought_signature: thought_signature_for_tool_call(meta, model),
+                        thought_signature: if antigravity {
+                            thought_signature_for_tool_call(meta, model)
+                        } else {
+                            thought_signature(meta)
+                        },
                     });
                 }
                 Part::ToolResult {
@@ -646,10 +657,12 @@ fn to_contents(transcript: &[ChatMessage], model: &str) -> Result<Vec<wire::Cont
                     ..
                 } => {
                     let (name, raw_id) = split_prefixed_tool_id(tool_call_id);
-                    let mut response = json!({
-                        "output": content,
-                    });
-                    if *is_error {
+                    let mut response = if !antigravity && *is_error {
+                        json!({ "error": content })
+                    } else {
+                        json!({ "output": content })
+                    };
+                    if antigravity && *is_error {
                         response["error"] = json!(true);
                     }
                     let image_parts: Vec<_> = images
@@ -674,7 +687,7 @@ fn to_contents(transcript: &[ChatMessage], model: &str) -> Result<Vec<wire::Cont
                     parts.push(wire::Part::FunctionResponse {
                         function_response: wire::FunctionResponse {
                             name,
-                            id: Some(raw_id),
+                            id: antigravity.then_some(raw_id),
                             response,
                             parts: if model_supports_multimodal_function_response(model) {
                                 image_parts
@@ -693,7 +706,7 @@ fn to_contents(transcript: &[ChatMessage], model: &str) -> Result<Vec<wire::Cont
             });
         }
     }
-    Ok(contents)
+    contents
 }
 
 fn split_tool_id(name: &str, id: &str) -> (String, String) {
@@ -802,7 +815,7 @@ fn default_tier(load: &wire::LoadCodeAssistResponse) -> Option<wire::GeminiUserT
         .or_else(|| load.allowed_tiers.first().cloned())
 }
 
-async fn read_http_error(response: reqwest::Response) -> AppError {
+pub(crate) async fn read_http_error(response: reqwest::Response) -> AppError {
     let status = response.status();
     let body = response.text().await.unwrap_or_default();
     let parsed: std::result::Result<wire::ApiErrorEnvelope, _> = serde_json::from_str(&body);
@@ -865,7 +878,7 @@ fn antigravity_load_code_assist_user_agent() -> String {
     )
 }
 
-fn rough_token_estimate(request: &ProviderRequest) -> u32 {
+pub(crate) fn rough_token_estimate(request: &ProviderRequest) -> u32 {
     let mut chars: usize = 0;
     if let Some(system) = &request.system_prompt {
         chars += system.chars().count();

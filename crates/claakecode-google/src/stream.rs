@@ -13,12 +13,38 @@ where
     S: Stream<Item = std::result::Result<bytes::Bytes, E>> + Send + 'static,
     E: std::error::Error + Send + Sync + 'static,
 {
+    map_google_stream(body, model, "google", |data| serde_json::from_str(data))
+}
+
+pub(crate) fn map_api_stream<S, E>(body: S, model: String) -> ProviderStream
+where
+    S: Stream<Item = std::result::Result<bytes::Bytes, E>> + Send + 'static,
+    E: std::error::Error + Send + Sync + 'static,
+{
+    map_google_stream(body, model, crate::gemini_api::PROVIDER_ID, |data| {
+        serde_json::from_str(data).map(|response| CodeAssistResponse {
+            response: Some(response),
+            trace_id: None,
+        })
+    })
+}
+
+fn map_google_stream<S, E>(
+    body: S,
+    model: String,
+    provider: &'static str,
+    decode: fn(&str) -> serde_json::Result<CodeAssistResponse>,
+) -> ProviderStream
+where
+    S: Stream<Item = std::result::Result<bytes::Bytes, E>> + Send + 'static,
+    E: std::error::Error + Send + Sync + 'static,
+{
     let source = Box::pin(body.eventsource());
-    let parser = EventParser::new(model);
+    let parser = EventParser::new(model, provider);
 
     futures::stream::unfold(
         (source, parser, Vec::<StreamEvent>::new(), false, false),
-        |(mut source, mut parser, mut pending, done, mut saw_any_event)| async move {
+        move |(mut source, mut parser, mut pending, done, mut saw_any_event)| async move {
             loop {
                 if let Some(next) = pending.pop() {
                     return Some((Ok(next), (source, parser, pending, done, saw_any_event)));
@@ -50,9 +76,7 @@ where
                             }
                         }
 
-                        let parsed: std::result::Result<CodeAssistResponse, _> =
-                            serde_json::from_str(&event.data);
-                        match parsed {
+                        match decode(&event.data) {
                             Ok(parsed) => {
                                 let mut produced = parser.push(parsed);
                                 produced.reverse();
@@ -99,6 +123,7 @@ where
 
 struct EventParser {
     model: String,
+    provider: &'static str,
     started: bool,
     next_index: usize,
     open_part: Option<(usize, PartKind)>,
@@ -110,9 +135,10 @@ struct EventParser {
 }
 
 impl EventParser {
-    fn new(model: String) -> Self {
+    fn new(model: String, provider: &'static str) -> Self {
         Self {
             model,
+            provider,
             started: false,
             next_index: 0,
             open_part: None,
@@ -158,7 +184,7 @@ impl EventParser {
             if let Some((index, _)) = self.open_part {
                 out.push(StreamEvent::PartMeta {
                     index,
-                    meta: json!({ "provider": "google", "trace_id": trace_id }),
+                    meta: json!({ "provider": self.provider, "trace_id": trace_id }),
                 });
             }
         }
@@ -201,7 +227,7 @@ impl EventParser {
             // Propagate it so it can be replayed on follow-up turns; the server
             // rejects requests that drop it ("Function call is missing a
             // thought_signature in functionCall parts").
-            let mut meta = json!({ "provider": "google", "raw_id": raw_id });
+            let mut meta = json!({ "provider": self.provider, "raw_id": raw_id });
             if let Some(signature) = part.thought_signature.as_ref() {
                 if !signature.trim().is_empty() {
                     meta["signature"] = json!(signature);
@@ -217,7 +243,8 @@ impl EventParser {
             Some(Value::String(value)) => value.clone(),
             _ => String::new(),
         });
-        if text.is_empty() {
+        let is_api = self.provider == crate::gemini_api::PROVIDER_ID;
+        if text.is_empty() && (!is_api || part.thought_signature.is_none()) {
             return;
         }
 
@@ -228,12 +255,20 @@ impl EventParser {
             if let Some(signature) = part.thought_signature {
                 out.push(StreamEvent::PartMeta {
                     index,
-                    meta: json!({ "provider": "google", "signature": signature }),
+                    meta: json!({ "provider": self.provider, "signature": signature }),
                 });
             }
         } else {
             let index = self.ensure_open(PartKind::Text, out);
             out.push(StreamEvent::TextDelta { index, delta: text });
+            if is_api {
+                if let Some(signature) = part.thought_signature {
+                    out.push(StreamEvent::PartMeta {
+                        index,
+                        meta: json!({ "provider": self.provider, "signature": signature }),
+                    });
+                }
+            }
         }
     }
 
@@ -329,5 +364,28 @@ fn map_stop_reason(raw: &str) -> StopReason {
         "MALFORMED_FUNCTION_CALL" | "UNEXPECTED_TOOL_CALL" => StopReason::ToolUse,
         "RECITATION" | "SAFETY" | "BLOCKLIST" | "PROHIBITED_CONTENT" | "SPII" => StopReason::Other,
         _ => StopReason::Other,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn parses_unwrapped_developer_api_sse() {
+        let data = bytes::Bytes::from_static(concat!(
+            "data: {\"candidates\":[{\"content\":{\"parts\":[{\"functionCall\":{\"name\":\"read\",\"args\":{}},",
+            "\"thoughtSignature\":\"AQID\"}]},\"finishReason\":\"STOP\"}],\"usageMetadata\":{\"promptTokenCount\":3}}\n\n"
+        ).as_bytes());
+        let body = futures::stream::iter([Ok::<_, std::io::Error>(data)]);
+        let events: Vec<_> = map_api_stream(body, "gemini-4-neon".into()).collect().await;
+        assert!(events
+            .iter()
+            .any(|e| matches!(e, Ok(StreamEvent::PartMeta { meta, .. })
+            if meta["provider"] == "gemini-api" && meta["signature"] == "AQID")));
+        assert!(
+            matches!(events.last(), Some(Ok(StreamEvent::MessageStop { stop_reason: StopReason::ToolUse, usage }))
+            if usage.input_tokens == 3)
+        );
     }
 }

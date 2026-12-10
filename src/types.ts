@@ -489,6 +489,14 @@ export type GoogleProviderStatus = {
   error?: string | null;
 };
 
+export type GeminiApiProviderStatus = {
+  connected: boolean;
+  connectionState: ProviderConnectionState;
+  keyPreview?: string | null;
+  lastValidatedMs?: number | null;
+  error?: string | null;
+};
+
 export type StartGoogleLoginOutput = {
   loginId: string;
   authUrl: string;

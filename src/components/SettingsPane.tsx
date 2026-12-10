@@ -76,6 +76,7 @@ import type {
   DatabaseSettings,
   DatabaseSourceConfig,
   EmbeddingSettings,
+  GeminiApiProviderStatus,
   GoogleProviderStatus,
   ImageProvider,
   InstalledSkill,
@@ -247,6 +248,8 @@ export function SettingsPane({ workspacePath }: Props) {
   const [openAiStatus, setOpenAiStatus] = useState<OpenAiProviderStatus | null>(null);
   const [anthropicStatus, setAnthropicStatus] = useState<AnthropicProviderStatus | null>(null);
   const [googleStatus, setGoogleStatus] = useState<GoogleProviderStatus | null>(null);
+  const [geminiApiStatus, setGeminiApiStatus] = useState<GeminiApiProviderStatus | null>(null);
+  const [geminiApiLoading, setGeminiApiLoading] = useState(false);
   const [xAiStatus, setXAiStatus] = useState<XAiProviderStatus | null>(null);
   const [kimiStatus, setKimiStatus] = useState<KimiProviderStatus | null>(null);
   const [mistralStatus, setMistralStatus] = useState<MistralProviderStatus | null>(null);
@@ -1223,6 +1226,24 @@ export function SettingsPane({ workspacePath }: Props) {
     }
   }, [loadConfiguredProviders]);
 
+  const loadGeminiApiStatus = useCallback(async () => {
+    setGeminiApiLoading(true);
+    try {
+      setGeminiApiStatus(await api.getGeminiApiProviderStatus());
+      void loadConfiguredProviders();
+      window.dispatchEvent(new CustomEvent(PROVIDERS_CHANGED_EVENT));
+    } catch (err) {
+      setGeminiApiStatus((status) => ({
+        ...status,
+        connected: status?.connected ?? false,
+        connectionState: "error",
+        error: String(err),
+      }));
+    } finally {
+      setGeminiApiLoading(false);
+    }
+  }, [loadConfiguredProviders]);
+
   const loadXAiStatus = useCallback(async () => {
     setProvidersLoading(true);
     try {
@@ -1299,6 +1320,7 @@ export function SettingsPane({ workspacePath }: Props) {
     if (section !== "providers") return;
     if (anthropicStatus === null) void loadAnthropicStatus();
     if (googleStatus === null) void loadGoogleStatus();
+    if (geminiApiStatus === null) void loadGeminiApiStatus();
     if (xAiStatus === null) void loadXAiStatus();
     if (kimiStatus === null) void loadKimiStatus();
     if (mistralStatus === null) void loadMistralStatus();
@@ -1308,6 +1330,7 @@ export function SettingsPane({ workspacePath }: Props) {
     openAiStatus,
     anthropicStatus,
     googleStatus,
+    geminiApiStatus,
     xAiStatus,
     kimiStatus,
     mistralStatus,
@@ -1315,6 +1338,7 @@ export function SettingsPane({ workspacePath }: Props) {
     loadOpenAiStatus,
     loadAnthropicStatus,
     loadGoogleStatus,
+    loadGeminiApiStatus,
     loadXAiStatus,
     loadKimiStatus,
     loadMistralStatus,
@@ -1604,6 +1628,30 @@ export function SettingsPane({ workspacePath }: Props) {
       window.dispatchEvent(new CustomEvent(PROVIDERS_CHANGED_EVENT));
     } catch (err) {
       setProvidersMessage(err instanceof Error ? err.message : String(err));
+    } finally {
+      setProvidersBusy(false);
+    }
+  }, [loadConfiguredProviders]);
+
+  const updateGeminiApiKey = useCallback(async (key?: string) => {
+    setProvidersBusy(true);
+    try {
+      const status = key
+        ? await api.validateGeminiApiKey(key)
+        : await api.disconnectGeminiApiProvider();
+      setGeminiApiStatus(status);
+      void loadConfiguredProviders();
+      window.dispatchEvent(new CustomEvent(PROVIDERS_CHANGED_EVENT));
+      return !status.error;
+    } catch (err) {
+      const error = key ? String(err).replaceAll(key, "••••") : String(err);
+      setGeminiApiStatus((status) => ({
+        ...status,
+        connected: status?.connected ?? false,
+        connectionState: "error",
+        error,
+      }));
+      return false;
     } finally {
       setProvidersBusy(false);
     }
@@ -2452,6 +2500,9 @@ export function SettingsPane({ workspacePath }: Props) {
             openAiStatus={openAiStatus}
             anthropicStatus={anthropicStatus}
             googleStatus={googleStatus}
+            geminiApiStatus={geminiApiStatus}
+            geminiApiLoading={geminiApiLoading}
+            onUpdateGeminiApiKey={updateGeminiApiKey}
             xAiStatus={xAiStatus}
             kimiStatus={kimiStatus}
             mistralStatus={mistralStatus}
@@ -2465,6 +2516,7 @@ export function SettingsPane({ workspacePath }: Props) {
               void loadOpenAiStatus();
               void loadAnthropicStatus();
               void loadGoogleStatus();
+              void loadGeminiApiStatus();
               void loadXAiStatus();
               void loadKimiStatus();
               void loadMistralStatus();
@@ -2835,6 +2887,9 @@ type ProvidersSectionProps = {
   openAiStatus: OpenAiProviderStatus | null;
   anthropicStatus: AnthropicProviderStatus | null;
   googleStatus: GoogleProviderStatus | null;
+  geminiApiStatus: GeminiApiProviderStatus | null;
+  geminiApiLoading: boolean;
+  onUpdateGeminiApiKey: (key?: string) => Promise<boolean>;
   xAiStatus: XAiProviderStatus | null;
   kimiStatus: KimiProviderStatus | null;
   mistralStatus: MistralProviderStatus | null;
@@ -2876,6 +2931,9 @@ function ProvidersSection({
   openAiStatus,
   anthropicStatus,
   googleStatus,
+  geminiApiStatus,
+  geminiApiLoading,
+  onUpdateGeminiApiKey,
   xAiStatus,
   kimiStatus,
   mistralStatus,
@@ -2933,10 +2991,10 @@ function ProvidersSection({
             type="button"
             className="settings-pane__btn"
             onClick={onRefresh}
-            disabled={loading || busy}
+            disabled={loading || geminiApiLoading || busy}
           >
             <Icon icon="solar:refresh-linear" width={13} height={13} />
-            <span>{loading ? t.settings.providers.refreshing : t.settings.providers.refresh}</span>
+            <span>{loading || geminiApiLoading ? t.settings.providers.refreshing : t.settings.providers.refresh}</span>
           </button>
         </div>
       </header>
@@ -3009,6 +3067,11 @@ function ProvidersSection({
           onConnect={onConnectGoogle}
           onCancel={onCancelGoogle}
           onDisconnect={onDisconnectGoogle}
+        />
+        <GeminiApiProviderCard
+          status={geminiApiStatus}
+          disabled={geminiApiLoading || busy}
+          onUpdateKey={onUpdateGeminiApiKey}
         />
         <ProviderCard
           name="xAI Composer"
@@ -3181,6 +3244,114 @@ function ProviderCard({
         )}
       </div>
     </section>
+  );
+}
+
+const GEMINI_API_KEY_CONSOLE_URL = "https://aistudio.google.com/apikey";
+
+function GeminiApiProviderCard({
+  status,
+  disabled,
+  onUpdateKey,
+}: {
+  status: GeminiApiProviderStatus | null;
+  disabled: boolean;
+  onUpdateKey: (key?: string) => Promise<boolean>;
+}) {
+  const t = useT();
+  const [apiKey, setApiKey] = useState("");
+  const [validating, setValidating] = useState(false);
+  const [consoleError, setConsoleError] = useState(false);
+  const connected = Boolean(status?.connected);
+  const error = status?.connectionState === "error";
+  const statusLabel = validating
+    ? t.settings.providers.validating
+    : error
+      ? t.settings.providers.needsAttention
+      : connected
+        ? t.settings.providers.connected
+        : t.settings.providers.notConnected;
+
+  const save = async () => {
+    const key = apiKey.trim();
+    if (!key || disabled || validating) return;
+    setValidating(true);
+    try {
+      if (await onUpdateKey(key)) setApiKey("");
+    } finally {
+      setValidating(false);
+    }
+  };
+
+  return (
+    <form
+      className="settings-pane__provider-card"
+      onSubmit={(event) => { event.preventDefault(); void save(); }}
+    >
+      <div className="settings-pane__provider-main">
+        <div className="settings-pane__provider-mark" aria-hidden>
+          <Icon icon="simple-icons:googlegemini" width={24} height={24} />
+        </div>
+        <div className="settings-pane__provider-copy">
+          <div className="settings-pane__provider-title-row">
+            <h2>Gemini API</h2>
+            <span className="settings-pane__chip" data-tone={validating ? "pending" : error ? "error" : connected ? "ok" : "off"}>
+              <span className="settings-pane__chip-dot" />
+              {statusLabel}
+            </span>
+          </div>
+          <p>{t.settings.providers.geminiApiDesc}</p>
+          {connected ? (
+            <div className="settings-pane__provider-meta">
+              <span>{status?.keyPreview ? t.settings.providers.apiKeyPreview(status.keyPreview) : t.settings.providers.apiKey}</span>
+            </div>
+          ) : (
+            <div className="settings-pane__provider-apikey">
+              <label htmlFor="gemini-api-key" className="settings-pane__provider-apikey-label">
+                {t.settings.providers.pasteGeminiApiKey}
+              </label>
+              <input
+                id="gemini-api-key"
+                type="password"
+                value={apiKey}
+                onChange={(event) => setApiKey(event.target.value)}
+                autoComplete="off"
+                spellCheck={false}
+                disabled={disabled || validating}
+                className="settings-pane__input"
+              />
+            </div>
+          )}
+          {status?.error && !validating && <div className="settings-pane__provider-error" role="alert">{status.error}</div>}
+          {consoleError && <div className="settings-pane__provider-error" role="alert">{t.settings.providers.geminiConsoleError}</div>}
+        </div>
+      </div>
+      <div className="settings-pane__provider-actions">
+        {connected ? (
+          <button type="button" className="settings-pane__btn" disabled={disabled} onClick={() => void onUpdateKey()}>
+            <Icon icon="solar:logout-2-linear" width={13} height={13} />
+            <span>{t.common.disconnect}</span>
+          </button>
+        ) : (
+          <>
+            <button
+              type="button"
+              className="settings-pane__btn"
+              disabled={disabled}
+              onClick={() => {
+                setConsoleError(false);
+                void api.openExternalUrl(GEMINI_API_KEY_CONSOLE_URL).catch(() => setConsoleError(true));
+              }}
+            >
+              <span>Google AI Studio</span>
+            </button>
+            <button type="submit" className="settings-pane__btn" data-primary="true" disabled={disabled || validating || !apiKey.trim()}>
+              <span>{validating ? t.settings.providers.validating : t.common.save}</span>
+            </button>
+          </>
+        )}
+      </div>
+    </form>
   );
 }
 

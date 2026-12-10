@@ -30,6 +30,7 @@ import type {
   GitOperationResult,
   GitPullRequestOutput,
   GitRepositorySnapshot,
+  GeminiApiProviderStatus,
   GoogleProviderStatus,
   InstalledSkill,
   SkillRepository,
@@ -817,6 +818,15 @@ export const api = {
   },
   disconnectGoogleProvider() {
     return invoke<GoogleProviderStatus>("disconnect_google_provider");
+  },
+  getGeminiApiProviderStatus() {
+    return invoke<GeminiApiProviderStatus>("get_gemini_api_provider_status");
+  },
+  validateGeminiApiKey(apiKey: string) {
+    return invoke<GeminiApiProviderStatus>("validate_gemini_api_key", { input: { apiKey } });
+  },
+  disconnectGeminiApiProvider() {
+    return invoke<GeminiApiProviderStatus>("disconnect_gemini_api_provider");
   },
   getXAiProviderStatus() {
     return invoke<XAiProviderStatus>("get_xai_provider_status");

@@ -52,6 +52,10 @@ m.applyModelCatalog(cat());
 assert.equal(new Set(values()).size, values().length);
 assert.equal(values()[0], `${catalog[0].provider}:${catalog[0].id}`);
 assert.ok(values().includes("mistral:mistral-large-latest"));
+assert.deepEqual(
+  m.MODELS.filter((e) => e.provider === "gemini-api").map((e) => e.value),
+  ["neon", "carbon", "hydrogen", "argon"].map((id) => `gemini-api:gemini-4-${id}`),
+);
 
 // Hidden entries never come back from the built-in list.
 m.applyModelCatalog(catalog.map((e) => ({ ...e, hidden: true })));
@@ -77,6 +81,8 @@ assert.equal(round("openai", "zz-next", "max"), "max");
 assert.equal(round("openai", "gpt-6.1-sol", "max"), "max");
 assert.equal(round("openai", "gpt-6-sol", "max"), "xhigh"); // catalog overrides the name rule
 assert.equal(round("openai", "gpt-5.5", "max"), "xhigh");
+assert.equal(round("gemini-api", "gemini-4-neon", "xhigh"), "xhigh");
+assert.equal(round("gemini-api", "gemini-4-carbon", "medium"), "medium");
 assert.equal(round("xai", "zz-xai", "high"), "high");
 assert.equal(round("xai", "composer-2.5", "high"), "off"); // catalog: off only
 assert.equal(m.modelRefWithThinking({ provider: "kimi", name: "zz-kimi" }, "off").effort, "high");

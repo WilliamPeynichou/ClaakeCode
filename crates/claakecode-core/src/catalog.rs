@@ -11,7 +11,7 @@ use crate::{EffortMode, ModelCapabilities, ModelRef};
 
 /// Highest `format` this build can read. Newer catalogs are rejected (cache is kept).
 pub const CATALOG_FORMAT: u32 = 1;
-pub const CATALOG_PROVIDERS: &[&str] = &["anthropic", "openai", "google", "xai", "kimi"];
+pub const CATALOG_PROVIDERS: &[&str] = &["anthropic", "openai", "google", "gemini-api", "xai", "kimi"];
 // Only levels preserved by both the UI and the provider request encoder are accepted.
 fn thinking_levels(provider: &str, id: &str) -> &'static [&'static str] {
     match provider {
@@ -20,6 +20,9 @@ fn thinking_levels(provider: &str, id: &str) -> &'static [&'static str] {
         "openai" => &["off", "low", "medium", "high", "xhigh", "max"],
         "google" if id.contains("-pro") => &["low", "medium", "high"],
         "google" => &["minimal", "low", "medium", "high"],
+        "gemini-api" if matches!(id, "gemini-4-neon" | "gemini-4-hydrogen") =>
+            &["low", "medium", "high", "xhigh"],
+        "gemini-api" => &["low", "medium", "high"],
         "xai" => &["off", "low", "medium", "high", "xhigh"],
         "kimi" => &["off", "high"],
         _ => &[],

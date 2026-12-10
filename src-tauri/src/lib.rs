@@ -57,6 +57,8 @@ use claakecode_google::{
     oauth_authorize_url as google_oauth_authorize_url,
     purge_legacy_oauth_if_needed as purge_legacy_google_oauth, GoogleAuthStatus, GoogleProvider,
     PkceCodes as GooglePkceCodes, MODEL_ID as GOOGLE_MODEL_ID,
+    gemini_api::{GeminiApiProvider, MODEL_ID as GEMINI_API_MODEL_ID, PROVIDER_ID as GEMINI_API_PROVIDER_ID},
+    gemini_auth,
 };
 use claakecode_kimi::{
     delete_default_auth as delete_default_kimi_auth, generate_state as generate_kimi_state,
@@ -200,6 +202,9 @@ pub fn run() {
     if let Ok(provider) = GoogleProvider::from_default_sources() {
         providers.insert("google".into(), Arc::new(provider) as Arc<dyn Provider>);
     }
+    if let Ok(provider) = GeminiApiProvider::from_default_sources() {
+        providers.insert(GEMINI_API_PROVIDER_ID.into(), Arc::new(provider) as Arc<dyn Provider>);
+    }
     if let Ok(provider) = KimiProvider::from_default_sources() {
         providers.insert("kimi".into(), Arc::new(provider) as Arc<dyn Provider>);
     }
@@ -230,6 +235,8 @@ pub fn run() {
         ModelRef::new("mistral", MISTRAL_MODEL_ID).with_effort(Effort::None)
     } else if providers.contains_key(XAI_PROVIDER_ID) {
         ModelRef::new(XAI_PROVIDER_ID, XAI_MODEL_ID).with_effort(Effort::High)
+    } else if providers.contains_key(GEMINI_API_PROVIDER_ID) {
+        ModelRef::new(GEMINI_API_PROVIDER_ID, GEMINI_API_MODEL_ID).with_effort(Effort::High)
     } else if providers.contains_key(OPENROUTER_PROVIDER_ID) {
         openrouter_models
             .first()
@@ -487,6 +494,9 @@ pub fn run() {
             providers::start_google_oauth_login,
             providers::cancel_google_oauth_login,
             providers::disconnect_google_provider,
+            providers::get_gemini_api_provider_status,
+            providers::validate_gemini_api_key,
+            providers::disconnect_gemini_api_provider,
             providers::get_kimi_provider_status,
             providers::start_kimi_oauth_login,
             providers::cancel_kimi_oauth_login,

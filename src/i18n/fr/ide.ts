@@ -210,6 +210,7 @@ export const ide: typeof en = {
     rmPost: " ? La branche elle-même reste intacte dans le dépôt.",
   },
   workspace: {
+    geminiApiRlmUnavailable: "Gemini API n’est pas disponible dans le chat RLM.",
     autoComputeTitle: "Auto Compute : ouvre un chat RLM (Python persistant) qui reprend cette conversation",
     opening: "Ouverture…",
     sendBackTitle: "Copie la dernière réponse dans la zone de saisie du chat d'origine, sans l'envoyer",

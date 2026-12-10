@@ -10,7 +10,10 @@ import type {
 } from "../types";
 
 export type ModelId = string;
-export type ProviderId = "anthropic" | "openai" | "google" | "xai" | "kimi" | "mistral" | "openrouter";
+export const GEMINI_API_PROVIDER_ID = "gemini-api";
+// Enable only once the bundled Prime runtime can run the Gemini API catalog.
+export const RLM_SUPPORTS_GEMINI_API = false;
+export type ProviderId = "anthropic" | "openai" | "google" | typeof GEMINI_API_PROVIDER_ID | "xai" | "kimi" | "mistral" | "openrouter";
 export type ModeModelSelection = {
   model: ModelId;
   thinking: ThinkingLevel;
@@ -70,6 +73,11 @@ export const PROVIDERS: {
     value: "google",
     label: "Google",
     icon: "simple-icons:google",
+  },
+  {
+    value: GEMINI_API_PROVIDER_ID,
+    label: "Gemini API",
+    icon: "simple-icons:googlegemini",
   },
   {
     value: "xai",
@@ -287,24 +295,38 @@ export const MODELS: ModelEntry[] = [
     supportsFast: true,
   },
   {
-    value: "google:gemini-3.1-pro",
+    value: "google:gemini-4-hydrogen-sonar",
     provider: "google",
-    label: "Gemini 3.1 Pro",
+    label: "Gemini 4 Hydrogen",
     thinking: ["low", "medium", "high"],
     defaultThinking: "high",
   },
   {
-    value: "google:gemini-3-flash",
-    provider: "google",
-    label: "Gemini 3 Flash",
-    thinking: ["minimal", "low", "medium", "high"],
+    value: "gemini-api:gemini-4-neon",
+    provider: GEMINI_API_PROVIDER_ID,
+    label: "Gemini 4 Neon",
+    thinking: ["low", "medium", "high", "xhigh"],
     defaultThinking: "high",
   },
   {
-    value: "google:gemini-3.5-flash",
-    provider: "google",
-    label: "Gemini 3.5 Flash",
-    thinking: ["minimal", "low", "medium", "high"],
+    value: "gemini-api:gemini-4-carbon",
+    provider: GEMINI_API_PROVIDER_ID,
+    label: "Gemini 4 Carbon",
+    thinking: ["low", "medium", "high"],
+    defaultThinking: "high",
+  },
+  {
+    value: "gemini-api:gemini-4-hydrogen",
+    provider: GEMINI_API_PROVIDER_ID,
+    label: "Gemini 4 Hydrogen",
+    thinking: ["low", "medium", "high", "xhigh"],
+    defaultThinking: "high",
+  },
+  {
+    value: "gemini-api:gemini-4-argon",
+    provider: GEMINI_API_PROVIDER_ID,
+    label: "Gemini 4 Argon",
+    thinking: ["low", "medium", "high"],
     defaultThinking: "high",
   },
   {
@@ -403,6 +425,7 @@ const CATALOG_PROVIDERS: ReadonlySet<string> = new Set([
   "anthropic",
   "openai",
   "google",
+  GEMINI_API_PROVIDER_ID,
   "xai",
   "kimi",
 ]);
@@ -585,9 +608,19 @@ export function modelRefFromId(model: ModelId): ModelRef {
   return { provider, name };
 }
 
+function geminiApiThinking(name: string, thinking: ThinkingLevel | undefined): ThinkingLevel {
+  const entry = catalogEntry(GEMINI_API_PROVIDER_ID, name);
+  return thinking && entry?.thinking.includes(thinking)
+    ? thinking
+    : entry?.defaultThinking ?? "high";
+}
+
 export function thinkingFromRef(
   model: ModelRef | null | undefined,
 ): ThinkingLevel {
+  if (model?.provider === GEMINI_API_PROVIDER_ID) {
+    return geminiApiThinking(model.name, model.effort === "none" ? "off" : model.effort ?? undefined);
+  }
   if (model?.provider === "google") {
     if (model.name.endsWith("-low")) return "low";
     if (model.name.endsWith("-medium")) return "medium";
@@ -656,6 +689,10 @@ export function modelRefWithThinking(
   model: ModelRef,
   thinking: ThinkingLevel,
 ): ModelRef {
+  if (model.provider === GEMINI_API_PROVIDER_ID) {
+    const level = geminiApiThinking(model.name, thinking);
+    return { ...model, effort: level === "off" || level === "minimal" ? "none" : level };
+  }
   if (model.provider === "google") {
     const name = normalizedGoogleModelName(model.name);
     if (thinking === "off") return { ...model, name, effort: "low" };
@@ -741,19 +778,21 @@ function normalizedModelName(provider: string, name: string): string {
   return name;
 }
 
+// Google retired these; Gemini 4 Hydrogen is the model we offer instead.
+const RETIRED_GOOGLE_MODELS = new Set([
+  "gemini-3.1-pro",
+  "gemini-3.1-pro-preview",
+  "gemini-3.1-pro-low",
+  "gemini-3.1-pro-high",
+  "gemini-3.5-flash",
+  "gemini-3.5-flash-low",
+  "gemini-3.5-flash-medium",
+  "gemini-3.5-flash-high",
+]);
+
 function normalizedGoogleModelName(name: string): string {
-  if (name === "gemini-3.1-pro-preview") return "gemini-3.1-pro";
   if (name === "gemini-3-flash-preview") return "gemini-3-flash";
-  if (name === "gemini-3.1-pro-low" || name === "gemini-3.1-pro-high") {
-    return "gemini-3.1-pro";
-  }
-  if (
-    name === "gemini-3.5-flash-low" ||
-    name === "gemini-3.5-flash-medium" ||
-    name === "gemini-3.5-flash-high"
-  ) {
-    return "gemini-3.5-flash";
-  }
+  if (RETIRED_GOOGLE_MODELS.has(name)) return "gemini-4-hydrogen-sonar";
   return name;
 }
 

@@ -128,6 +128,35 @@ pub(super) struct ValidateMistralApiKeyInput {
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub(super) struct GeminiApiProviderStatus {
+    connected: bool,
+    connection_state: &'static str,
+    key_preview: Option<String>,
+    last_validated_ms: Option<i64>,
+    error: Option<String>,
+}
+
+impl GeminiApiProviderStatus {
+    pub(super) fn from_auth(auth: gemini_auth::GeminiApiAuthStatus) -> Self {
+        let connected = auth.key_preview.is_some();
+        Self {
+            connected,
+            connection_state: if connected { "connected" } else { "disconnected" },
+            key_preview: auth.key_preview,
+            last_validated_ms: auth.last_validated_ms,
+            error: None,
+        }
+    }
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct ValidateGeminiApiKeyInput {
+    pub(super) api_key: String,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub(super) struct OpenRouterProviderStatus {
     pub(super) connected: bool,
     pub(super) connection_state: String,

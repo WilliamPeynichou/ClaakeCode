@@ -209,6 +209,7 @@ export const ide = {
     rmPost: "? The branch itself stays intact in the repository.",
   },
   workspace: {
+    geminiApiRlmUnavailable: "Gemini API is not available in RLM chat.",
     autoComputeTitle: "Auto Compute: opens an RLM chat (persistent Python) that continues this conversation",
     opening: "Opening…",
     sendBackTitle: "Copies the last answer into the original chat's input box, without sending it",
