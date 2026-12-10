@@ -1,119 +1,22 @@
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
 import { Icon } from "@iconify/react";
-import type { TicketAdminDetail, TicketAdminSummary, TicketStatus } from "../types";
+import type { TicketAdminDetail, TicketStatus } from "../types";
 import { api } from "../lib/ipc";
 import { useT } from "../lib/i18n";
-import { useTicketRefresh } from "../lib/ticketEvents";
-
-const STATUSES: TicketStatus[] = ["new", "seen", "in_progress", "resolved", "rejected"];
+import { BOARD_STATUSES } from "../lib/ticketBoard";
+import { TicketGitPanel } from "./TicketGitPanel";
 
 type Props = {
-  /** Starts the fix in a new RLM chat of the current workspace. */
-  onFix: (ticketId: string) => void;
-};
-
-export function AdminTicketsSection({ onFix }: Props) {
-  const all = useT();
-  const t = all.sections.adminTickets;
-  const labels = all.sections.support.status;
-  const [filter, setFilter] = useState<TicketStatus | "">("");
-  const [tickets, setTickets] = useState<TicketAdminSummary[]>([]);
-  const [detail, setDetail] = useState<TicketAdminDetail | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  const load = useCallback(async () => {
-    try {
-      setTickets(await api.adminTicketsList(filter || undefined));
-      setError(null);
-    } catch (err) {
-      setError(String(err));
-    }
-  }, [filter]);
-  useEffect(() => {
-    void load();
-  }, [load]);
-
-  useTicketRefresh(async () => {
-    await load();
-    const id = detail?.id;
-    if (!id) return;
-    try {
-      const refreshed = await api.adminTicketGet(id);
-      setDetail((current) => current?.id === id ? refreshed : current);
-    } catch (err) {
-      setError(String(err));
-    }
-  });
-
-  const openTicket = async (id: string) => {
-    try {
-      setDetail(await api.adminTicketGet(id));
-    } catch (err) {
-      setError(String(err));
-    }
-  };
-
-  return (
-    <div className="settings-pane__body settings-pane__body--prod">
-      <header className="settings-pane__header">
-        <div className="settings-pane__header-text">
-          <h2 className="settings-pane__title">{all.settings.nav.adminTickets}</h2>
-          <p className="settings-pane__subtitle">{t.subtitle}</p>
-        </div>
-        <button type="button" className="settings-pane__btn" onClick={() => void load()}>
-          <Icon icon="solar:refresh-linear" width={16} /> {all.sections.support.refresh}
-        </button>
-      </header>
-      {error ? <p className="settings-pane__status" data-tone="error">{error}</p> : null}
-      {detail ? (
-        <TicketDetail
-          detail={detail}
-          onBack={() => {
-            setDetail(null);
-            void load();
-          }}
-          onChange={setDetail}
-          onFix={onFix}
-          onError={setError}
-        />
-      ) : (
-        <div className="settings-pane__database-block">
-          <label className="support-field">
-            <span>{t.filter}</span>
-            <select value={filter} onChange={(event) => setFilter(event.target.value as TicketStatus | "")}>
-              <option value="">{t.all}</option>
-              {STATUSES.map((status) => (
-                <option key={status} value={status}>{labels[status]}</option>
-              ))}
-            </select>
-          </label>
-          {tickets.length === 0 ? <p className="settings-pane__database-help">{t.empty}</p> : null}
-          <ul className="support-tickets">
-            {tickets.map((ticket) => (
-              <li key={ticket.id} data-testid="admin-ticket">
-                <button type="button" className="support-ticket" onClick={() => void openTicket(ticket.id)}>
-                  <span className="support-ticket__text">{ticket.description}</span>
-                  <span className="support-ticket__meta">{ticket.login ?? t.anonymous} · v{ticket.appVersion}</span>
-                  <span className="settings-pane__chip">{labels[ticket.status]}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-    </div>
-  );
-}
-
-type DetailProps = {
   detail: TicketAdminDetail;
-  onBack: () => void;
+  workspacePath: string;
+  onClose: () => void;
   onChange: (detail: TicketAdminDetail) => void;
   onFix: (ticketId: string) => void;
+  onOpenChat: (worktreePath: string) => Promise<boolean>;
   onError: (message: string | null) => void;
 };
 
-function TicketDetail({ detail, onBack, onChange, onFix, onError }: DetailProps) {
+export function TicketDetail({ detail, workspacePath, onClose, onChange, onFix, onOpenChat, onError }: Props) {
   const all = useT();
   const t = all.sections.adminTickets;
   const labels = all.sections.support.status;
@@ -149,8 +52,8 @@ function TicketDetail({ detail, onBack, onChange, onFix, onError }: DetailProps)
   return (
     <div className="settings-pane__database-block" data-testid="admin-ticket-detail">
       <div className="settings-pane__actions">
-        <button type="button" className="settings-pane__btn" onClick={onBack}>
-          <Icon icon="solar:alt-arrow-left-linear" width={16} /> {t.back}
+        <button type="button" className="settings-pane__btn" onClick={onClose}>
+          <Icon icon="solar:close-circle-linear" width={16} /> {t.board.close}
         </button>
         <button type="button" className="settings-pane__btn settings-pane__btn--primary" title={t.fixHelp} disabled={detail.kind !== "bug"} onClick={fix}>
           <Icon icon="solar:wrench-linear" width={16} /> {t.fix}
@@ -166,7 +69,7 @@ function TicketDetail({ detail, onBack, onChange, onFix, onError }: DetailProps)
       <label className="support-field">
         <span>{t.statusLabel}</span>
         <select value={detail.status} onChange={(event) => void update({ status: event.target.value as TicketStatus })}>
-          {STATUSES.map((status) => (
+          {BOARD_STATUSES.map((status) => (
             <option key={status} value={status}>{labels[status]}</option>
           ))}
         </select>
@@ -178,6 +81,16 @@ function TicketDetail({ detail, onBack, onChange, onFix, onError }: DetailProps)
           <button type="button" className="settings-pane__btn" onClick={() => void update({ fixedInVersion: version })}>{t.saveVersion}</button>
         </div>
       </div>
+      {detail.fixBranch ? (
+        <TicketGitPanel
+          workspacePath={workspacePath}
+          branch={detail.fixBranch}
+          resolved={detail.status === "resolved"}
+          onOpenChat={onOpenChat}
+          onMarkResolved={() => void update({ status: "resolved", fixedInVersion: version })}
+          onError={onError}
+        />
+      ) : null}
       <label className="support-check">
         <input type="checkbox" checked={detail.messagingEnabled} onChange={(event) => void update({ messagingEnabled: event.target.checked })} />
         <span>{t.messaging}</span>

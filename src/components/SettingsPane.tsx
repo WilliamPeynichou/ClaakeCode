@@ -1,5 +1,4 @@
 import { AccountSection } from "./AccountSection";
-import { AdminTicketsSection } from "./AdminTicketsSection";
 import { SupportSection } from "./SupportSection";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
@@ -144,7 +143,6 @@ type Section =
   | "typesafe"
   | "account"
   | "support"
-  | "adminTickets"
   | "mcp"
   | "skills"
   | "subagents"
@@ -303,10 +301,6 @@ export function SettingsPane({ workspacePath }: Props) {
   useEffect(() => {
     api.accountStatus().then(setAccount).catch(() => setAccount(null));
   }, []);
-  // A super admin who signs out must not stay on the admin section.
-  useEffect(() => {
-    if (section === "adminTickets" && account && !account.isAdmin) setSection("account");
-  }, [section, account]);
 
   // Outside callers (e.g. the composer's "Connect a provider" CTA) can jump
   // straight to a specific section by dispatching this window event. We
@@ -2434,8 +2428,7 @@ export function SettingsPane({ workspacePath }: Props) {
           <button
             type="button"
             className="settings-pane__nav-item"
-            data-active={section === "adminTickets" ? "true" : "false"}
-            onClick={() => setSection("adminTickets")}
+            onClick={() => window.dispatchEvent(new Event("claakecode:open-tickets"))}
           >
             <Icon icon="solar:ticket-linear" width={15} height={15} className="settings-pane__nav-icon" />
             <span className="settings-pane__nav-label">{t.settings.nav.adminTickets}</span>
@@ -2688,8 +2681,6 @@ export function SettingsPane({ workspacePath }: Props) {
           <AccountSection account={account} onChange={setAccount} />
         ) : section === "support" ? (
           <SupportSection account={account} />
-        ) : section === "adminTickets" && account?.isAdmin ? (
-          <AdminTicketsSection onFix={(ticketId) => window.dispatchEvent(new CustomEvent("claakecode:fix-bug", { detail: { ticketId } }))} />
         ) : section === "claaky" ? (
           <ClaakySettingsSection />
         ) : section === "embedding" ? (

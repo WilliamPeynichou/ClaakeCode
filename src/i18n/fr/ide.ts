@@ -52,6 +52,7 @@ export const ide: typeof en = {
     closeTab: "Fermer l'onglet",
     settings: "Réglages",
     remote: "Remote",
+    tickets: "Tickets",
     showSource: "Afficher la source markdown brute",
     showPreview: "Afficher l'aperçu markdown rendu",
     source: "Source",

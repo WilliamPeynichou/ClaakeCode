@@ -51,6 +51,7 @@ export const ide = {
     closeTab: "Close tab",
     settings: "Settings",
     remote: "Remote",
+    tickets: "Tickets",
     showSource: "Show raw markdown source",
     showPreview: "Show rendered markdown preview",
     source: "Source",

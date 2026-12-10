@@ -414,9 +414,9 @@ test('Tickets admin: hidden for a normal account, visible for a super admin who 
   page = await openSection(/^\s*Tickets\s*$/);
   await page.getByTestId('admin-ticket').first().waitFor();
   expect(await count(page, 'admin-ticket')).toBe(2);
-  await page.getByLabel('Statut').selectOption('resolved');
+  await page.getByLabel('Rechercher').fill('Crash');
   await page.waitForFunction(() => document.querySelectorAll('[data-testid="admin-ticket"]').length === 1);
-  await page.getByLabel('Statut').selectOption('');
+  await page.getByLabel('Rechercher').fill('');
   await page.getByTestId('admin-ticket').filter({ hasText: 'Le bouton Envoyer' }).click();
   await page.getByTestId('admin-ticket-detail').waitFor();
   await page.getByTestId('admin-ticket-detail').getByLabel('Statut').selectOption('seen');

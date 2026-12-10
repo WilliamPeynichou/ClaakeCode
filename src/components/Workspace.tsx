@@ -32,6 +32,7 @@ import { ConversationList } from "./ConversationList";
 import { GitPanel, GitMark } from "./GitPanel";
 import { EditorPane } from "./EditorPane";
 import { SettingsPane } from "./SettingsPane";
+import { TicketsBoard } from "./TicketsBoard";
 import { TerminalPanel } from "./TerminalPanel";
 import { ProblemsPanel } from "./ProblemsPanel";
 import { useDiagnostics, type Problem } from "../lib/diagnostics";
@@ -386,6 +387,9 @@ export function Workspace({
   const [remoteOpen, setRemoteOpen] = useState(false);
   const [remoteActive, setRemoteActive] = useState(false);
   const [settingsActive, setSettingsActive] = useState(false);
+  const [ticketsOpen, setTicketsOpen] = useState(false);
+  const [ticketsActive, setTicketsActive] = useState(false);
+  const [isAdmin, setIsAdmin] = useState(false);
   const [remoteStatus, setRemoteStatus] = useState<RemoteStatus | null>(null);
   const [fileTreeRefreshToken, setFileTreeRefreshToken] = useState(0);
   const [fileSearchOpen, setFileSearchOpen] = useState(false);
@@ -558,6 +562,7 @@ export function Workspace({
         setActiveTabIndex(existing);
         setSettingsActive(false);
         setRemoteActive(false);
+        setTicketsActive(false);
         queueReveal();
         return;
       }
@@ -577,12 +582,14 @@ export function Workspace({
             setActiveTabIndex(existingIndex);
             setSettingsActive(false);
             setRemoteActive(false);
+            setTicketsActive(false);
             return prev;
           }
           const next = [...prev, newTab];
           setActiveTabIndex(next.length - 1);
           setSettingsActive(false);
           setRemoteActive(false);
+          setTicketsActive(false);
           return next;
         });
         queueReveal();
@@ -597,10 +604,12 @@ export function Workspace({
     setActiveTabIndex(index);
     setSettingsActive(false);
     setRemoteActive(false);
+    setTicketsActive(false);
   }, []);
 
   const openSettings = useCallback((section?: "providers") => {
     setRemoteActive(false);
+    setTicketsActive(false);
     setSettingsOpen(true);
     setSettingsActive(true);
     // Pickup hook for SettingsPane: when the caller wants to land on a
@@ -660,6 +669,7 @@ export function Workspace({
         setActiveTabIndex(existing);
         setSettingsActive(false);
         setRemoteActive(false);
+        setTicketsActive(false);
         queueReveal();
         return;
       }
@@ -680,12 +690,14 @@ export function Workspace({
             setActiveTabIndex(existingIndex);
             setSettingsActive(false);
             setRemoteActive(false);
+            setTicketsActive(false);
             return prev;
           }
           const next = [...prev, newTab];
           setActiveTabIndex(next.length - 1);
           setSettingsActive(false);
           setRemoteActive(false);
+          setTicketsActive(false);
           return next;
         });
         queueReveal();
@@ -782,7 +794,23 @@ export function Workspace({
     setRemoteActive(false);
   }, []);
 
+  const openTickets = useCallback(() => {
+    setTicketsOpen(true);
+    setTicketsActive(true);
+    setSettingsActive(false);
+    setRemoteActive(false);
+  }, []);
+
+  const closeTickets = useCallback(() => {
+    setTicketsOpen(false);
+    setTicketsActive(false);
+  }, []);
+
   const closeActiveEditorTab = useCallback(() => {
+    if (ticketsActive) {
+      closeTickets();
+      return;
+    }
     if (remoteActive) {
       closeRemote();
       return;
@@ -792,7 +820,7 @@ export function Workspace({
       return;
     }
     if (activeTabIndex >= 0) closeTab(activeTabIndex);
-  }, [activeTabIndex, closeRemote, closeSettings, closeTab, remoteActive, settingsActive]);
+  }, [activeTabIndex, closeRemote, closeSettings, closeTab, closeTickets, remoteActive, settingsActive, ticketsActive]);
 
   const handleTreeEntryRenamed = useCallback(
     (oldRelativePath: string, entry: WorkspaceEntry) => {
@@ -1942,15 +1970,30 @@ export function Workspace({
     return () => window.removeEventListener("claakecode:claaky-action", onAction);
   }, [createConversation, createRlmConversation]);
 
-  // "Corriger" in Settings > Tickets: a new RLM chat; once its worktree exists, the app writes the
-  // ticket, links the worktree's branch to it, and /fix-bug is queued in the composer.
+  // The tickets board is only for the super admin. Same account status as the Settings pane;
+  // signing in or out happens there, so it is read again when Settings is left or the app regains focus.
   useEffect(() => {
-    const onFix = (event: Event) => {
-      const ticketId = (event as CustomEvent<{ ticketId: string }>).detail.ticketId;
+    const refresh = () => {
+      api.accountStatus().then((account) => setIsAdmin(account.isAdmin)).catch(() => setIsAdmin(false));
+    };
+    refresh();
+    window.addEventListener("focus", refresh);
+    return () => window.removeEventListener("focus", refresh);
+  }, [settingsActive]);
+
+  useEffect(() => {
+    window.addEventListener("claakecode:open-tickets", openTickets);
+    return () => window.removeEventListener("claakecode:open-tickets", openTickets);
+  }, [openTickets]);
+
+  // "Corriger": a new RLM chat; once its worktree exists, the app writes the ticket, links the
+  // worktree's branch to it, and /fix-bug is queued in the composer.
+  const fixTicket = useCallback(
+    (ticketId: string) => {
       void createRlmConversation().then(async (next) => {
         if (!next) return;
         const conversationId = next.activeConversation.id;
-        closeSettings();
+        setTicketsActive(false);
         try {
           const fix = await api.adminTicketFix(ticketId, conversationId);
           queueComposerText(conversationId, `/fix-bug ${ticketId} ${fix.ticketPath}`);
@@ -1960,10 +2003,41 @@ export function Workspace({
           }
         }
       });
-    };
-    window.addEventListener("claakecode:fix-bug", onFix);
-    return () => window.removeEventListener("claakecode:fix-bug", onFix);
-  }, [createRlmConversation, closeSettings]);
+    },
+    [createRlmConversation],
+  );
+
+  // "Agent tickets": a snapshot of the open tickets, read by the read-only /triage-tickets skill.
+  const triageTickets = useCallback(() => {
+    void createRlmConversation().then(async (next) => {
+      if (!next) return;
+      const conversationId = next.activeConversation.id;
+      setTicketsActive(false);
+      try {
+        const snapshot = await api.adminTicketsSnapshot();
+        queueComposerText(conversationId, `/triage-tickets ${snapshot.path}`);
+      } catch (err) {
+        if (activeConvIdRef.current === conversationId) {
+          setRlmError(messages().sections.adminTickets.board.agentFailed(String(err)));
+        }
+      }
+    });
+  }, [createRlmConversation]);
+
+  const openTicketChat = useCallback(
+    async (worktreePath: string): Promise<boolean> => {
+      for (const conversation of conversations) {
+        if (conversation.harness !== "rlm") continue;
+        const binding = await api.getRlmBinding(workspacePath, conversation.id).catch(() => null);
+        if (binding?.worktreePath !== worktreePath) continue;
+        setTicketsActive(false);
+        await selectConversation(conversation.id);
+        return true;
+      }
+      return false;
+    },
+    [conversations, workspacePath, selectConversation],
+  );
 
   // Auto Compute: one click opens a new RLM chat seeded with the current agent chat, on the
   // same model, and starts the turn. The agent chat itself is left untouched.
@@ -2125,6 +2199,8 @@ export function Workspace({
       setSettingsActive(false);
       setRemoteOpen(false);
       setRemoteActive(false);
+      setTicketsOpen(false);
+      setTicketsActive(false);
       setFileSearchOpen(false);
       setPendingRootCreate(null);
       setEditorRevealTarget(null);
@@ -2283,7 +2359,7 @@ export function Workspace({
   );
 
   const activeFilePath =
-    !settingsActive && !remoteActive && activeTabIndex >= 0 && tabs[activeTabIndex]
+    !settingsActive && !remoteActive && !ticketsActive && activeTabIndex >= 0 && tabs[activeTabIndex]
       ? tabs[activeTabIndex].relativePath
       : null;
   const terminalVisible = terminalAvailable && terminalOpen;
@@ -2315,6 +2391,7 @@ export function Workspace({
               setRemoteOpen(true);
               setRemoteActive(true);
               setSettingsActive(false);
+              setTicketsActive(false);
             }}
             title={t.ide.workspace.remoteAccess}
           >
@@ -2324,6 +2401,17 @@ export function Workspace({
               <span className="titlebar__btn-dot" aria-hidden />
             )}
           </button>
+          {isAdmin && (
+            <button
+              className="titlebar__btn"
+              data-on={ticketsActive ? "true" : "false"}
+              onClick={openTickets}
+              title={t.ide.editor.tickets}
+            >
+              <Icon icon="solar:ticket-linear" width={14} height={14} />
+              {t.ide.editor.tickets}
+            </button>
+          )}
           <button
             className="titlebar__btn"
             data-on={terminalVisible ? "true" : "false"}
@@ -2602,11 +2690,25 @@ export function Workspace({
               onRemoteActivate={() => {
                 setRemoteActive(true);
                 setSettingsActive(false);
+                setTicketsActive(false);
               }}
               onRemoteClose={closeRemote}
+              ticketsOpen={ticketsOpen && isAdmin}
+              ticketsActive={ticketsActive && isAdmin}
+              ticketsView={
+                <TicketsBoard
+                  workspacePath={workspacePath}
+                  onFix={fixTicket}
+                  onTriage={triageTickets}
+                  onOpenChat={openTicketChat}
+                />
+              }
+              onTicketsActivate={openTickets}
+              onTicketsClose={closeTickets}
               revealTarget={editorRevealTarget}
               onSettingsActivate={() => {
                 setRemoteActive(false);
+                setTicketsActive(false);
                 setSettingsActive(true);
               }}
               onSettingsClose={closeSettings}

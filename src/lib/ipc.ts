@@ -18,7 +18,10 @@ import type {
   AccountStatus,
   TicketAdminDetail,
   TicketAdminSummary,
+  TicketBranchDiff,
+  TicketBranchStatus,
   TicketFix,
+  TicketSnapshot,
   TicketInput,
   TicketMessage,
   TicketPublic,
@@ -722,6 +725,18 @@ export const api = {
   },
   adminTicketFix(id: string, conversationId: string) {
     return invoke<TicketFix>("admin_ticket_fix", { input: { id, conversationId } });
+  },
+  adminTicketsSnapshot() {
+    return invoke<TicketSnapshot>("admin_tickets_snapshot");
+  },
+  ticketBranchStatus(workspacePath: string, branch: string) {
+    return invoke<TicketBranchStatus>("ticket_branch_status", { input: { workspacePath, branch } });
+  },
+  ticketBranchDiff(workspacePath: string, branch: string) {
+    return invoke<TicketBranchDiff>("ticket_branch_diff", { input: { workspacePath, branch } });
+  },
+  ticketBranchMerge(workspacePath: string, branch: string) {
+    return invoke<TicketBranchStatus>("ticket_branch_merge", { input: { workspacePath, branch } });
   },
   typesafeGetSettings() {
     return invoke<TypeSafeSettings>("typesafe_get_settings");
