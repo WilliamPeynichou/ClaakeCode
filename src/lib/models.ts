@@ -181,6 +181,14 @@ export const MODELS: ModelEntry[] = [
     defaultThinking: "medium",
   },
   {
+    value: "openai:gpt-6.3-astra",
+    provider: "openai",
+    label: "GPT-6.3 Astra",
+    thinking: ["low", "medium", "high", "xhigh", "max"],
+    defaultThinking: "medium",
+    supportsFast: true,
+  },
+  {
     value: "openai:gpt-6.2-astra",
     provider: "openai",
     label: "GPT-6.2 Astra",
