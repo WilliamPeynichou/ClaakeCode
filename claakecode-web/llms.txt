@@ -5,7 +5,7 @@
 - Plateformes : macOS, Windows et Linux.
 - RLM Prime est expérimental et disponible sur macOS, Windows et Linux. Sous Windows, son outil bash() demande Git for Windows. Il utilise un Python persistant et un worktree Git ; un dépôt avec au moins un commit est requis. Un worktree n’est pas un bac à sable de sécurité.
 - Les modèles nécessitent vos accès fournisseur ; les requêtes et le contexte utile sont envoyés aux services configurés.
-- Version 0.6.2 : choix du moteur vocal dans Réglages > Voix. Sur macOS : Apple sur l’appareil (par défaut) ou Apple + correction Gemini (audio de chaque phrase envoyé à l’API Gemini, clé API requise, facturé par Google ; en cas d’échec le texte d’Apple reste et n’est pas envoyé). Whisper local avec trois modèles téléchargeables : Base, Small, Large v3 Turbo (environ 2 s, 6,5 s et 23 s pour une phrase de 10 s sur un Mac Intel 4 cœurs). Whisper limité à 4 threads, jusqu’à environ 3 fois plus rapide. GPT-6.3 Astra (OpenAI) dans la liste des modèles : réflexion de Low à Max, mode Fast, avec une clé API OpenAI ou un abonnement ChatGPT qui y a accès.
+- Version 0.6.3 : Réglages > Usage et quotas. Quotas réels des fenêtres de 5 heures et de la semaine pour Claude Pro/Max et ChatGPT, lus chez le fournisseur, avec projection et consommation locale. Flux de tokens, coût, carte jour × heure et répartition par modèle. Bulle d’usage persistante. Prix API publics par modèle (entrée, sortie, cache) ; le montant facturé par OpenRouter est affiché à part ; avec un abonnement, la valeur au prix API n’est pas une dépense réelle. Duel chat classique contre RLM sur les tâches d’agent. Benchmark v2 (9 cas vérifiés).
 
 ## Page unique
 
@@ -15,7 +15,7 @@
 - [Outils, skills et MCP](https://claakecode-web.vercel.app/#outils)
 - [RLM Prime et limites](https://claakecode-web.vercel.app/#rlm)
 - [Leçons et mesures](https://claakecode-web.vercel.app/#apprentissage)
-- [Version 0.6.2 : choix du moteur vocal, Apple, Gemini ou Whisper](https://claakecode-web.vercel.app/#version)
+- [Version 0.6.3 : usage, quotas et prix réels des tokens](https://claakecode-web.vercel.app/#version)
 - [Questions fréquentes](https://claakecode-web.vercel.app/#faq)
 - [Téléchargements](https://claakecode-web.vercel.app/#telecharger)
 
