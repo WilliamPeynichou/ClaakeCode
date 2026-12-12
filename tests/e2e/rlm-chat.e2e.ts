@@ -121,11 +121,13 @@ test('Settings: model performance table, n warning and filters', async ({ app, b
   await surfaceOf(engine)!.page().screenshot({ path: '.e2e/shots/model-stats.png' });
 
   // Default period is 30 days, both harnesses; RLM filter shows the empty state.
-  expect((await calls(browser, 'get_model_stats'))[0]).toEqual({ input: { periodDays: 30, harness: null } });
+  // Calls with startAtMs come from the usage bubble, not from this section.
+  const sectionCalls = async () => (await calls(browser, 'get_model_stats')).filter((c: any) => !c.input.startAtMs);
+  expect((await sectionCalls())[0]).toEqual({ input: { periodDays: 30, harness: null } });
   // The chat header "RLM" is a tab, so the only "RLM" button is the harness filter.
   await screen.getByRole('button', 'RLM', { exact: true }).tap();
   await expect(browser.locator('.model-stats__empty strong')).toBeVisible();
-  const last = (await calls(browser, 'get_model_stats')).pop();
+  const last = (await sectionCalls()).pop();
   expect(last).toEqual({ input: { periodDays: 30, harness: 'rlm' } });
 });
 
