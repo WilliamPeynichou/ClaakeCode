@@ -1,6 +1,6 @@
 # Factory — spécification v0 (juge en Rust, exécution dans Prime)
 
-Statut : à implémenter. Branche : `plan/factory-python`. Prompt d'implémentation : [`PROMPT.md`](PROMPT.md).
+Statut : à implémenter. Branche : `plan/factory`. Prompt d'implémentation : [`PROMPT.md`](PROMPT.md).
 
 ## 1. But
 

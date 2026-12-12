@@ -1,6 +1,6 @@
 # Prompt d'implémentation de la factory
 
-À coller dans un chat Claake Code ouvert sur ce dépôt, branche `plan/factory-python`.
+À coller dans un chat Claake Code ouvert sur ce dépôt, branche `plan/factory`.
 
 ---
 
