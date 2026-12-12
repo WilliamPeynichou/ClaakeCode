@@ -2,6 +2,7 @@
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 use serde::{Deserialize, Serialize};
 use claakecode_core::Usage;
+use claakecode_core::catalog::{CatalogPricing, PriceRates};
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -22,9 +23,21 @@ pub struct ModelTurn {
     pub cache_read_tokens: Option<u64>,
     pub cache_creation_tokens: Option<u64>,
     pub responses: u64,
+    /// Sum of provider-reported USD amounts; `billed_responses` says how many responses it covers.
+    #[serde(default)]
+    pub billed_usd: f64,
+    #[serde(default)]
+    pub billed_responses: u64,
     pub tool_calls: u64,
     pub tool_errors: u64,
     pub status: String,
+}
+
+impl ModelTurn {
+    /// Provider-reported amount, only when every response of the turn carried one.
+    pub fn billed(&self) -> Option<f64> {
+        (self.responses > 0 && self.billed_responses == self.responses).then_some(self.billed_usd)
+    }
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -52,6 +65,8 @@ pub struct ModelUsageBucket {
     pub cache_creation_tokens: u64,
     /// Estimated using the currently configured user price; absent unless all turns have usage and a price.
     pub estimated_cost: Option<f64>,
+    pub billed_turns: u64,
+    pub billed_usd: f64,
 }
 
 pub struct TurnMeasurement {
@@ -81,6 +96,10 @@ impl TurnMeasurement {
         add(&mut r.reasoning_tokens, usage.reasoning_tokens);
         add(&mut r.cache_read_tokens, usage.cache_read_tokens);
         add(&mut r.cache_creation_tokens, usage.cache_creation_tokens);
+        if let Some(cost) = usage.cost_usd {
+            r.billed_usd += cost;
+            r.billed_responses += 1;
+        }
         r.responses += 1;
     }
     pub fn finish(mut self) -> ModelTurn {
@@ -114,6 +133,37 @@ pub struct MeasuredModelStats {
     pub cache_creation_tokens: u64,
     pub tool_calls: u64,
     pub tool_errors: u64,
+    /// Turns whose whole cost was reported by the provider, and the USD they cost.
+    pub billed_turns: u64,
+    pub billed_usd: f64,
+    /// Cost of the priced turns at API rates (your price, else the catalog list price).
+    pub api_cost_usd: f64,
+    pub priced_turns: u64,
+    pub price_source: Option<PriceSource>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum PriceSource { User, Catalog }
+
+/// Price used for a model: the user's own rates win, then the catalog list price.
+pub fn effective_pricing(user: &[ModelPrice], provider: &str, model: &str) -> Option<(CatalogPricing, PriceSource)> {
+    if let Some(p) = user.iter().find(|p| p.provider == provider && p.model == model) {
+        let rates = PriceRates { input: p.input, output: p.output, cache_read: p.cache_read, cache_write: p.cache_creation };
+        return Some((CatalogPricing { rates, long_context: None }, PriceSource::User));
+    }
+    claakecode_core::catalog::pricing(provider, model).map(|p| (p, PriceSource::Catalog))
+}
+
+/// API list cost of one turn, `None` when its token usage is unknown. The long-context tier is
+/// chosen from the average prompt per response, since a turn only keeps summed counters.
+pub fn turn_cost(r: &ModelTurn, pricing: &CatalogPricing) -> Option<f64> {
+    let (prompt, output) = (r.prompt_tokens?, r.output_tokens?);
+    let cache_read = r.cache_read_tokens.unwrap_or(0);
+    let cache_write = r.cache_creation_tokens.unwrap_or(0);
+    let rates = pricing.rates_for(prompt / r.responses.max(1));
+    let uncached = prompt.saturating_sub(cache_read).saturating_sub(cache_write);
+    Some((uncached as f64 * rates.input + output as f64 * rates.output + cache_read as f64 * rates.cache_read + cache_write as f64 * rates.cache_write) / 1_000_000.0)
 }
 
 pub fn median(values: &mut [f64]) -> Option<f64> {
@@ -128,7 +178,7 @@ pub fn median(values: &mut [f64]) -> Option<f64> {
 pub struct ModelPrice {
     pub provider: String,
     pub model: String,
-    /// All rates in the same user-chosen currency, per million tokens. No bundled rates.
+    /// USD per million tokens. Overrides the catalog list price of the same model.
     pub input: f64,
     pub output: f64,
     pub cache_read: f64,
@@ -171,6 +221,7 @@ impl AppStore {
         anyhow::ensure!(!matches!((since, until), (Some(start), Some(end)) if start >= end), "start must be before end");
         use std::collections::BTreeMap;
         let conn = self.connection()?;
+        let prices = self.model_prices()?;
         let mut statement = conn.prepare("select record_json, rewritten from model_turns where started_at_ms >= ?1 and (?2 is null or started_at_ms < ?2) order by id")?;
         let records = statement.query_map(params![since.unwrap_or(i64::MIN), until], |row| Ok((row.get::<_, String>(0)?, row.get::<_, bool>(1)?)))?;
         let mut groups: BTreeMap<(String, String, String, bool), (MeasuredModelStats, Vec<f64>, Vec<f64>, Vec<f64>)> = BTreeMap::new();
@@ -196,6 +247,17 @@ impl AppStore {
             s.cache_creation_tokens += r.cache_creation_tokens.unwrap_or(0);
             s.tool_calls += r.tool_calls;
             s.tool_errors += r.tool_errors;
+            if let Some(cost) = r.billed() {
+                s.billed_turns += 1;
+                s.billed_usd += cost;
+            }
+            if let Some((pricing, source)) = effective_pricing(&prices, &r.provider, &r.model) {
+                s.price_source = Some(source);
+                if let Some(cost) = turn_cost(&r, &pricing) {
+                    s.api_cost_usd += cost;
+                    s.priced_turns += 1;
+                }
+            }
             durations.push(r.duration_ms as f64);
             if let Some(ms) = r.first_token_ms { firsts.push(ms as f64); }
             if r.status == "ok" && r.duration_ms > 0 {
@@ -236,6 +298,10 @@ impl AppStore {
                 if harness.is_some_and(|h| h != r.harness) { continue; }
                 let b = &mut out[i];
                 b.turns += 1;
+                if let Some(cost) = r.billed() {
+                    b.billed_turns += 1;
+                    b.billed_usd += cost;
+                }
                 let (Some(input), Some(prompt), Some(output), Some(cache_read), Some(cache_creation)) =
                     (r.input_tokens, r.prompt_tokens, r.output_tokens, r.cache_read_tokens, r.cache_creation_tokens) else {
                         b.unknown_usage_turns += 1;
@@ -250,11 +316,10 @@ impl AppStore {
                 b.reasoning_tokens = b.reasoning_tokens.saturating_add(r.reasoning_tokens.unwrap_or(0));
                 b.cache_read_tokens = b.cache_read_tokens.saturating_add(cache_read);
                 b.cache_creation_tokens = b.cache_creation_tokens.saturating_add(cache_creation);
-                if let Some(price) = prices.iter().find(|p| p.provider == r.provider && p.model == r.model) {
-                    let uncached = prompt.saturating_sub(cache_read).saturating_sub(cache_creation);
-                    cost += (uncached as f64 * price.input + output as f64 * price.output + cache_read as f64 * price.cache_read + cache_creation as f64 * price.cache_creation) / 1_000_000.0;
-                    b.price_coverage_turns += 1;
-                } else { matched_price = false; }
+                match effective_pricing(&prices, &r.provider, &r.model).and_then(|(p, _)| turn_cost(&r, &p)) {
+                    Some(turn) => { cost += turn; b.price_coverage_turns += 1; }
+                    None => matched_price = false,
+                }
             }
             let b = &mut out[i];
             b.unknown_usage_turns = b.turns.saturating_sub(b.known_usage_turns);
@@ -385,5 +450,27 @@ mod tests {
         assert_eq!(r.output_tokens, Some(15));
         assert_eq!(r.responses, 2);
         assert!(r.first_token_ms.is_some());
+    }
+    #[test]
+    fn user_price_wins_then_catalog_list_price_with_long_context_tier() {
+        let user = [ModelPrice { provider: "openai".into(), model: "gpt-6.3-astra".into(), input: 1., output: 1., cache_read: 0., cache_creation: 0. }];
+        assert_eq!(effective_pricing(&user, "openai", "gpt-6.3-astra").unwrap().1, PriceSource::User);
+        let (catalog, source) = effective_pricing(&[], "openai", "gpt-6.3-astra").unwrap();
+        assert_eq!(source, PriceSource::Catalog);
+        let turn = |prompt: u64| ModelTurn { prompt_tokens: Some(prompt), output_tokens: Some(1_000_000), cache_read_tokens: Some(0), responses: 1, ..Default::default() };
+        assert_eq!(turn_cost(&turn(1_000), &catalog), Some((1_000. * 8. + 1_000_000. * 40.) / 1_000_000.));
+        assert_eq!(turn_cost(&turn(300_000), &catalog), Some((300_000. * 16. + 1_000_000. * 60.) / 1_000_000.));
+        assert!(effective_pricing(&[], "openai", "unknown-model").is_none());
+    }
+    #[test]
+    fn billed_cost_requires_every_response_to_report_it() {
+        let mut t = TurnMeasurement::new("c".into(), "openrouter".into(), "m".into(), "classic", false, None);
+        t.usage(Usage { output_tokens: 5, cost_usd: Some(0.25), ..Default::default() });
+        t.usage(Usage { output_tokens: 5, cost_usd: Some(0.5), ..Default::default() });
+        assert_eq!(t.finish().billed(), Some(0.75));
+        let mut partial = TurnMeasurement::new("c".into(), "openrouter".into(), "m".into(), "classic", false, None);
+        partial.usage(Usage { output_tokens: 5, cost_usd: Some(0.25), ..Default::default() });
+        partial.usage(Usage { output_tokens: 5, ..Default::default() });
+        assert_eq!(partial.finish().billed(), None);
     }
 }

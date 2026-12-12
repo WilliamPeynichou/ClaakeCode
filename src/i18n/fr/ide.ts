@@ -221,6 +221,8 @@ export const ide: typeof en = {
     hideTerminal: "Masquer le terminal",
     showTerminal: "Afficher le terminal",
     openClaaky: "Ouvrir Claaky sur le bureau",
+    modelsDashboard: "Tableau de bord des modèles : tokens, coûts et benchmark",
+    modelsDashboardLabel: "Modèles",
     switchWorkspace: "Changer d'espace de travail",
     switchLabel: "Changer",
     toLight: "Passer en mode clair",

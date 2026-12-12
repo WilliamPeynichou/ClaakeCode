@@ -131,6 +131,9 @@ export type ModelStatsRow = {
 export type ModelPrice = { provider: string; model: string; input: number; output: number; cacheRead: number; cacheCreation: number };
 export type MeasuredModelStats = {
   provider: string; model: string; harness: string; isSubagent: boolean;
+  billedTurns: number; billedUsd: number;
+  /** Cost of priced turns at API rates: your price, else the catalog list price. */
+  apiCostUsd: number; pricedTurns: number; priceSource: "user" | "catalog" | null;
   turns: number; usageTurns: number; errors: number; interrupted: number; rewrites: number;
   medianDurationMs: number | null; medianFirstTokenMs: number | null;
   medianTokensPerSecond: number | null; speedSamples: number;
@@ -151,6 +154,7 @@ export type ModelStatsReport = {
 
 export type ModelUsageBucket = {
   startAtMs: number; endAtMs: number; turns: number; usageTurns: number;
+  billedTurns: number; billedUsd: number;
   knownUsageTurns: number; unknownUsageTurns: number; priceCoverageTurns: number;
   inputTokens: number; promptTokens: number; outputTokens: number; reasoningTokens: number;
   cacheReadTokens: number; cacheCreationTokens: number; estimatedCost: number | null;
@@ -161,10 +165,23 @@ export type ModelUsageSeriesInput = {
   harness?: "classic" | "rlm" | null;
 };
 
+export type QuotaWindow = { id: string; usedPercent: number; windowMinutes: number | null; resetsAtMs: number | null };
+export type SubscriptionQuota = { provider: string; plan: string | null; windows: QuotaWindow[]; fetchedAtMs: number };
+export type QuotaResult = { provider: "anthropic" | "openai"; quota: SubscriptionQuota | null; error: string | null };
+
 export type BenchHarness = "classic" | "rlm";
+export type BenchTaskOutcome = { taskId: string; passed: boolean; toolRounds: number; inputTokens: number; outputTokens: number; durationMs: number; error: string | null };
+export type BenchRunReport = {
+  provider: string; model: string; harness: BenchHarness; tags: string[]; startedAtMs: number;
+  outcomes: BenchTaskOutcome[]; stopped: boolean;
+  /** Upper bound at API list price (no cache split in the agent bench). */
+  apiCostUsd: number | null;
+};
+export type BenchRunProgress = { harness: BenchHarness; label: string; completed: number; total: number; outcome: BenchTaskOutcome };
 
 export type StartBenchmarkInput = { providerId: string; modelId: string; budgetUsd: number; maxOutputTokens: number; repetitions: number; confirmed: boolean };
-export type BenchmarkRun = { runId: string; provider: string; model: string; suiteVersion: string; startedAtMs: number; finishedAtMs: number | null; status: string; completedCases: number; totalCases: number; inputTokens: number; outputTokens: number; estimatedCost: number; medianTtftMs: number | null; medianOutputTokensPerSecond: number | null; verifiedChecks: number; error: string | null };
+export type BenchmarkRun = { runId: string; provider: string; model: string; suiteVersion: string; startedAtMs: number; finishedAtMs: number | null; status: string; completedCases: number; totalCases: number; inputTokens: number; outputTokens: number; estimatedCost: number; medianTtftMs: number | null; medianOutputTokensPerSecond: number | null; verifiedChecks: number; error: string | null; billedCostUsd?: number; billedCases?: number; cases?: BenchmarkCaseResult[] };
+export type BenchmarkCaseResult = { caseId: string; category: string; repetition: number; passed: boolean; outputTokens: number; latencyMs: number; ttftMs: number | null };
 
 export type ModelStatsFilter = {
   /** null = all history. */
@@ -180,6 +197,11 @@ export const api = {
   getModelUsageSeries(input: ModelUsageSeriesInput) {
     return invoke<ModelUsageBucket[]>("get_model_usage_series", { input });
   },
+  startBenchRun(input: { providerId: string; modelId: string; tags: string[]; repetitions: number; harness: BenchHarness }) {
+    return invoke<BenchRunReport>("start_bench_run", { input });
+  },
+  getBenchRuns() { return invoke<BenchRunReport[]>("get_bench_runs"); },
+  getSubscriptionQuotas() { return invoke<QuotaResult[]>("get_subscription_quotas"); },
   getActiveBenchmarkRuns() { return invoke<BenchmarkRun[]>("get_active_benchmark_runs"); },
   startActiveBenchmark(input: StartBenchmarkInput) { return invoke<string>("start_active_benchmark", { input }); },
   stopActiveBenchmark(runId: string) { return invoke<void>("stop_active_benchmark", { runId }); },

@@ -115,4 +115,7 @@ pub struct Usage {
     pub reasoning_tokens: u32,
     pub cache_read_tokens: u32,
     pub cache_creation_tokens: u32,
+    /// Amount billed for this response in USD, only when the provider reports it (OpenRouter).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cost_usd: Option<f64>,
 }

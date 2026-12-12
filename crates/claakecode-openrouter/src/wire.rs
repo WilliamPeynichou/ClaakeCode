@@ -188,6 +188,9 @@ pub struct UsageBody {
     pub prompt_tokens_details: Option<PromptTokensDetails>,
     #[serde(default)]
     pub completion_tokens_details: Option<CompletionTokensDetails>,
+    /// Credits charged for the request (1 credit = 1 USD).
+    #[serde(default)]
+    pub cost: Option<f64>,
 }
 
 #[derive(Debug, Default, Clone, Deserialize)]

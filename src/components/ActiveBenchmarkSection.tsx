@@ -4,6 +4,8 @@ import { api, type BenchmarkRun } from "../lib/ipc";
 import { language, useT } from "../lib/i18n";
 
 const fmt = (n: number) => n.toLocaleString(language() === "fr" ? "fr-FR" : "en-US", { maximumFractionDigits: 4 });
+/** Number of cases in benchmark-v2 (src-tauri/src/benchmark.rs). */
+export const BENCHMARK_CASES = 9;
 type Progress = { runId: string; completed: number; total: number; status: string; estimatedCostUsd: number };
 
 export function ActiveBenchmarkSection() {
@@ -26,7 +28,7 @@ export function ActiveBenchmarkSection() {
     setBusy(true); setError(null);
     try {
       const runId = await api.startActiveBenchmark({ providerId, modelId, budgetUsd: Number(budget), maxOutputTokens: Number(maxTokens), repetitions: Number(repetitions), confirmed: true });
-      setProgress({ runId, completed: 0, total: 3 * Number(repetitions), status: "running", estimatedCostUsd: 0 });
+      setProgress({ runId, completed: 0, total: BENCHMARK_CASES * Number(repetitions), status: "running", estimatedCostUsd: 0 });
       setConfirm(false); await reload();
     } catch (e) { setError(String(e)); } finally { setBusy(false); }
   };
@@ -42,7 +44,7 @@ export function ActiveBenchmarkSection() {
     </div>
     <p>{t.estimate(fmt(Number(budget) || 0))}</p>
     {error && <p role="alert" className="python-runtime__error">{error}</p>}
-    {confirm ? <div><p role="alert">{t.confirmText(Number(repetitions) * 3, `${providerId}/${modelId}`, fmt(Number(budget) || 0))}</p><button type="button" disabled={busy || !selected} onClick={() => void launch()}>{t.confirmLaunch}</button><button type="button" onClick={() => setConfirm(false)}>{t.cancel}</button></div> : <button type="button" disabled={busy || !selected || Number(budget) <= 0} onClick={() => setConfirm(true)}>{t.prepare}</button>}
+    {confirm ? <div><p role="alert">{t.confirmText(Number(repetitions) * BENCHMARK_CASES, `${providerId}/${modelId}`, fmt(Number(budget) || 0))}</p><button type="button" disabled={busy || !selected} onClick={() => void launch()}>{t.confirmLaunch}</button><button type="button" onClick={() => setConfirm(false)}>{t.cancel}</button></div> : <button type="button" disabled={busy || !selected || Number(budget) <= 0} onClick={() => setConfirm(true)}>{t.prepare}</button>}
     {progress && <div role="status"><p>{t.progress(progress.completed, progress.total, progress.status, fmt(progress.estimatedCostUsd))}</p>{progress.status === "running" && <button type="button" onClick={() => void api.stopActiveBenchmark(progress.runId).catch((e) => setError(String(e)))}>{t.stop}</button>}</div>}
     <h3>{t.history}</h3>
     {!runs.length ? <p className="python-runtime__muted">{t.empty}</p> : <div className="model-stats__table-wrap"><table className="model-stats__table"><thead><tr><th>{t.colModelSuite}</th><th>{t.colStatus}</th><th>{t.colCases}</th><th>{t.colTokens}</th><th>{t.colCost}</th><th>{t.colTtft}</th><th>{t.colSpeed}</th><th>{t.colChecks}</th></tr></thead><tbody>{runs.map((r) => <tr key={r.runId}><th>{r.provider}/{r.model}<small>{r.suiteVersion}</small></th><td>{r.status}</td><td>{r.completedCases}/{r.totalCases}</td><td>{fmt(r.inputTokens + r.outputTokens)}</td><td>{fmt(r.estimatedCost)}</td><td>{r.medianTtftMs == null ? "—" : `${fmt(r.medianTtftMs)} ms`}</td><td>{r.medianOutputTokensPerSecond == null ? "—" : fmt(r.medianOutputTokensPerSecond)}</td><td>{r.verifiedChecks}</td></tr>)}</tbody></table></div>}

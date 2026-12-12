@@ -6,6 +6,8 @@ import { ModelPricesEditor } from "./ModelPricesEditor";
 import { MeasuredModelTable } from "./MeasuredModelTable";
 import { UsageTimeline } from "./UsageTimeline";
 import { ActiveBenchmarkSection } from "./ActiveBenchmarkSection";
+import { HarnessDuel } from "./HarnessDuel";
+import { ModelDashboard } from "./ModelDashboard";
 import { language, messages, useT } from "../lib/i18n";
 import type { Messages } from "../i18n/en";
 import { api, type ModelStatsFilter, type ModelStatsReport, type ModelStatsRow } from "../lib/ipc";
@@ -284,8 +286,9 @@ export function ModelStatsSection() {
 
         {report && !report.rows.length && <p className="python-runtime__muted">{t.noHistorical}</p>}
         {report && <>
+          <ModelDashboard measured={report.measured ?? []} />
           {calendar && <UsageTimeline period={calendar} value={calendarValue} harness={harness} />}
-          <MeasuredModelTable rows={report.measured ?? []} prices={report.prices ?? []} minReliable={minReliable} />
+          <MeasuredModelTable rows={report.measured ?? []} minReliable={minReliable} />
           <details><summary>{t.pricesSummary}</summary><ModelPricesEditor key={JSON.stringify(report.prices ?? [])} initial={report.prices ?? []} onSaved={() => { void load(); window.dispatchEvent(new Event("claakecode:model-stats-changed")); }} /></details>
           <div className="settings-pane__actions">
             {confirmClear ? <>
@@ -299,6 +302,7 @@ export function ModelStatsSection() {
           </div>
           <p className="python-runtime__muted">{t.clearNote}</p>
         </>}
+        <HarnessDuel measured={report?.measured ?? []} />
         <ActiveBenchmarkSection />
         <h2>{t.retroTitle}</h2>
         {!report ? null : rows.length === 0 ? (

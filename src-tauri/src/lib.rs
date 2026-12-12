@@ -132,6 +132,7 @@ use tokio::{
 mod account;
 mod bench_runs;
 mod benchmark;
+mod quotas;
 mod companion_chat;
 mod companion_entry;
 mod companion_window;
@@ -595,6 +596,7 @@ pub fn run() {
             benchmark::start_active_benchmark,
             benchmark::stop_active_benchmark,
             benchmark::get_active_benchmark_runs,
+            quotas::get_subscription_quotas,
             stats::clear_model_stats,
             stats::save_model_prices,
             stats::export_model_stats_csv,

@@ -30,6 +30,9 @@ import { ConversationList } from "./ConversationList";
 import { GitPanel, GitMark } from "./GitPanel";
 import { EditorPane } from "./EditorPane";
 import { SettingsPane } from "./SettingsPane";
+import { UsageBubble } from "./UsageBubble";
+import { AccountButton } from "./AccountButton";
+import type { AccountStatus } from "../types";
 import { TicketsBoard } from "./TicketsBoard";
 import { TerminalPanel } from "./TerminalPanel";
 import { ProblemsPanel } from "./ProblemsPanel";
@@ -605,7 +608,7 @@ export function Workspace({
     setTicketsActive(false);
   }, []);
 
-  const openSettings = useCallback((section?: "providers") => {
+  const openSettings = useCallback((section?: "providers" | "account" | "modelStats" | "usage") => {
     setRemoteActive(false);
     setTicketsActive(false);
     setSettingsOpen(true);
@@ -614,11 +617,14 @@ export function Workspace({
     // specific section (e.g. the composer's "Connect a provider" CTA),
     // fan it out via a window event so the pane can react regardless of
     // whether it just mounted or was already open.
+    // Dispatched on the next frame so a pane mounted by this very call is already listening.
     if (section) {
-      window.dispatchEvent(
-        new CustomEvent("claakecode:open-settings-section", {
-          detail: { section },
-        }),
+      requestAnimationFrame(() =>
+        window.dispatchEvent(
+          new CustomEvent("claakecode:open-settings-section", {
+            detail: { section },
+          }),
+        ),
       );
     }
   }, []);
@@ -1965,16 +1971,8 @@ export function Workspace({
     return () => window.removeEventListener("claakecode:claaky-action", onAction);
   }, [createConversation, createRlmConversation]);
 
-  // The tickets board is only for the super admin. Same account status as the Settings pane;
-  // signing in or out happens there, so it is read again when Settings is left or the app regains focus.
-  useEffect(() => {
-    const refresh = () => {
-      api.accountStatus().then((account) => setIsAdmin(account.isAdmin)).catch(() => setIsAdmin(false));
-    };
-    refresh();
-    window.addEventListener("focus", refresh);
-    return () => window.removeEventListener("focus", refresh);
-  }, [settingsActive]);
+  // The tickets board is only for the super admin; the title bar account button reports the status.
+  const onAccountStatus = useCallback((account: AccountStatus | null) => setIsAdmin(account?.isAdmin ?? false), []);
 
   useEffect(() => {
     window.addEventListener("claakecode:open-tickets", openTickets);
@@ -2366,6 +2364,7 @@ export function Workspace({
 
   return (
     <div className="workspace">
+      <UsageBubble onOpen={() => openSettings("usage")} />
       <div
         className="titlebar"
         data-tauri-drag-region
@@ -2433,7 +2432,16 @@ export function Workspace({
           </button>
           <button
             className="titlebar__btn"
-            onClick={() => void openCompanionBubble()}
+            onClick={() => openSettings("modelStats")}
+            title={t.ide.workspace.modelsDashboard}
+          >
+            <Icon icon="solar:chart-2-linear" width={14} height={14} />
+            {t.ide.workspace.modelsDashboardLabel}
+          </button>
+          <AccountButton onStatus={onAccountStatus} onOpenAccount={() => openSettings("account")} />
+          <button
+            className="titlebar__btn"
+            onClick={() => void openCompanionBubble().catch((err) => console.error("[companion] unable to open Claaky", err))}
             title={t.ide.workspace.openClaaky}
           >
             <Icon icon="solar:ghost-smile-linear" width={14} height={14} />

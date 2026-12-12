@@ -1,13 +1,12 @@
 import { useMemo, useState } from "react";
-import type { MeasuredModelStats, ModelPrice } from "../lib/ipc";
-import { estimatedCost } from "./ModelPricesEditor";
+import type { MeasuredModelStats } from "../lib/ipc";
 import { language, useT } from "../lib/i18n";
 
 const number = (n: number) => n.toLocaleString(language() === "fr" ? "fr-FR" : "en-US", { maximumFractionDigits: 2 });
 const percent = (n: number, d: number) => d ? `${number(n * 100 / d)} %` : "—";
 const seconds = (ms: number | null) => ms === null ? "—" : `${number(ms / 1000)} s`;
 
-export function MeasuredModelTable({ rows, prices, minReliable }: { rows: MeasuredModelStats[]; prices: ModelPrice[]; minReliable: number }) {
+export function MeasuredModelTable({ rows, minReliable }: { rows: MeasuredModelStats[]; minReliable: number }) {
   const t = useT().sections.measured;
   const [sort, setSort] = useState({ key: "turns", desc: true });
   const [subagents, setSubagents] = useState(true);
@@ -29,9 +28,8 @@ export function MeasuredModelTable({ rows, prices, minReliable }: { rows: Measur
       <table className="model-stats__table model-stats__measured">
         <thead><tr><th scope="col">{t.model}</th>{headings.map(([key, label]) => <th scope="col" key={key} aria-sort={sort.key === key ? sort.desc ? "descending" : "ascending" : "none"}>
           <button type="button" onClick={() => setSort({ key, desc: sort.key === key ? !sort.desc : true })}>{label}{sort.key === key ? sort.desc ? " ↓" : " ↑" : ""}</button>
-        </th>)}{prices.length > 0 && <th scope="col">{t.estimatedCost}</th>}</tr></thead>
+        </th>)}<th scope="col">{t.estimatedCost}</th></tr></thead>
         <tbody>{shown.map(r => {
-          const price = prices.find(p => p.provider === r.provider && p.model === r.model);
           return <tr key={[r.harness, r.provider, r.model, r.isSubagent].join("|")}>
             <th scope="row"><span className="model-stats__model">{r.model}</span><span className="model-stats__sub">{r.provider} · {r.harness === "rlm" ? "RLM" : "Chat"}{r.isSubagent && t.subagent}{r.turns < minReliable && <span className="model-stats__warn">{t.lowN}</span>}</span></th>
             <td>{r.turns}<span className="model-stats__bar" aria-hidden="true"><span style={{ width: `${r.turns * 100 / maxTurns}%` }} /></span></td>
@@ -41,7 +39,7 @@ export function MeasuredModelTable({ rows, prices, minReliable }: { rows: Measur
             <td>{percent(r.errors, r.turns)}</td><td>{percent(r.interrupted, r.turns)}</td>
             <td title={t.rewritesTitle}>{r.isSubagent ? "—" : percent(r.rewrites, r.turns)}</td>
             <td>{percent(r.cacheReadTokens, r.promptTokens)}</td><td>{percent(r.toolErrors, r.toolCalls)}</td>
-            {prices.length > 0 && <td title={t.costTitle}>{price && r.usageTurns ? number(estimatedCost(r, price)) : "—"}</td>}
+            <td title={t.costTitle}>{r.pricedTurns ? `${number(r.apiCostUsd)} $` : "—"}</td>
           </tr>;
         })}</tbody>
       </table>

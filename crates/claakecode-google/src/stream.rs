@@ -354,6 +354,7 @@ fn usage_from_metadata(usage: wire::UsageMetadata) -> Usage {
         reasoning_tokens: usage.thoughts_token_count,
         cache_read_tokens: 0,
         cache_creation_tokens: 0,
+        cost_usd: None,
     }
 }
 

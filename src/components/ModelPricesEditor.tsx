@@ -1,11 +1,6 @@
 import { useState } from "react";
 import { useT } from "../lib/i18n";
-import { api, type ModelPrice, type MeasuredModelStats } from "../lib/ipc";
-
-export function estimatedCost(row: MeasuredModelStats, price: ModelPrice): number {
-  const uncached = Math.max(0, row.promptTokens - row.cacheReadTokens - row.cacheCreationTokens);
-  return (uncached * price.input + row.outputTokens * price.output + row.cacheReadTokens * price.cacheRead + row.cacheCreationTokens * price.cacheCreation) / 1_000_000;
-}
+import { api, type ModelPrice } from "../lib/ipc";
 
 export function ModelPricesEditor({ initial, onSaved }: { initial: ModelPrice[]; onSaved: () => void }) {
   const t = useT().sections.measured;

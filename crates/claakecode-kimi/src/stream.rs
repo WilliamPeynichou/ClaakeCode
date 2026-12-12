@@ -337,6 +337,7 @@ fn usage_from_body(body: wire::UsageBody) -> Usage {
         reasoning_tokens,
         cache_read_tokens,
         cache_creation_tokens: 0,
+        cost_usd: None,
     }
 }
 

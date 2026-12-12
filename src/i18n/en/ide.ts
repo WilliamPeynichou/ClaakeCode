@@ -220,6 +220,8 @@ export const ide = {
     hideTerminal: "Hide terminal",
     showTerminal: "Show terminal",
     openClaaky: "Open Claaky on the desktop",
+    modelsDashboard: "Model dashboard: tokens, costs and benchmark",
+    modelsDashboardLabel: "Models",
     switchWorkspace: "Switch workspace",
     switchLabel: "Switch",
     toLight: "Switch to light mode",

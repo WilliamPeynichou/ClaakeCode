@@ -51,6 +51,54 @@ pub struct CatalogModel {
     pub preferred_window_1m: Option<u32>,
     #[serde(default)]
     pub hidden: bool,
+    /// Public API list price, USD per million tokens. Absent = unknown (never zero by default).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pricing: Option<CatalogPricing>,
+}
+
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct PriceRates {
+    pub input: f64,
+    pub output: f64,
+    #[serde(default)]
+    pub cache_read: f64,
+    #[serde(default)]
+    pub cache_write: f64,
+}
+
+impl PriceRates {
+    fn valid(&self) -> bool {
+        [self.input, self.output, self.cache_read, self.cache_write].iter().all(|v| v.is_finite() && *v >= 0.0)
+    }
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct LongContextPricing {
+    /// Rates switch when the prompt of one request exceeds this many tokens.
+    pub above_tokens: u64,
+    #[serde(flatten)]
+    pub rates: PriceRates,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct CatalogPricing {
+    #[serde(flatten)]
+    pub rates: PriceRates,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub long_context: Option<LongContextPricing>,
+}
+
+impl CatalogPricing {
+    /// Rates for one request whose prompt (cache included) has `prompt_tokens` tokens.
+    pub fn rates_for(&self, prompt_tokens: u64) -> PriceRates {
+        match self.long_context {
+            Some(long) if prompt_tokens > long.above_tokens => long.rates,
+            _ => self.rates,
+        }
+    }
 }
 
 fn yes() -> bool {
@@ -91,6 +139,11 @@ pub fn parse(json: &str) -> Result<Catalog, String> {
         }
         if !m.thinking.contains(&m.default_thinking) {
             return Err(format!("{name}: defaultThinking not in thinking"));
+        }
+        if let Some(p) = &m.pricing {
+            if !p.rates.valid() || p.long_context.is_some_and(|l| !l.rates.valid() || l.above_tokens == 0) {
+                return Err(format!("{name}: bad pricing"));
+            }
         }
         match (m.context_window_1m, m.preferred_window_1m) {
             (None, None) => {}
@@ -143,6 +196,11 @@ pub fn current() -> Catalog {
 /// Hidden models are still returned: existing conversations must keep working.
 pub fn lookup(provider: &str, id: &str) -> Option<CatalogModel> {
     current().models.into_iter().find(|m| m.provider == provider && m.id == id)
+}
+
+/// List price of a catalog model, if the catalog knows it.
+pub fn pricing(provider: &str, id: &str) -> Option<CatalogPricing> {
+    lookup(provider, id).and_then(|m| m.pricing)
 }
 
 pub fn capabilities(model: &ModelRef, effort_mode: EffortMode) -> Option<ModelCapabilities> {
@@ -211,6 +269,15 @@ mod tests {
     #[test]
     fn embedded_catalog_is_valid() {
         assert!(!embedded().models.is_empty());
+    }
+
+    #[test]
+    fn pricing_parses_switches_on_long_context_and_rejects_negative_rates() {
+        let astra = embedded().models.iter().find(|m| m.id == "gpt-6.3-astra").and_then(|m| m.pricing).unwrap();
+        assert_eq!(astra.rates_for(10_000).output, 40.0);
+        assert_eq!(astra.rates_for(300_000).output, 60.0);
+        let bad = entry("openai", "x", "X", false).replace("}", r#","pricing":{"input":-1,"output":2}}"#);
+        assert!(parse(&catalog(&[bad])).unwrap_err().contains("bad pricing"));
     }
 
     #[test]

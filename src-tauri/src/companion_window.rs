@@ -516,6 +516,10 @@ pub(super) fn companion_set_bubble_open(
     app: AppHandle,
     open: bool,
 ) -> std::result::Result<(), String> {
+    // Claaky may have been hidden (close button, shortcut): opening the bubble must show him too.
+    if open {
+        show_companion_window(&app).map_err(|err| err.to_string())?;
+    }
     set_bubble_open(&app, open).map_err(|err| err.to_string())
 }
 

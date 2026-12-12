@@ -180,6 +180,7 @@ impl EventParser {
                             reasoning_tokens: 0,
                             cache_read_tokens: self.usage.cache_read_tokens,
                             cache_creation_tokens: self.usage.cache_creation_tokens,
+                            cost_usd: None,
                         },
                     });
                 }
@@ -202,6 +203,7 @@ impl EventParser {
                     reasoning_tokens: 0,
                     cache_read_tokens: self.usage.cache_read_tokens,
                     cache_creation_tokens: self.usage.cache_creation_tokens,
+                    cost_usd: None,
                 },
             }],
             SseEvent::Ping | SseEvent::Unknown => Vec::new(),

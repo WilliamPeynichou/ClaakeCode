@@ -49,17 +49,21 @@ fn load_file(path: &Path) -> AccountFile {
 }
 
 fn save_file(path: &Path, file: &AccountFile) -> Result<()> {
-    let temporary = path.with_extension("tmp");
+    let temporary = path.with_extension(format!("{}.tmp", uuid_like()));
     let mut options = std::fs::OpenOptions::new();
-    options.write(true).create(true).truncate(true);
+    options.write(true).create_new(true);
     #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt;
         options.mode(0o600);
     }
     let mut handle = options.open(&temporary).context("unable to write the account file")?;
-    handle.write_all(&serde_json::to_vec_pretty(file)?)?;
-    std::fs::rename(&temporary, path).context("unable to save the account file")
+    let result = handle.write_all(&serde_json::to_vec_pretty(file)?);
+    drop(handle);
+    result.and_then(|_| std::fs::rename(&temporary, path)).map_err(|error| {
+        let _ = std::fs::remove_file(&temporary);
+        error
+    }).context("unable to save the account file")
 }
 
 /// Loads the file, lets `change` edit it, saves it, and returns what `change` returns.
@@ -191,12 +195,26 @@ fn status_of(file: &AccountFile) -> AccountStatus {
     }
 }
 
-fn remember_user(store: &AppStore, user: &Value) -> Result<AccountStatus> {
-    update_file(store, |file| {
-        file.login = user["login"].as_str().map(str::to_string);
-        file.is_admin = user["isAdmin"].as_bool().unwrap_or(false);
-        status_of(file)
-    })
+fn remember_user(file: &mut AccountFile, user: &Value) {
+    file.login = user["login"].as_str().map(str::to_string);
+    file.is_admin = user["isAdmin"].as_bool().unwrap_or(false);
+}
+
+fn clear_session(file: &mut AccountFile) -> Option<String> {
+    file.login = None;
+    file.is_admin = false;
+    file.token.take()
+}
+
+// A different window may have signed out or switched users while /me was in flight.
+fn refresh_session(file: &mut AccountFile, token: &str, user: Option<&Value>) -> AccountStatus {
+    if file.token.as_deref() == Some(token) {
+        match user {
+            Some(user) => remember_user(file, user),
+            None => { clear_session(file); }
+        }
+    }
+    status_of(file)
 }
 
 #[tauri::command]
@@ -206,16 +224,14 @@ pub(super) async fn account_status(state: State<'_, DesktopState>) -> std::resul
         return Ok(status_of(&file));
     };
     let request = Request { method: reqwest::Method::GET, path: "/v1/me".into(), token: Some(&token), device_id: None, body: None };
-    match call(request).await {
-        Ok(data) => remember_user(&state.store, &data["user"]).map_err(error_to_string),
-        Err(error) if is_unauthorized(&error) => {
-            update_file(&state.store, |file| *file = AccountFile { device_id: std::mem::take(&mut file.device_id), ticket_keys: std::mem::take(&mut file.ticket_keys), ..AccountFile::default() })
-                .map_err(error_to_string)?;
-            Ok(status_of(&read_file(&state.store)))
-        }
-        // Offline: keep what we know.
-        Err(_) => Ok(status_of(&file)),
-    }
+    let user = match call(request).await {
+        Ok(data) => Some(data["user"].clone()),
+        Err(error) if is_unauthorized(&error) => None,
+        // Offline: keep the current local session.
+        Err(_) => return Ok(status_of(&read_file(&state.store))),
+    };
+    update_file(&state.store, |file| refresh_session(file, &token, user.as_ref()))
+        .map_err(error_to_string)
 }
 
 /// Reads a callback code only when it belongs to this desktop sign-in attempt.
@@ -267,25 +283,25 @@ async fn sign_in(store: &AppStore) -> Result<AccountStatus> {
         .map_err(|_| anyhow::anyhow!(crate::i18n::tr("Connexion expirée", "Sign-in timed out")))??;
     let data = call(Request { method: reqwest::Method::POST, path: "/v1/auth/desktop/token".into(), token: None, device_id: None, body: Some(json!({ "code": code, "nonce": nonce })) }).await?;
     let token = data["token"].as_str().context("the server sent no token")?.to_string();
-    update_file(store, |file| file.token = Some(token))?;
+    let status = update_file(store, |file| {
+        file.token = Some(token);
+        remember_user(file, &data["user"]);
+        status_of(file)
+    })?;
     crate::ticket_events::account_changed();
-    remember_user(store, &data["user"])
+    Ok(status)
 }
 
 #[tauri::command]
 pub(super) async fn account_sign_out(state: State<'_, DesktopState>) -> std::result::Result<AccountStatus, String> {
-    if let Some(token) = read_file(&state.store).token {
+    // Clear the local session before best-effort revocation, even if the app quits offline.
+    let (token, status) = update_file(&state.store, |file| (clear_session(file), status_of(file)))
+        .map_err(error_to_string)?;
+    crate::ticket_events::account_changed();
+    if let Some(token) = token {
         let _ = call(Request { method: reqwest::Method::POST, path: "/v1/auth/desktop/logout".into(), token: Some(&token), device_id: None, body: None }).await;
     }
-    let status = update_file(&state.store, |file| {
-        file.token = None;
-        file.login = None;
-        file.is_admin = false;
-        status_of(file)
-    })
-    .map_err(error_to_string);
-    crate::ticket_events::account_changed();
-    status
+    Ok(status)
 }
 
 // ---------------------------------------------------------------- tickets
@@ -866,6 +882,37 @@ pub(super) async fn admin_ticket_fix(state: State<'_, DesktopState>, input: Tick
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn session_survives_restart_but_not_sign_out() {
+        let path = std::env::temp_dir().join(format!("account-{}.json", uuid_like()));
+        let mut file = AccountFile { token: Some("private-token".into()), ..Default::default() };
+        remember_user(&mut file, &json!({"login": "octo", "isAdmin": true}));
+        save_file(&path, &file).unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(std::fs::metadata(&path).unwrap().permissions().mode() & 0o077, 0);
+        }
+        let mut restored = load_file(&path);
+        let status = status_of(&restored);
+        assert!(status.signed_in && status.is_admin);
+        assert_eq!(status.login.as_deref(), Some("octo"));
+        assert!(!serde_json::to_string(&status).unwrap().contains("private-token"));
+        assert_eq!(clear_session(&mut restored).as_deref(), Some("private-token"));
+        save_file(&path, &restored).unwrap();
+        let signed_out = load_file(&path);
+        std::fs::remove_file(path).unwrap();
+        assert!(signed_out.token.is_none() && signed_out.login.is_none() && !signed_out.is_admin);
+    }
+
+    #[test]
+    fn stale_refresh_cannot_modify_a_new_session() {
+        let mut file = AccountFile { token: Some("new".into()), ..Default::default() };
+        assert!(!refresh_session(&mut file, "old", Some(&json!({"isAdmin": true}))).is_admin);
+        assert!(refresh_session(&mut file, "old", None).signed_in);
+        assert!(!refresh_session(&mut file, "new", None).signed_in);
+    }
 
     #[test]
     fn callback_code_requires_the_expected_nonce_and_callback_path() {

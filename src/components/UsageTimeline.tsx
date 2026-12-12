@@ -46,8 +46,9 @@ export function UsageTimeline({ period, value, harness }: Props) {
     turns: a.turns + b.turns, inputTokens: a.inputTokens + b.inputTokens,
     outputTokens: a.outputTokens + b.outputTokens, promptTokens: a.promptTokens + b.promptTokens,
     unknownUsageTurns: a.unknownUsageTurns + b.unknownUsageTurns,
+    billedUsd: a.billedUsd + (b.billedUsd ?? 0), billedTurns: a.billedTurns + (b.billedTurns ?? 0),
     cost: a.cost == null || b.estimatedCost == null ? null : a.cost + b.estimatedCost,
-  }), { turns: 0, inputTokens: 0, outputTokens: 0, promptTokens: 0, unknownUsageTurns: 0, cost: 0 as number | null }) : null, [data]);
+  }), { turns: 0, inputTokens: 0, outputTokens: 0, promptTokens: 0, unknownUsageTurns: 0, billedUsd: 0, billedTurns: 0, cost: 0 as number | null }) : null, [data]);
   const max = Math.max(1, ...(data ?? []).map((b) => b.outputTokens));
   const bucketLabel = (b: ModelUsageBucket) => new Date(b.startAtMs).toLocaleDateString(locale(), period === "year" ? { month: "short" } : { day: "numeric" });
   return <section className="usage-timeline" aria-labelledby="usage-timeline-title">
@@ -61,6 +62,7 @@ export function UsageTimeline({ period, value, harness }: Props) {
         <span><strong>{number.format(totals.inputTokens)}</strong> {t.inputTokens}</span>
         <span><strong>{number.format(totals.outputTokens)}</strong> {t.outputTokens}</span>
         <span><strong>{totals.cost == null ? "—" : cost(totals.cost)}</strong> {t.estimatedCost}</span>
+        {totals.billedTurns > 0 && <span><strong>{cost(totals.billedUsd)} USD</strong> {t.billedCost(number.format(totals.billedTurns))}</span>}
       </div>
       {!data.some((b) => b.turns > 0) ? <p className="python-runtime__muted">{t.none}</p> : <div className="usage-timeline__chart" role="list" aria-label={t.chartLabel}>
         {data.map((b) => <div key={b.startAtMs} className="usage-timeline__item" role="listitem" title={t.itemTitle(bucketLabel(b), number.format(b.turns), number.format(b.inputTokens), number.format(b.outputTokens), cost(b.estimatedCost), b.unknownUsageTurns)}>

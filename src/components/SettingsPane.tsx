@@ -1,4 +1,5 @@
 import { AccountSection } from "./AccountSection";
+import { ACCOUNT_CHANGED_EVENT, publishAccount } from "./AccountButton";
 import { SupportSection } from "./SupportSection";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
@@ -32,6 +33,7 @@ import { ClaakySettingsSection } from "./claaky/ClaakySettingsSection";
 import { PythonRuntimeSection } from "./PythonRuntimeSection";
 import { IdeHooksSection } from "./IdeHooksSection";
 import { ModelStatsSection } from "./ModelStatsSection";
+import { UsageSection } from "./UsageSection";
 import { VoiceSettingsSection } from "./VoiceSettingsSection";
 import { EmbeddingSection } from "./EmbeddingSettingsSection";
 import {
@@ -151,6 +153,7 @@ type Section =
   | "python"
   | "hooks"
   | "modelStats"
+  | "usage"
   | "claaky"
   | "voice";
 
@@ -302,6 +305,9 @@ export function SettingsPane({ workspacePath }: Props) {
 
   useEffect(() => {
     api.accountStatus().then(setAccount).catch(() => setAccount(null));
+    const onChanged = (event: Event) => setAccount((event as CustomEvent<AccountStatus>).detail);
+    window.addEventListener(ACCOUNT_CHANGED_EVENT, onChanged);
+    return () => window.removeEventListener(ACCOUNT_CHANGED_EVENT, onChanged);
   }, []);
 
   // Outside callers (e.g. the composer's "Connect a provider" CTA) can jump
@@ -2411,6 +2417,21 @@ export function SettingsPane({ workspacePath }: Props) {
         <button
           type="button"
           className="settings-pane__nav-item"
+          data-active={section === "usage" ? "true" : "false"}
+          onClick={() => setSection("usage")}
+        >
+          <Icon
+            icon="solar:pie-chart-2-linear"
+            width={15}
+            height={15}
+            className="settings-pane__nav-icon"
+          />
+          <span className="settings-pane__nav-label">{t.settings.nav.usage}</span>
+          <span className="settings-pane__nav-count" />
+        </button>
+        <button
+          type="button"
+          className="settings-pane__nav-item"
           data-active={section === "account" ? "true" : "false"}
           onClick={() => setSection("account")}
         >
@@ -2694,8 +2715,10 @@ export function SettingsPane({ workspacePath }: Props) {
           <IdeHooksSection workspacePath={workspacePath} />
         ) : section === "modelStats" ? (
           <ModelStatsSection />
+        ) : section === "usage" ? (
+          <UsageSection />
         ) : section === "account" ? (
-          <AccountSection account={account} onChange={setAccount} />
+          <AccountSection account={account} onChange={publishAccount} />
         ) : section === "support" ? (
           <SupportSection account={account} />
         ) : section === "claaky" ? (

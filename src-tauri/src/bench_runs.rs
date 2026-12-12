@@ -68,6 +68,16 @@ pub(super) struct BenchRunReport {
     started_at_ms: i64,
     outcomes: Vec<TaskOutcome>,
     stopped: bool,
+    /// Tokens × API list price (your price, else the catalog). Upper bound: the corpus
+    /// reports no cache split, so cached input is billed at the full input rate.
+    #[serde(default)]
+    api_cost_usd: Option<f64>,
+}
+
+fn api_cost(state: &DesktopState, provider: &str, model: &str, outcomes: &[TaskOutcome]) -> Option<f64> {
+    let prices = state.store.model_prices().ok()?;
+    let rates = claakecode_app::model_turns::effective_pricing(&prices, provider, model)?.0.rates;
+    Some(outcomes.iter().map(|o| (o.input_tokens as f64 * rates.input + o.output_tokens as f64 * rates.output) / 1_000_000.0).sum())
 }
 
 /// Runs `tasks` x `repetitions` in sequence; stops between tasks (and inside one) on cancel.
@@ -202,7 +212,9 @@ pub(super) async fn start_bench_run(
         "bench",
     )
     .await;
+    let api_cost_usd = api_cost(&state, &input.provider_id, &input.model_id, &outcomes);
     let report = BenchRunReport {
+        api_cost_usd,
         provider: input.provider_id,
         model: input.model_id,
         harness: input.harness,

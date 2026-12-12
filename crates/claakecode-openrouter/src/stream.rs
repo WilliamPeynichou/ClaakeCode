@@ -401,6 +401,7 @@ fn usage_from_body(body: wire::UsageBody) -> Usage {
         reasoning_tokens,
         cache_read_tokens,
         cache_creation_tokens,
+        cost_usd: body.cost.filter(|cost| cost.is_finite() && *cost >= 0.0),
     }
 }
 
