@@ -315,6 +315,8 @@ export function installTauriMock(options: MockOptions) {
     },
     clear_model_stats: () => { statsCleared = true; return null; },
     get_active_benchmark_runs: () => [],
+    get_bench_runs: () => [],
+    get_subscription_quotas: () => [],
     // Desktop companion settings (Settings > Claaky): the backend always returns a full object.
     companion_get_settings: () => ({
       shortcut: "Control+Alt+Space", defaultMode: "ask", allowedModels: [], defaultModel: null, launchAtLogin: false,
