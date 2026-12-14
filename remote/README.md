@@ -6,6 +6,8 @@ The iPhone web app (`app/`) and its Cloudflare Worker (`worker/`). The app has t
 - **Vocal**: an Ask conversation driven by voice, answers read aloud.
 - **Remote**: controls the agent on the Mac. The relay (one Durable Object) only routes end-to-end encrypted frames between the Mac and the phone, and sends Web Push notifications.
 
+A native iPhone app with a Home Screen widget, speaking the same protocol, lives in `ios/` (see `ios/README.md`).
+
 ## Local development
 
 ```sh
