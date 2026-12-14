@@ -18,7 +18,7 @@ xcodegen
 open ClaakeRemote.xcodeproj
 ```
 
-Choisis ton iPhone comme cible, puis Run. Un compte Apple gratuit suffit pour l'installer sur ton propre téléphone, mais il faut alors réinstaller tous les 7 jours. Le groupe d'app (`group.<BUNDLE_PREFIX>`) est créé automatiquement par la signature automatique.
+Choisis ton iPhone comme cible, puis Run. Le widget lit l'appairage de l'app par un groupe d'app (`group.<BUNDLE_PREFIX>`), créé par la signature automatique. Les équipes personnelles gratuites n'ont en général pas droit aux groupes d'app : il faut alors un compte Apple Developer payant. Si Xcode accepte quand même avec un compte gratuit, il faut réinstaller l'app tous les 7 jours.
 
 ## Appairer
 
