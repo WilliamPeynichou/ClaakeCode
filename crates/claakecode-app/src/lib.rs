@@ -3,6 +3,7 @@ pub mod bash;
 #[cfg(not(windows))]
 mod browser_guard;
 pub mod bench;
+pub mod bundled_python;
 pub mod companion;
 pub mod compact;
 pub mod database;

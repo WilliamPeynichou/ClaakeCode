@@ -13,6 +13,8 @@ pub(crate) struct TaffHome {
 
 #[tauri::command]
 pub(crate) async fn taff_home() -> std::result::Result<TaffHome, String> {
+    // The first time takes up to a minute: over before the first command, in most cases.
+    std::thread::spawn(claakecode_app::bundled_python::prepare);
     let root = root()?;
     Ok(TaffHome {
         free_path: spaces::free_space(&root).map_err(error_to_string)?,

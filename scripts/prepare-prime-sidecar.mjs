@@ -76,28 +76,33 @@ function exe(triple) {
 }
 
 /** Tauri's externalBin naming: `<name>-<target triple>[.exe]`. */
-function outputPath(name, triple) {
+export function outputPath(name, triple) {
   return path.join(binariesDir, `${name}-${triple}${exe(triple)}`);
 }
 
-async function ensureUv(triple) {
+// bsdtar reads zips too; on Windows call the system one, Git's GNU tar may come first on PATH.
+export const TAR = process.platform === "win32" ? path.join(process.env.SystemRoot ?? "C:\\Windows", "System32", "tar.exe") : "tar";
+
+export async function downloadAndUnpack(url, sha256, dir) {
+  const response = await fetch(url, { redirect: "follow" });
+  if (!response.ok) throw new Error(`failed to download ${url}: ${response.status}`);
+  const bytes = Buffer.from(await response.arrayBuffer());
+  const digest = createHash("sha256").update(bytes).digest("hex");
+  if (digest !== sha256) throw new Error(`checksum mismatch for ${url}: got ${digest}`);
+  const archive = path.join(dir, path.basename(new URL(url).pathname));
+  await fs.writeFile(archive, bytes);
+  await execFile(TAR, ["-xf", archive, "-C", dir]);
+  await fs.rm(archive);
+}
+
+export async function ensureUv(triple) {
   const out = outputPath("uv", triple);
   if (await isFile(out)) return console.log(`uv already present: ${triple}`);
   // Windows releases are zips with uv.exe at the root; the others are tarballs with a directory.
   const archive = `uv-${triple}.${triple.includes("windows") ? "zip" : "tar.gz"}`;
   const url = `https://github.com/astral-sh/uv/releases/download/${UV_VERSION}/${archive}`;
-  const response = await fetch(url, { redirect: "follow" });
-  if (!response.ok) throw new Error(`failed to download ${url}: ${response.status}`);
-  const bytes = Buffer.from(await response.arrayBuffer());
-  const digest = createHash("sha256").update(bytes).digest("hex");
-  if (digest !== UV_SHA256[triple]) {
-    throw new Error(`uv checksum mismatch for ${triple}: got ${digest}`);
-  }
   const tmp = await fs.mkdtemp(path.join(os.tmpdir(), "claakecode-uv-"));
-  await fs.writeFile(path.join(tmp, archive), bytes);
-  // bsdtar reads zips too; on Windows call the system one, Git's GNU tar may come first on PATH.
-  const tar = process.platform === "win32" ? path.join(process.env.SystemRoot ?? "C:\\Windows", "System32", "tar.exe") : "tar";
-  await execFile(tar, ["-xf", path.join(tmp, archive), "-C", tmp]);
+  await downloadAndUnpack(url, UV_SHA256[triple], tmp);
   const extracted = triple.includes("windows") ? path.join(tmp, "uv.exe") : path.join(tmp, `uv-${triple}`, "uv");
   await fs.copyFile(extracted, out);
   await fs.chmod(out, 0o755);

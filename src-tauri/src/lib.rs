@@ -369,6 +369,7 @@ pub fn run() {
 
             // Install the skills shipped with the app (once per skill, never overwriting).
             if let Ok(resources) = app.path().resource_dir() {
+                claakecode_app::bundled_python::set_resources(&resources);
                 let bundled = resources.join("bundled-skills");
                 std::thread::spawn(move || {
                     match claakecode_app::bundled_skills::seed_bundled_skills(&bundled) {

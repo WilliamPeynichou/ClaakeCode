@@ -57,6 +57,7 @@ notify = "6.1"
 rand = "0.9"
 sha2 = "0.10"
 ring = "0.17"
+ruzstd = "0.9"
 tar = "0.4"
 url = "2.5"
 

@@ -59,7 +59,8 @@ pub fn wrap(workspace_root: &Path, program: &str, args: &[String]) -> (String, V
         let scope = Scope::current(workspace_root);
         let mut wrapped = vec!["-p".to_string(), profile_in(workspace_root, &scope)];
         if let Some(temp) = &scope.confined {
-            wrapped.extend(["/usr/bin/env".to_string(), format!("TMPDIR={}", temp.display())]);
+            let temp = temp.display();
+            wrapped.extend(["/usr/bin/env".to_string(), format!("TMPDIR={temp}"), format!("MPLCONFIGDIR={temp}/matplotlib")]);
         }
         wrapped.push(program.to_string());
         wrapped.extend(args.iter().cloned());
@@ -121,7 +122,7 @@ pub(crate) fn bwrap_args_in(workspace_root: &Path, scope: &Scope, program: &str,
             out.extend(["--tmpfs".to_string(), dir.display().to_string()]);
         }
         out.extend(["--bind".to_string(), confined.temp.display().to_string(), "/tmp".to_string()]);
-        out.extend(["--setenv", "TMPDIR", "/tmp"].map(String::from));
+        out.extend(["--setenv", "TMPDIR", "/tmp", "--setenv", "MPLCONFIGDIR", "/tmp/matplotlib"].map(String::from));
         for dir in &confined.readable {
             let dir = dir.display().to_string();
             out.extend(["--ro-bind".to_string(), dir.clone(), dir]);
@@ -307,6 +308,9 @@ fn own_temp(space: &Path) -> PathBuf {
         .or_insert_with(|| std::env::temp_dir().join(format!("claake-{}", uuid::Uuid::new_v4())));
     // Each time: the system may have cleaned it up since the last command.
     let _ = std::fs::DirBuilder::new().recursive(true).mode(0o700).create(&*folder);
+    if let Some(python) = crate::bundled_python::installed() {
+        python.copy_fonts(&folder.join("matplotlib"));
+    }
     folder.clone()
 }
 
@@ -410,7 +414,12 @@ fn layout(workspace_root: &Path, temps: &[PathBuf], scope: &Scope) -> Layout {
         Confined {
             hidden: existing(HIDDEN_ROOTS.iter().map(PathBuf::from).chain(home.clone()).collect()),
             temp: canonical(temp),
-            readable: existing(home.iter().flat_map(|home| HOME_INTERPRETERS.iter().map(|dir| home.join(dir))).collect()),
+            readable: existing(
+                home.iter()
+                    .flat_map(|home| HOME_INTERPRETERS.iter().map(|dir| home.join(dir)))
+                    .chain(scope.data.iter().map(|data| data.join(crate::bundled_python::FOLDER)))
+                    .collect(),
+            ),
         }
     });
     Layout { writable, hidden, locked_entries, locked_trees, confined }
@@ -762,10 +771,10 @@ mod confined_tests {
     /// A home directory with two Taff projects, a personal folder and an interpreter folder.
     fn home_with_projects() -> (PathBuf, PathBuf, Scope) {
         let home = canonical(&std::env::temp_dir()).join(format!("claakecode-confined-{}", uuid::Uuid::new_v4()));
-        for dir in ["Claake Taff/Projets/A", "Claake Taff/Projets/B", "Documents", ".pyenv/bin", ".cache", "data", "temp"] {
+        for dir in ["Claake Taff/Projets/A", "Claake Taff/Projets/B", "Documents", ".pyenv/bin", ".cache", "data/python/bin", "temp"] {
             std::fs::create_dir_all(home.join(dir)).unwrap();
         }
-        for file in ["Claake Taff/Projets/A/mine.txt", "Claake Taff/Projets/A/.claake.json", "Claake Taff/Projets/B/notes.txt", "Documents/letter.txt", ".pyenv/bin/tool"] {
+        for file in ["Claake Taff/Projets/A/mine.txt", "Claake Taff/Projets/A/.claake.json", "Claake Taff/Projets/B/notes.txt", "Documents/letter.txt", ".pyenv/bin/tool", "data/python/bin/tool", "data/notes.txt"] {
             std::fs::write(home.join(file), "content").unwrap();
         }
         let scope = Scope {
@@ -817,6 +826,7 @@ mod confined_tests {
             "file=$(mktemp) && echo x > \"$file\" && cat \"$file\"".to_string(),
             "python3 -c 'import tempfile; tempfile.NamedTemporaryFile().write(b\"x\")'".to_string(),
             format!("cat '{}'", home.join(".pyenv/bin/tool").display()),
+            format!("cat '{}'", home.join("data/python/bin/tool").display()),
         ] {
             assert_eq!(ok(&script), Some(true), "{script}");
         }
@@ -832,6 +842,7 @@ mod confined_tests {
             "cat ../B/notes.txt".to_string(),
             "cat link/letter.txt".to_string(),
             format!("cat '{}'", letter.display()),
+            format!("cat '{}'", home.join("data/notes.txt").display()),
             format!("rm -f hard.txt; ln '{}' hard.txt && cat hard.txt", letter.display()),
             format!("test -n \"$(ls -A '{}')\"", other.display()),
             format!("cat '{}'", shared.display()),
@@ -844,6 +855,7 @@ mod confined_tests {
         assert_eq!(ok(&format!("echo x > '{0}/notes.txt' && test -s '{0}/notes.txt'", other.display())), Some(false));
         assert_eq!(std::fs::read_to_string(other.join("notes.txt")).unwrap(), "content");
         assert_eq!(ok("rm .claake.json || echo x > .claake.json || mv .claake.json x"), Some(false));
+        assert_eq!(ok(&format!("echo x > '{}'", home.join("data/python/bin/tool").display())), Some(false));
         ok(&format!("kill {}", program.id()));
         std::thread::sleep(std::time::Duration::from_millis(200));
         assert!(program.try_wait().unwrap().is_none(), "a program outside of the sandbox was stopped");

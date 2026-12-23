@@ -314,12 +314,17 @@ impl BashTool {
         max_lifetime: Duration,
         before: WorkspaceSnapshot,
     ) -> Result<BashSession> {
+        let python = crate::bundled_python::for_shell(&self.workspace_root).await;
+        let command = python.map_or(command.clone(), |python| python.first_in(&command));
+        let env = python.map(|python| python.env()).unwrap_or_default();
+
         #[cfg(windows)]
         {
             let shell_program = crate::powershell::ensure_powershell_7_executable().await?;
             return spawn_windows_piped_session(
                 shell_program,
                 command,
+                env,
                 cwd,
                 max_lifetime,
                 before,
@@ -346,6 +351,9 @@ impl BashTool {
             builder.env("PAGER", "cat");
             builder.env("GIT_PAGER", "cat");
             builder.env("GH_PAGER", "cat");
+            for (name, value) in env {
+                builder.env(name, value);
+            }
 
             let mut child = pair.slave.spawn_command(builder).with_context(|| {
                 format!("unable to spawn {}", ShellKind::current().display_name())
@@ -533,6 +541,7 @@ fn encode_powershell_command(command: &str) -> String {
 fn spawn_windows_piped_session(
     shell_program: PathBuf,
     command: String,
+    env: Vec<(&'static str, std::ffi::OsString)>,
     cwd: PathBuf,
     max_lifetime: Duration,
     before: WorkspaceSnapshot,
@@ -553,6 +562,7 @@ fn spawn_windows_piped_session(
         .env("GIT_PAGER", "cat")
         .env("GH_PAGER", "cat")
         .env("POWERSHELL_TELEMETRY_OPTOUT", "1")
+        .envs(env)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())

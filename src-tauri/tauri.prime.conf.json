@@ -7,7 +7,8 @@
       "binaries/uv"
     ],
     "resources": {
-      "prime/": "prime/"
+      "prime/": "prime/",
+      "python/": "python/"
     }
   }
 }

@@ -22,6 +22,7 @@
 /src-tauri/binaries/prime-agent-*
 /src-tauri/binaries/uv-*
 /src-tauri/prime/
+/src-tauri/python/
 /.e2e/
 /target
 .vercel

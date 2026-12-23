@@ -17,6 +17,9 @@ use crate::{
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(30);
 const MAX_TIMEOUT: Duration = Duration::from_secs(120);
 const MAX_OUTPUT_BYTES: usize = 200_000;
+/// Without it, a black window opens for a moment.
+#[cfg(windows)]
+pub(crate) const CREATE_NO_WINDOW: u32 = 0x08000000;
 
 #[derive(Debug, Deserialize)]
 struct PythonInput {
@@ -69,16 +72,24 @@ impl PythonTool {
             Ok(path) => path,
             Err(err) => return ToolRunResult::err(err, Vec::new()),
         };
-        let executable = if cfg!(windows) { "python" } else { "python3" };
+        let bundled = crate::bundled_python::for_code(&self.workspace_root).await;
+        let executable = match bundled {
+            Some(python) => python.program().display().to_string(),
+            None if cfg!(windows) => "python".to_string(),
+            None => "python3".to_string(),
+        };
         let before = snapshot_workspace(&self.workspace_root);
         let duration = parsed
             .timeout_secs
             .map(Duration::from_secs)
             .unwrap_or(DEFAULT_TIMEOUT)
             .min(MAX_TIMEOUT);
-        let (program, args) = crate::sandbox::wrap(&self.workspace_root, executable, &["-".into()]);
+        let (program, args) = crate::sandbox::wrap(&self.workspace_root, &executable, &["-".into()]);
         let mut command = Command::new(program);
         command.args(args).current_dir(cwd).kill_on_drop(true);
+        command.envs(bundled.map(|python| python.env()).unwrap_or_default());
+        #[cfg(windows)]
+        command.creation_flags(CREATE_NO_WINDOW);
         command.stdin(std::process::Stdio::piped());
         command.stdout(std::process::Stdio::piped());
         command.stderr(std::process::Stdio::piped());

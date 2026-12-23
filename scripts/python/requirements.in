@@ -1,0 +1,10 @@
+# Python packages of the Taff commands. After a change, from this folder:
+# uv pip compile --universal --python-version 3.13 --generate-hashes --no-annotate requirements.in -o requirements.txt
+matplotlib
+openpyxl
+pandas
+pillow
+pypdf
+python-calamine
+python-docx
+python-pptx

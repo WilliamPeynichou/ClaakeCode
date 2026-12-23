@@ -243,6 +243,13 @@ jobs:
             src-tauri/binaries/uv-*
           key: prime-sidecar-${{ matrix.platform.name }}-${{ hashFiles('scripts/prepare-prime-sidecar.mjs') }}
 
+      - name: Cache the bundled Python
+        if: matrix.platform.bundle_prime == '1'
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: src-tauri/python
+          key: python-${{ matrix.platform.name }}-${{ hashFiles('scripts/prepare-python.mjs', 'scripts/python/requirements.txt') }}
+
       # tauri-action copies `releaseBody` into the `notes` field of latest.json, which the in-app update dialog shows.
       - name: Load release notes
         shell: bash
