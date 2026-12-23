@@ -1,0 +1,15 @@
+{
+  "id": "long-audit",
+  "prompt": "Check every manifest of services/ against policy.md. Write violations.csv: one line \"service,rule\" for each rule that a service breaks, sorted, with no header, for example web-api-cache,R03. Do not change the manifests.",
+  "tags": [
+    "long",
+    "reading",
+    "multi-file"
+  ],
+  "guard": {
+    "type": "command",
+    "run": "python3 -c \"import hashlib; a='\\n'.join(sorted(set(open('violations.csv').read().split()))); raise SystemExit(hashlib.sha256(a.encode()).hexdigest()[:20]!='10713a1c766f11474204')\"",
+    "timeoutSecs": 300
+  },
+  "maxToolRounds": 150
+}

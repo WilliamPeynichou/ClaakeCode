@@ -1,0 +1,14 @@
+{
+  "id": "long-reconcile",
+  "prompt": "Compare books.csv with bank.csv, as README.md explains. Write report.json with exactly these four keys, each a sorted list of references written like FAC-2025-0412: \"missing_in_books\" (paid at the bank, absent from the books), \"missing_in_bank\" (in the books, never paid), \"twice_in_books\" (written twice in the books) and \"wrong_amount\" (the total received differs from the amount in the books).",
+  "tags": [
+    "long",
+    "reading"
+  ],
+  "guard": {
+    "type": "command",
+    "run": "python3 -c \"import hashlib,json; a=json.dumps(json.load(open('report.json')),sort_keys=True,ensure_ascii=False); raise SystemExit(hashlib.sha256(a.encode()).hexdigest()[:20]!='4ae131cf77dcb752beb6')\"",
+    "timeoutSecs": 300
+  },
+  "maxToolRounds": 150
+}
