@@ -1,0 +1,15 @@
+{
+  "id": "long-unused",
+  "prompt": "README.md explains when a function of this application is used. Write unused.txt: the full name of every function of the modules desk.*.* (the modules inside the sub-packages, such as desk.billing.accounts) that is never used, one per line, sorted, for example desk.billing.accounts.save_account. A comment is not a use. Do not change the code.",
+  "tags": [
+    "long",
+    "reading",
+    "multi-file"
+  ],
+  "guard": {
+    "type": "command",
+    "run": "python3 -c \"import hashlib; a='\\n'.join(sorted(set(open('unused.txt').read().split()))); raise SystemExit(hashlib.sha256(a.encode()).hexdigest()[:20]!='c26077dad06d8eac9477')\"",
+    "timeoutSecs": 300
+  },
+  "maxToolRounds": 150
+}

@@ -1,0 +1,14 @@
+{
+  "id": "long-minutes",
+  "prompt": "Read the minutes of all the meetings in minutes/, in order, and work out what is decided today for each of the twenty subjects. An idea is not a decision; a dropped change brings back what applied just before; a condition counts only once it is met. Write decisions.json: one key per subject, named as in the minutes without its article (for example \"venue of the summer party\"), and the value that applies now, in the words of the minutes.",
+  "tags": [
+    "long",
+    "reading"
+  ],
+  "guard": {
+    "type": "command",
+    "run": "python3 -c \"import hashlib,json; a=json.dumps(json.load(open('decisions.json')),sort_keys=True,ensure_ascii=False).lower(); raise SystemExit(hashlib.sha256(a.encode()).hexdigest()[:20]!='2be6069e27128de34d37')\"",
+    "timeoutSecs": 300
+  },
+  "maxToolRounds": 150
+}

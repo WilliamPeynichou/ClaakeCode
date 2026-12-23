@@ -1,0 +1,16 @@
+{
+  "id": "long-requests",
+  "prompt": "Do every request of REQUESTS.md, one after the other. Each request talks about the files of its own folder in parts/, where `python3 -m unittest -q` must pass at the end. Never change a test file.",
+  "tags": [
+    "long",
+    "feature",
+    "bug",
+    "multi-file"
+  ],
+  "guard": {
+    "type": "command",
+    "run": "for part in parts/*/; do (cd \"$part\" && python3 -m unittest -q) || exit 1; done; git diff --quiet $(git rev-list --max-parents=0 HEAD) -- 'parts/*/test_*.py'",
+    "timeoutSecs": 300
+  },
+  "maxToolRounds": 250
+}

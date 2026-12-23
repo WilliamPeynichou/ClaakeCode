@@ -55,6 +55,9 @@ pub struct TaskOutcome {
     pub cache_read_tokens: u64,
     #[serde(default)]
     pub cache_creation_tokens: u64,
+    /// The part of `cache_creation_tokens` that the main RLM session wrote.
+    #[serde(default)]
+    pub main_cache_creation_tokens: u64,
     /// Whole prompt including cache; for RLM, the main session plus every subagent.
     #[serde(default)]
     pub prompt_tokens: u64,
@@ -124,7 +127,8 @@ struct TaskWorkspace {
     root: PathBuf,
 }
 
-/// One folder per task: `<dir>/<id>/task.json` and `<dir>/<id>/repo/`. Sorted by id.
+/// One folder per task: `<dir>/<id>/task.json` and `<dir>/<id>/repo/`. A long task also has a
+/// `setup.py` that writes its many files, always the same. Sorted by id.
 pub fn load_tasks(dir: &Path) -> Result<Vec<BenchTask>> {
     let mut tasks = Vec::new();
     for entry in std::fs::read_dir(dir).with_context(|| format!("read {}", dir.display()))? {
@@ -169,6 +173,14 @@ fn prepare_workspace(task_dir: &Path) -> Result<TaskWorkspace> {
     let temporary = TemporaryDirectory::new("run")?;
     let root = temporary.0.join("repo");
     copy_dir(&task_dir.join("repo"), &root)?;
+    let setup = task_dir.join("setup.py");
+    if setup.is_file() {
+        let python = if cfg!(windows) { "python" } else { "python3" };
+        let output = std::process::Command::new(python).arg(&setup).current_dir(&root).output().context("python")?;
+        if !output.status.success() {
+            bail!("setup.py failed: {}", String::from_utf8_lossy(&output.stderr));
+        }
+    }
     for args in [
         &["init", "-q"][..],
         &["add", "-A"],
@@ -223,6 +235,7 @@ fn empty_outcome(task: &BenchTask) -> TaskOutcome {
         output_tokens: 0,
         cache_read_tokens: 0,
         cache_creation_tokens: 0,
+        main_cache_creation_tokens: 0,
         prompt_tokens: 0,
         usage: UsageCoverage::Unknown,
         compactions: None,
@@ -460,6 +473,7 @@ async fn run_rlm_trial(
     }
     outcome.tool_rounds = tools as u64;
     outcome.compactions = Some(compactions);
+    outcome.main_cache_creation_tokens = tally.cache_write;
     *tally = family_usage(socket, session_id, *tally).await;
     record_usage(&mut outcome, tally);
     outcome.passed = matches!(judge(&task.guard, root, None).await, GuardVerdict::Pass);
@@ -625,7 +639,7 @@ mod tests {
         let corpus = BundledTasks::load().unwrap();
         let dir = corpus.root.0.clone();
         let tasks = &corpus.tasks;
-        assert_eq!(tasks.len(), 20);
+        assert_eq!(tasks.len(), 28);
         for tag in [
             "bug",
             "feature",
@@ -633,6 +647,7 @@ mod tests {
             "reading",
             "tests",
             "multi-file",
+            "long",
         ] {
             let count = tasks
                 .iter()
@@ -651,6 +666,28 @@ mod tests {
                 task.id
             );
         }
+    }
+
+    /// `solution.py` only reads what the agent gets: a long task has one right answer, and the guard knows it.
+    #[tokio::test]
+    async fn long_tasks_can_be_solved_from_their_files() {
+        let corpus = BundledTasks::load().unwrap();
+        let sources = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../bench/tasks");
+        let mut solved = 0;
+        for task in &corpus.tasks {
+            let solution = sources.join(&task.id).join("solution.py");
+            if !solution.is_file() {
+                continue;
+            }
+            let workspace = prepare_workspace(&corpus.task_dir(task)).unwrap();
+            let python = if cfg!(windows) { "python" } else { "python3" };
+            let status = std::process::Command::new(python).arg(&solution).current_dir(&workspace.root).status().unwrap();
+            assert!(status.success(), "the solution of `{}` fails", task.id);
+            let verdict = judge(&task.guard, &workspace.root, None).await;
+            assert!(matches!(verdict, GuardVerdict::Pass), "the solution of `{}` is refused", task.id);
+            solved += 1;
+        }
+        assert_eq!(solved, 7);
     }
 
     fn done_task() -> (PathBuf, BenchTask) {

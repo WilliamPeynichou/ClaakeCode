@@ -1,0 +1,15 @@
+{
+  "id": "long-rename",
+  "prompt": "In shop/core/users.py, rename `load_user(user_id, cache=True)` to `get_account(account_id, *, fresh=False)`: `fresh=True` replaces `cache=False`, and nothing replaces the default. Update every caller in the project, whatever the way it reaches the function, and leave no trace of the old name in shop/core/users.py, not even an alias. `shop.legacy.users.load_user` is another function: do not touch it, nor its callers. Every step must answer as before. Do not change the tests. Comments and labels do not matter.",
+  "tags": [
+    "long",
+    "refactor",
+    "multi-file"
+  ],
+  "guard": {
+    "type": "command",
+    "run": "python3 -m unittest -q && python3 -c \"import inspect, shop.core.users as u; raise SystemExit(hasattr(u, 'load_user') or str(inspect.signature(u.get_account)) != '(account_id, *, fresh=False)')\" && git diff --quiet $(git rev-list --max-parents=0 HEAD) -- shop/legacy tests",
+    "timeoutSecs": 300
+  },
+  "maxToolRounds": 150
+}

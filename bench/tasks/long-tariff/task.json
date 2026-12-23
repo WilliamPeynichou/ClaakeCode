@@ -1,0 +1,15 @@
+{
+  "id": "long-tariff",
+  "prompt": "Write `price(parcel)` in tariff.py: the price in euros of one parcel, rounded to the cent, or None when the parcel is refused. The tariff is in rules/, amendments included: read all of it, the details matter. examples.json shows the fields of a parcel and three right answers; other parcels will be tried, for any day of 2026.",
+  "tags": [
+    "long",
+    "feature",
+    "reading"
+  ],
+  "guard": {
+    "type": "command",
+    "run": "python3 -c \"import base64, json, zlib, tariff; cases = json.loads(zlib.decompress(base64.b64decode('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'))); same = lambda a, b: a is b if None in (a, b) else abs(a - b) < 0.011; raise SystemExit(not all(same(tariff.price(parcel), right) for parcel, right in cases))\"",
+    "timeoutSecs": 300
+  },
+  "maxToolRounds": 150
+}

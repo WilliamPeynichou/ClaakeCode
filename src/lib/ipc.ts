@@ -194,10 +194,24 @@ export type BenchTaskOutcome = { taskId: string; passed: boolean; compactions: n
 export type BenchRunReport = {
   provider: string; model: string; harness: BenchHarness; engine: BenchEngine; tags: string[]; startedAtMs: number;
   outcomes: BenchTaskOutcome[]; stopped: boolean;
-  /** Upper bound at API list price (no cache split in the agent bench). */
+  /** Runs that this side needs for a whole duel, and how many of them for one task. 0 in old reports. */
+  planned: number;
+  repetitions: number;
+  /** Used share of the five-hour window that ended the duel before its last pair. */
+  pausedAtPercent: number | null;
+  /** At API list price, cache included. */
   apiCostUsd: number | null;
 };
-export type BenchRunProgress = { harness: BenchHarness; label: string; completed: number; total: number; outcome: BenchTaskOutcome };
+export type BenchDuelProgress = { side: 0 | 1; total: number; outcome: BenchTaskOutcome };
+export type BenchDuelInput = {
+  providerId: string; modelId: string; tags: string[]; repetitions: number;
+  /** Baseline first. */
+  arms: { harness: BenchHarness; engine: BenchEngine }[];
+  /** No new pair starts once this share of the five-hour window is used. */
+  stopAtPercent: number | null;
+  /** `startedAtMs` of the baseline report of an unfinished duel to go on with. */
+  resume: number | null;
+};
 
 export type StartBenchmarkInput = { providerId: string; modelId: string; budgetUsd: number; maxOutputTokens: number; repetitions: number; confirmed: boolean };
 export type BenchmarkRun = { runId: string; provider: string; model: string; suiteVersion: string; startedAtMs: number; finishedAtMs: number | null; status: string; completedCases: number; totalCases: number; inputTokens: number; outputTokens: number; estimatedCost: number; medianTtftMs: number | null; medianOutputTokensPerSecond: number | null; verifiedChecks: number; error: string | null; billedCostUsd?: number; billedCases?: number; cases?: BenchmarkCaseResult[] };
@@ -217,8 +231,8 @@ export const api = {
   getModelUsageSeries(input: ModelUsageSeriesInput) {
     return invoke<ModelUsageBucket[]>("get_model_usage_series", { input });
   },
-  startBenchRun(input: { providerId: string; modelId: string; tags: string[]; repetitions: number; harness: BenchHarness; engine?: BenchEngine }) {
-    return invoke<BenchRunReport>("start_bench_run", { input });
+  startBenchDuel(input: BenchDuelInput) {
+    return invoke<[BenchRunReport, BenchRunReport]>("start_bench_duel", { input });
   },
   compareBenchRuns(first: BenchRunReport, second: BenchRunReport) { return invoke<BenchComparison>("compare_bench_runs", { first, second }); },
   getCompactionReasoning() { return invoke<ReasoningSetting>("get_compaction_reasoning"); },

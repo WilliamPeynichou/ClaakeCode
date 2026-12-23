@@ -1,0 +1,14 @@
+{
+  "id": "long-incident",
+  "prompt": "The files in logs/ hold one day of our services; README.md explains them. A release started that day refused some orders until it was taken back. Find it, and write answer.json with exactly these four keys: \"release\" (the version that caused it, as written in the logs), \"first_trace\" (trace of the first real order it refused), \"affected_users\" (how many different users had at least one order refused by it) and \"lost_orders\" (how many of the orders it refused were never taken, not even when sent again; an order sent several times counts once). Refusals with another cause, and the tests of our own team, do not count.",
+  "tags": [
+    "long",
+    "reading"
+  ],
+  "guard": {
+    "type": "command",
+    "run": "python3 -c \"import hashlib,json; a=json.dumps(json.load(open('answer.json')),sort_keys=True,ensure_ascii=False); raise SystemExit(hashlib.sha256(a.encode()).hexdigest()[:20]!='cc76501ca87f17aeeb67')\"",
+    "timeoutSecs": 300
+  },
+  "maxToolRounds": 150
+}

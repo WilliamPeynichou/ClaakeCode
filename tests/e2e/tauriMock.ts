@@ -35,6 +35,8 @@ export type MockOptions = {
   seedLessons?: boolean;
   /** Two finished bench runs of the reasoning comparison. */
   benchRuns?: boolean;
+  /** A classic against RLM duel on the long tasks, paused by the five-hour gauge after three comparisons out of eight. */
+  pausedDuel?: boolean;
   /** Verdict the bench comparison returns for those two runs (default: noConclusion). */
   benchVerdict?: "better" | "worse" | "noConclusion" | "noCompaction" | "incomplete";
   /** Party state at start; inactive on "github.com/acme/app" with no invites or friends by default. */
@@ -536,7 +538,14 @@ export function installTauriMock(options: MockOptions) {
     list_verified_turns: ({ conversationId }) => verifiedTurns[conversationId] ?? [],
     clear_model_stats: () => { statsCleared = true; return null; },
     get_active_benchmark_runs: () => [],
-    get_bench_runs: () => (options.benchRuns ? [
+    start_bench_duel: () => [],
+    get_bench_runs: () => (options.pausedDuel ? (["classic", "rlm"] as const).map((harness, side) => ({
+      provider: "anthropic", model: "claude-sonnet-5-5", harness, engine: "standard", tags: ["long"], startedAtMs: 1797000000000 + side,
+      planned: 8, repetitions: 1, pausedAtPercent: 52.4, stopped: false, apiCostUsd: side ? 2.1 : 3.4,
+      outcomes: ["long-audit", "long-incident", "long-minutes"].map((taskId, i) => ({ taskId, passed: side === 1 || i > 0, compactions: side ? 0 : null,
+        toolRounds: 20, inputTokens: 9000, outputTokens: 5000, cacheReadTokens: 200000, cacheCreationTokens: 30000, mainCacheCreationTokens: 0,
+        promptTokens: 239000, usage: "complete", durationMs: 90000 + side * 20000, error: null })),
+    })) : options.benchRuns ? [
       { engine: "earlyDropReasoning", startedAtMs: 1797000600000, input: 31000, passed: [true, true, true, false], compactions: 2 },
       { engine: "earlyKeepReasoning", startedAtMs: 1797000000000, input: 52000, passed: [true, true, true, false], compactions: 2 },
     ].map((run) => ({

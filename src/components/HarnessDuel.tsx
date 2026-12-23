@@ -1,6 +1,6 @@
 import { listen } from "@tauri-apps/api/event";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
-import { api, type BenchComparison, type BenchRunProgress, type BenchRunReport, type BenchTaskOutcome, type MeasuredModelStats } from "../lib/ipc";
+import { api, type BenchComparison, type BenchDuelInput, type BenchDuelProgress, type BenchRunReport, type BenchTaskOutcome, type MeasuredModelStats } from "../lib/ipc";
 import { useT } from "../lib/i18n";
 import { ARMS, duels, type Duel, type Mode } from "../lib/duelPairs";
 import { AutoTune } from "./AutoTune";
@@ -9,39 +9,34 @@ import { compact, percent, usd } from "../lib/usageFormat";
 import "../styles/harness-duel.css";
 
 /** Tags of the bundled agent-bench corpus (bench/tasks/<id>/task.json). */
-const TAGS = ["bug", "feature", "refactor", "multi-file", "tests", "reading"] as const;
+const TAGS = ["long", "bug", "feature", "refactor", "multi-file", "tests", "reading"] as const;
+
+/** Used share of the five-hour window after which no new comparison starts. */
+const LIMITS = [30, 50, 70, 90] as const;
 
 /** Colour slot of a side: the baseline uses the "classic" colour, the other side the "rlm" one. */
 const SLOTS = ["classic", "rlm"] as const;
 
 // ---- live duel, kept outside React so it survives leaving the settings page ----
-type Live = { label: string; mode: Mode; phase: 0 | 1 | "done"; total: number; outcomes: [BenchTaskOutcome[], BenchTaskOutcome[]]; error: string | null; stopping: boolean };
+type Live = { label: string; mode: Mode; running: boolean; total: number; outcomes: [BenchTaskOutcome[], BenchTaskOutcome[]]; error: string | null; stopping: boolean };
 let live: Live | null = null;
 const subs = new Set<() => void>();
 const emit = (next: Live | null) => { live = next; subs.forEach((s) => s()); };
 let listening = false;
 
-async function runDuel(mode: Mode, providerId: string, modelId: string, tags: string[], repetitions: number) {
+async function runDuel(mode: Mode, input: Omit<BenchDuelInput, "arms">, done: Live["outcomes"] = [[], []]) {
   if (!listening) {
     listening = true;
-    await listen<BenchRunProgress>("bench-run-progress", ({ payload }) => {
-      if (!live || payload.label !== "bench" || live.phase === "done") return;
+    await listen<BenchDuelProgress>("bench-duel-progress", ({ payload }) => {
+      if (!live?.running) return;
       const outcomes: Live["outcomes"] = [live.outcomes[0], live.outcomes[1]];
-      outcomes[live.phase] = [...outcomes[live.phase], payload.outcome];
+      outcomes[payload.side] = [...outcomes[payload.side], payload.outcome];
       emit({ ...live, total: payload.total, outcomes });
     });
   }
-  emit({ label: `${providerId}/${modelId}`, mode, phase: 0, total: 0, outcomes: [[], []], error: null, stopping: false });
-  try {
-    for (const [index, { harness, engine }] of ARMS[mode].entries()) {
-      if (live?.stopping) break;
-      emit({ ...live!, phase: index as 0 | 1 });
-      await api.startBenchRun({ providerId, modelId, tags, repetitions, harness, engine });
-    }
-    emit({ ...live!, phase: "done" });
-  } catch (err) {
-    emit({ ...live!, phase: "done", error: String(err) });
-  }
+  emit({ label: `${input.providerId}/${input.modelId}`, mode, running: true, total: 0, outcomes: done, error: null, stopping: false });
+  const failed = await api.startBenchDuel({ ...input, arms: ARMS[mode] }).then(() => null, String);
+  emit({ ...live!, running: false, error: failed });
 }
 
 function useLive() {
@@ -217,16 +212,31 @@ function FieldComparison({ rows }: { rows: MeasuredModelStats[] }) {
 function LiveLanes({ state }: { state: Live }) {
   const t = useT().sections.duel;
   const names = state.mode === "engines" ? [t.classic, "RLM"] : [t.keepReasoning, t.dropReasoning];
+  const [a, b] = state.outcomes.map((side) => side.length);
+  // Both sides play each task, and the one that starts changes every time.
+  const playing = a === b ? a % 2 : a < b ? 0 : 1;
   return <div className="duel-live" role="status">
-    <p>{state.phase === "done" ? (state.error ? state.error : t.liveDone) : t.livePhase(names[state.phase], state.label)}</p>
-    {SLOTS.map((slot, h) => <div key={slot} className="duel-lane" data-h={slot} data-active={state.phase === h}>
+    <p>{state.running ? t.livePhase(state.label) : state.error}</p>
+    {SLOTS.map((slot, h) => <div key={slot} className="duel-lane" data-h={slot} data-active={state.running && playing === h}>
       <span>{names[h]}</span>
       <div>{Array.from({ length: Math.max(state.total, state.outcomes[h].length) }, (_, i) => {
         const o = state.outcomes[h][i];
-        return <i key={i} data-state={!o ? (state.phase === h && i === state.outcomes[h].length ? "running" : "todo") : o.error ? "error" : o.passed ? "pass" : "fail"} title={o?.taskId} />;
+        return <i key={i} data-state={!o ? (state.running && playing === h && i === state.outcomes[h].length ? "running" : "todo") : o.error ? "error" : o.passed ? "pass" : "fail"} title={o?.taskId} />;
       })}</div>
     </div>)}
-    {state.phase !== "done" && <button type="button" className="settings-pane__btn" onClick={() => { emit({ ...state, stopping: true }); void api.stopBenchRun(); }}>{t.stop}</button>}
+    {state.running && <button type="button" className="settings-pane__btn" onClick={() => { emit({ ...state, stopping: true }); void api.stopBenchRun(); }}>{t.stop}</button>}
+  </div>;
+}
+
+/** A duel that ended early still compares whole pairs, and can go on later. */
+function Unfinished({ duel, disabled, onResume }: { duel: Duel; disabled: boolean; onResume: () => void }) {
+  const t = useT().sections.duel;
+  const { planned, pausedAtPercent } = duel.first;
+  const whole = Math.min(...[duel.first, duel.second].map((r) => r.outcomes.filter((o) => !o.error).length));
+  if (whole >= planned) return null;
+  return <div className="duel-live" role="status">
+    <p>{t.unfinished(whole, planned, pausedAtPercent == null ? null : Math.round(pausedAtPercent))}</p>
+    <button type="button" className="settings-pane__btn" disabled={disabled} onClick={onResume}>{t.resume}</button>
   </div>;
 }
 
@@ -238,12 +248,13 @@ export function HarnessDuel({ measured }: { measured: MeasuredModelStats[] }) {
   const [model, setModel] = useState(MODELS[0]?.value ?? "");
   const [tags, setTags] = useState<string[]>(["bug"]);
   const [reps, setReps] = useState(1);
+  const [limit, setLimit] = useState<number | null>(50);
   const [confirm, setConfirm] = useState(false);
   const [pick, setPick] = useState(0);
   const [mode, setMode] = useState<Mode>("engines");
   const [taskCount, setTaskCount] = useState(0);
-  const running = state != null && state.phase !== "done";
-  useEffect(() => { void api.getBenchRuns().then(setRuns).catch(() => setRuns([])); }, [state?.phase]);
+  const running = state?.running ?? false;
+  useEffect(() => { void api.getBenchRuns().then(setRuns).catch(() => setRuns([])); }, [running]);
   useEffect(() => { void api.countBenchTasks(tags).then(setTaskCount).catch(() => setTaskCount(0)); }, [tags]);
   const list = useMemo(() => duels(runs, mode), [runs, mode]);
   const current = list[Math.min(pick, list.length - 1)];
@@ -251,7 +262,13 @@ export function HarnessDuel({ measured }: { measured: MeasuredModelStats[] }) {
   const launch = () => {
     const [provider, ...rest] = model.split(":");
     setConfirm(false); setPick(0);
-    void runDuel(mode, provider, rest.join(":"), tags, reps);
+    void runDuel(mode, { providerId: provider, modelId: rest.join(":"), tags, repetitions: reps, stopAtPercent: limit, resume: null });
+  };
+  const resume = ({ first, second }: Duel) => {
+    const whole = Math.min(...[first, second].map((r) => r.outcomes.filter((o) => !o.error).length));
+    void runDuel(mode, {
+      providerId: first.provider, modelId: first.model, tags: first.tags, repetitions: first.repetitions, stopAtPercent: limit, resume: first.startedAtMs,
+    }, [first.outcomes.slice(0, whole), second.outcomes.slice(0, whole)]);
   };
   return <section className="md duel" aria-labelledby="duel-title">
     <h2 id="duel-title" className="md__title">{t.title}</h2>
@@ -264,14 +281,17 @@ export function HarnessDuel({ measured }: { measured: MeasuredModelStats[] }) {
       <div className="duel-tags" role="group" aria-label={t.tags}>{TAGS.map((tag) => <button key={tag} type="button" aria-pressed={tags.includes(tag)} disabled={running}
         onClick={() => setTags((s) => (s.includes(tag) ? s.filter((x) => x !== tag) : [...s, tag]))}>{t.tagLabels[tag]}</button>)}</div>
       <label>{t.repetitions}<input type="number" min={1} max={5} value={reps} disabled={running} onChange={(e) => setReps(Math.min(5, Math.max(1, Number(e.target.value) || 1)))} /></label>
+      <label>{t.limit}<select value={limit ?? ""} onChange={(e) => setLimit(e.target.value ? Number(e.target.value) : null)} disabled={running}>
+        {LIMITS.map((percent) => <option key={percent} value={percent}>{percent} %</option>)}<option value="">{t.noLimit}</option></select></label>
       <label className="duel-confirm"><input type="checkbox" checked={confirm} disabled={running} onChange={(e) => setConfirm(e.target.checked)} />{t.confirm(agentRuns)}</label>
       <button type="button" className="duel-go" disabled={running || !confirm || !tags.length || !model || !agentRuns} onClick={launch}>{t.launch}</button>
       <p className="python-runtime__muted" data-testid="duel-runs">{t.runsNotice(agentRuns, taskCount, reps, ARMS[mode].length)}</p>
     </div>
-    {state && <LiveLanes state={state} />}
+    {state && (state.running || state.error) && <LiveLanes state={state} />}
     {current ? <>
       {list.length > 1 && <label className="duel-pick">{t.history}<select value={pick} onChange={(e) => setPick(Number(e.target.value))}>{list.map((d, i) => <option key={d.second.startedAtMs} value={i}>{new Date(d.second.startedAtMs).toLocaleString()} · {d.second.model} · {d.second.tags.join(", ")}</option>)}</select></label>}
       <p className="duel-sub">{current.second.provider}/{current.second.model} · {current.second.tags.map((x) => t.tagLabels[x as (typeof TAGS)[number]] ?? x).join(", ")}</p>
+      <Unfinished duel={current} disabled={running} onResume={() => resume(current)} />
       <DuelView key={current.second.startedAtMs} duel={current} />
     </> : !state && <p className="python-runtime__muted">{t.empty}</p>}
     <AutoTune runs={runs} />
