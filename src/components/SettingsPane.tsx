@@ -1,7 +1,7 @@
 import { AccountSection } from "./AccountSection";
 import { ACCOUNT_CHANGED_EVENT, publishAccount } from "./AccountButton";
 import { SupportSection } from "./SupportSection";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import Editor, { type OnMount } from "@monaco-editor/react";
 import { Icon } from "@iconify/react";
@@ -133,6 +133,7 @@ const BACKEND_DATABASE_ACTIVITY_CHANGED_EVENT = "database-activity-changed";
 
 type Props = {
   workspacePath: string;
+  simple?: SimpleSettings;
 };
 
 type Section =
@@ -156,9 +157,17 @@ type Section =
   | "claaky"
   | "voice";
 
-export function SettingsPane({ workspacePath }: Props) {
+/** The few settings shown in Claake Taff, with its own words. */
+export type SimpleSettings = {
+  labels: Partial<Record<Section, string>>;
+  about: string;
+  providers: Record<"title" | "subtitle" | "claude" | "chatgpt" | "gemini" | "others", string>;
+  usage: ReactNode;
+};
+
+export function SettingsPane({ workspacePath, simple }: Props) {
   const t = useT();
-  const [section, setSection] = useState<Section>("about");
+  const [section, setSection] = useState<Section>(simple ? "providers" : "about");
   const [settings, setSettings] = useState<McpSettings>(EMPTY_SETTINGS);
   const [savedJson, setSavedJson] = useState("");
   const [jsonText, setJsonText] = useState("");
@@ -2032,300 +2041,76 @@ export function SettingsPane({ workspacePath }: Props) {
     saveAndDetectRef.current = saveAndDetect;
   }, [saveAndDetect]);
 
+  const nav = t.settings.nav;
+  const all: { id: Section; icon: string | null; label: string; count?: number | string; title?: string }[] = [
+    { id: "about", icon: "solar:info-circle-linear", label: nav.about },
+    { id: "providers", icon: "solar:cloud-check-linear", label: nav.providers, count: configuredProviders.length },
+    { id: "tools", icon: null, label: nav.tools, count: toolSettings?.tools.length ?? "·" },
+    {
+      id: "database",
+      icon: "solar:database-linear",
+      label: nav.database,
+      count: databaseLoading && savedDatabaseJson === "" ? "·" : activeDatabaseSourceCount,
+    },
+    { id: "prod", icon: "solar:rocket-linear", label: nav.prod, count: prodLoading ? "·" : activeProdProviderCount },
+    { id: "mcp", icon: "solar:server-square-cloud-linear", label: nav.mcp, count: settings.servers.length },
+    { id: "skills", icon: "solar:magic-stick-3-linear", label: nav.skills, count: skills?.length ?? "·" },
+    { id: "python", icon: "solar:code-square-linear", label: nav.python },
+    { id: "hooks", icon: "solar:bolt-linear", label: nav.hooks },
+    { id: "modelStats", icon: "solar:chart-2-linear", label: nav.performance, title: nav.performanceTitle },
+    { id: "usage", icon: "solar:pie-chart-2-linear", label: nav.usage },
+    { id: "factory", icon: "solar:factory-linear", label: nav.factory },
+    { id: "party", icon: "solar:users-group-rounded-linear", label: "Party" },
+    { id: "remote", icon: "solar:smartphone-2-linear", label: nav.remote },
+    { id: "account", icon: "solar:user-circle-linear", label: nav.account },
+    { id: "support", icon: "solar:bug-linear", label: nav.support },
+    { id: "claaky", icon: "solar:ghost-smile-linear", label: nav.claaky },
+    { id: "voice", icon: "solar:microphone-3-linear", label: nav.voice },
+    { id: "subagents", icon: "solar:branching-paths-down-linear", label: nav.agents, count: subAgentSettings.agents.length },
+  ];
+  const items = simple
+    ? all.filter(({ id }) => simple.labels[id]).map(({ id, icon }) => ({ id, icon, label: simple.labels[id] ?? "", count: undefined, title: undefined }))
+    : all;
+
   return (
     <div className="settings-pane">
-      <nav className="settings-pane__nav" aria-label={t.settings.nav.sections}>
-        <button
-          type="button"
-          className="settings-pane__nav-item"
-          data-active={section === "about" ? "true" : "false"}
-          onClick={() => setSection("about")}
-        >
-          <Icon
-            icon="solar:info-circle-linear"
-            width={15}
-            height={15}
-            className="settings-pane__nav-icon"
-          />
-          <span className="settings-pane__nav-label">{t.settings.nav.about}</span>
-          <span className="settings-pane__nav-count" />
-        </button>
-        <button
-          type="button"
-          className="settings-pane__nav-item"
-          data-active={section === "providers" ? "true" : "false"}
-          onClick={() => setSection("providers")}
-        >
-          <Icon
-            icon="solar:cloud-check-linear"
-            width={15}
-            height={15}
-            className="settings-pane__nav-icon"
-          />
-          <span className="settings-pane__nav-label">{t.settings.nav.providers}</span>
-          <span className="settings-pane__nav-count">
-            {configuredProviders.length}
-          </span>
-        </button>
-        <button
-          type="button"
-          className="settings-pane__nav-item"
-          data-active={section === "tools" ? "true" : "false"}
-          onClick={() => setSection("tools")}
-        >
-          <WrenchIcon size={15} className="settings-pane__nav-icon" />
-          <span className="settings-pane__nav-label">{t.settings.nav.tools}</span>
-          <span className="settings-pane__nav-count">
-            {toolSettings?.tools.length ?? "·"}
-          </span>
-        </button>
-        <button
-          type="button"
-          className="settings-pane__nav-item"
-          data-active={section === "database" ? "true" : "false"}
-          onClick={() => setSection("database")}
-        >
-          <Icon
-            icon="solar:database-linear"
-            width={15}
-            height={15}
-            className="settings-pane__nav-icon"
-          />
-          <span className="settings-pane__nav-label">{t.settings.nav.database}</span>
-          <span className="settings-pane__nav-count">
-            {databaseLoading && savedDatabaseJson === "" ? "·" : activeDatabaseSourceCount}
-          </span>
-        </button>
-        <button
-          type="button"
-          className="settings-pane__nav-item"
-          data-active={section === "prod" ? "true" : "false"}
-          onClick={() => setSection("prod")}
-        >
-          <Icon
-            icon="solar:rocket-linear"
-            width={15}
-            height={15}
-            className="settings-pane__nav-icon"
-          />
-          <span className="settings-pane__nav-label">{t.settings.nav.prod}</span>
-          <span className="settings-pane__nav-count">
-            {prodLoading ? "·" : activeProdProviderCount}
-          </span>
-        </button>
-        <button
-          type="button"
-          className="settings-pane__nav-item"
-          data-active={section === "mcp" ? "true" : "false"}
-          onClick={() => setSection("mcp")}
-        >
-          <Icon
-            icon="solar:server-square-cloud-linear"
-            width={15}
-            height={15}
-            className="settings-pane__nav-icon"
-          />
-          <span className="settings-pane__nav-label">{t.settings.nav.mcp}</span>
-          <span className="settings-pane__nav-count">{settings.servers.length}</span>
-        </button>
-        <button
-          type="button"
-          className="settings-pane__nav-item"
-          data-active={section === "skills" ? "true" : "false"}
-          onClick={() => setSection("skills")}
-        >
-          <Icon
-            icon="solar:magic-stick-3-linear"
-            width={15}
-            height={15}
-            className="settings-pane__nav-icon"
-          />
-          <span className="settings-pane__nav-label">{t.settings.nav.skills}</span>
-          <span className="settings-pane__nav-count">{skills?.length ?? "·"}</span>
-        </button>
-        <button
-          type="button"
-          className="settings-pane__nav-item"
-          data-active={section === "python" ? "true" : "false"}
-          onClick={() => setSection("python")}
-        >
-          <Icon
-            icon="solar:code-square-linear"
-            width={15}
-            height={15}
-            className="settings-pane__nav-icon"
-          />
-          <span className="settings-pane__nav-label">{t.settings.nav.python}</span>
-          <span className="settings-pane__nav-count" />
-        </button>
-        <button
-          type="button"
-          className="settings-pane__nav-item"
-          data-active={section === "hooks" ? "true" : "false"}
-          onClick={() => setSection("hooks")}
-        >
-          <Icon
-            icon="solar:bolt-linear"
-            width={15}
-            height={15}
-            className="settings-pane__nav-icon"
-          />
-          <span className="settings-pane__nav-label">{t.settings.nav.hooks}</span>
-          <span className="settings-pane__nav-count" />
-        </button>
-        <button
-          type="button"
-          className="settings-pane__nav-item"
-          data-active={section === "modelStats" ? "true" : "false"}
-          title={t.settings.nav.performanceTitle}
-          onClick={() => setSection("modelStats")}
-        >
-          <Icon
-            icon="solar:chart-2-linear"
-            width={15}
-            height={15}
-            className="settings-pane__nav-icon"
-          />
-          <span className="settings-pane__nav-label">{t.settings.nav.performance}</span>
-          <span className="settings-pane__nav-count" />
-        </button>
-        <button
-          type="button"
-          className="settings-pane__nav-item"
-          data-active={section === "usage" ? "true" : "false"}
-          onClick={() => setSection("usage")}
-        >
-          <Icon
-            icon="solar:pie-chart-2-linear"
-            width={15}
-            height={15}
-            className="settings-pane__nav-icon"
-          />
-          <span className="settings-pane__nav-label">{t.settings.nav.usage}</span>
-          <span className="settings-pane__nav-count" />
-        </button>
-        <button
-          type="button"
-          className="settings-pane__nav-item"
-          data-active={section === "factory" ? "true" : "false"}
-          onClick={() => setSection("factory")}
-        >
-          <Icon
-            icon="solar:factory-linear"
-            width={15}
-            height={15}
-            className="settings-pane__nav-icon"
-          />
-          <span className="settings-pane__nav-label">{t.settings.nav.factory}</span>
-          <span className="settings-pane__nav-count" />
-        </button>
-        <button
-          type="button"
-          className="settings-pane__nav-item"
-          data-active={section === "party" ? "true" : "false"}
-          onClick={() => setSection("party")}
-        >
-          <Icon
-            icon="solar:users-group-rounded-linear"
-            width={15}
-            height={15}
-            className="settings-pane__nav-icon"
-          />
-          <span className="settings-pane__nav-label">Party</span>
-          <span className="settings-pane__nav-count" />
-        </button>
-        <button
-          type="button"
-          className="settings-pane__nav-item"
-          data-active={section === "remote" ? "true" : "false"}
-          onClick={() => setSection("remote")}
-        >
-          <Icon icon="solar:smartphone-2-linear" width={15} height={15} className="settings-pane__nav-icon" />
-          <span className="settings-pane__nav-label">{t.settings.nav.remote}</span>
-          <span className="settings-pane__nav-count" />
-        </button>
-        <button
-          type="button"
-          className="settings-pane__nav-item"
-          data-active={section === "account" ? "true" : "false"}
-          onClick={() => setSection("account")}
-        >
-          <Icon icon="solar:user-circle-linear" width={15} height={15} className="settings-pane__nav-icon" />
-          <span className="settings-pane__nav-label">{t.settings.nav.account}</span>
-        </button>
-        <button
-          type="button"
-          className="settings-pane__nav-item"
-          data-active={section === "support" ? "true" : "false"}
-          onClick={() => setSection("support")}
-        >
-          <Icon icon="solar:bug-linear" width={15} height={15} className="settings-pane__nav-icon" />
-          <span className="settings-pane__nav-label">{t.settings.nav.support}</span>
-        </button>
-        {account?.isAdmin ? (
+      <nav className="settings-pane__nav" aria-label={nav.sections}>
+        {items.map(({ id, icon, label, count, title }) => (
+          <button
+            key={id}
+            type="button"
+            className="settings-pane__nav-item"
+            data-active={section === id ? "true" : "false"}
+            title={title}
+            onClick={() => setSection(id)}
+          >
+            {icon === null ? (
+              <WrenchIcon size={15} className="settings-pane__nav-icon" />
+            ) : (
+              <Icon icon={icon} width={15} height={15} className="settings-pane__nav-icon" />
+            )}
+            <span className="settings-pane__nav-label">{label}</span>
+            <span className="settings-pane__nav-count">{count}</span>
+          </button>
+        ))}
+        {account?.isAdmin && !simple ? (
           <button
             type="button"
             className="settings-pane__nav-item"
             onClick={() => window.dispatchEvent(new Event("claakecode:open-tickets"))}
           >
             <Icon icon="solar:ticket-linear" width={15} height={15} className="settings-pane__nav-icon" />
-            <span className="settings-pane__nav-label">{t.settings.nav.adminTickets}</span>
+            <span className="settings-pane__nav-label">{nav.adminTickets}</span>
           </button>
         ) : null}
-        <button
-          type="button"
-          className="settings-pane__nav-item"
-          data-active={section === "claaky" ? "true" : "false"}
-          onClick={() => setSection("claaky")}
-        >
-          <Icon
-            icon="solar:ghost-smile-linear"
-            width={15}
-            height={15}
-            className="settings-pane__nav-icon"
-          />
-          <span className="settings-pane__nav-label">{t.settings.nav.claaky}</span>
-          <span className="settings-pane__nav-count" />
-        </button>
-        <button
-          type="button"
-          className="settings-pane__nav-item"
-          data-active={section === "voice" ? "true" : "false"}
-          onClick={() => setSection("voice")}
-        >
-          <Icon
-            icon="solar:microphone-3-linear"
-            width={15}
-            height={15}
-            className="settings-pane__nav-icon"
-          />
-          <span className="settings-pane__nav-label">{t.settings.nav.voice}</span>
-          <span className="settings-pane__nav-count" />
-        </button>
-        <button
-          type="button"
-          className="settings-pane__nav-item"
-          data-active={section === "subagents" ? "true" : "false"}
-          onClick={() => setSection("subagents")}
-        >
-          <Icon
-            icon="solar:branching-paths-down-linear"
-            width={15}
-            height={15}
-            className="settings-pane__nav-icon"
-          />
-          <span className="settings-pane__nav-label">{t.settings.nav.agents}</span>
-          <span className="settings-pane__nav-count">
-            {subAgentSettings.agents.length}
-          </span>
-        </button>
       </nav>
 
       <section className="settings-pane__main">
         {section === "about" ? (
-          <AboutSection />
+          <AboutSection text={simple ? [simple.about] : [t.settings.about.blurb1, t.settings.about.blurb2]} />
         ) : section === "providers" ? (
           <ProvidersSection
+            simple={simple?.providers}
             openAiStatus={openAiStatus}
             anthropicStatus={anthropicStatus}
             googleStatus={googleStatus}
@@ -2505,7 +2290,7 @@ export function SettingsPane({ workspacePath }: Props) {
         ) : section === "modelStats" ? (
           <ModelStatsSection />
         ) : section === "usage" ? (
-          <UsageSection />
+          simple ? simple.usage : <UsageSection />
         ) : section === "factory" ? (
           <FactorySection workspacePath={workspacePath} />
         ) : section === "party" ? (
@@ -2545,8 +2330,7 @@ export function SettingsPane({ workspacePath }: Props) {
 
 // ---- About section -----------------------------------------------------
 
-function AboutSection() {
-  const t = useT();
+function AboutSection({ text }: { text: string[] }) {
   return (
     <div className="settings-pane__body settings-pane__body--about">
       <LanguagePicker />
@@ -2559,12 +2343,7 @@ function AboutSection() {
         </div>
       </div>
 
-      <p className="settings-pane__about-line">
-        {t.settings.about.blurb1}
-      </p>
-      <p className="settings-pane__about-line">
-        {t.settings.about.blurb2}
-      </p>
+      {text.map((line) => <p key={line} className="settings-pane__about-line">{line}</p>)}
 
       <div className="settings-pane__about-links">
         <a
@@ -2691,6 +2470,7 @@ function UpdateCheckPanel() {
 // ---- Providers section -------------------------------------------------
 
 type ProvidersSectionProps = {
+  simple?: SimpleSettings["providers"];
   openAiStatus: OpenAiProviderStatus | null;
   anthropicStatus: AnthropicProviderStatus | null;
   googleStatus: GoogleProviderStatus | null;
@@ -2732,6 +2512,7 @@ type ProvidersSectionProps = {
 };
 
 function ProvidersSection({
+  simple,
   openAiStatus,
   anthropicStatus,
   googleStatus,
@@ -2776,9 +2557,9 @@ function ProvidersSection({
     <>
       <header className="settings-pane__header">
         <div className="settings-pane__header-text">
-          <h1 className="settings-pane__title">{t.settings.providers.title}</h1>
+          <h1 className="settings-pane__title">{simple?.title ?? t.settings.providers.title}</h1>
           <p className="settings-pane__subtitle">
-            {t.settings.providers.subtitle}
+            {simple?.subtitle ?? t.settings.providers.subtitle}
           </p>
         </div>
         <div className="settings-pane__actions">
@@ -2804,11 +2585,11 @@ function ProvidersSection({
 
       <div className="settings-pane__body settings-pane__body--providers">
         <ProviderCard
-          name="Anthropic"
+          name={simple ? "Claude" : "Anthropic"}
           icon="simple-icons:anthropic"
-          description={t.settings.providers.anthropicDesc}
+          description={simple?.claude ?? t.settings.providers.anthropicDesc}
           status={anthropicStatus}
-          connectedMeta={["Claude OAuth"]}
+          connectedMeta={simple ? [] : ["Claude OAuth"]}
           loading={loading}
           busy={busy}
           onConnect={onConnectAnthropic}
@@ -2816,9 +2597,9 @@ function ProvidersSection({
           onDisconnect={onDisconnectAnthropic}
         />
         <ProviderCard
-          name="OpenAI"
+          name={simple ? "ChatGPT" : "OpenAI"}
           icon="simple-icons:openai"
-          description={t.settings.providers.openaiDesc}
+          description={simple?.chatgpt ?? t.settings.providers.openaiDesc}
           status={openAiStatus}
           connectedMeta={[
             openAiStatus?.email || t.settings.providers.signedIn,
@@ -2831,14 +2612,14 @@ function ProvidersSection({
           onDisconnect={onDisconnect}
         />
         <ProviderCard
-          name="Google"
+          name={simple ? "Gemini" : "Google"}
           icon="simple-icons:google"
-          description={t.settings.providers.googleDesc}
+          description={simple?.gemini ?? t.settings.providers.googleDesc}
           status={googleStatus}
           connectedMeta={[
             googleStatus?.email || t.settings.providers.signedIn,
             googleStatus?.userTier ?? null,
-            googleStatus?.projectId
+            googleStatus?.projectId && !simple
               ? t.settings.providers.project(googleStatus.projectId)
               : null,
           ]}
@@ -2848,58 +2629,64 @@ function ProvidersSection({
           onCancel={onCancelGoogle}
           onDisconnect={onDisconnectGoogle}
         />
-        <GeminiApiProviderCard
-          status={geminiApiStatus}
-          disabled={geminiApiLoading || busy}
-          onUpdateKey={onUpdateGeminiApiKey}
-        />
-        <ProviderCard
-          name="xAI Composer"
-          icon="simple-icons:x"
-          description={t.settings.providers.xaiDesc}
-          status={xAiStatus}
-          connectedMeta={[
-            xAiStatus?.email || t.settings.providers.xaiSignedIn,
-            xAiStatus?.subscriptionType ?? null,
-            "Composer 2.5",
-          ]}
-          loading={loading}
-          busy={busy}
-          onConnect={onConnectXAi}
-          onCancel={onCancelXAi}
-          onDisconnect={onDisconnectXAi}
-        />
-        <ProviderCard
-          name="Kimi"
-          icon="local:kimi"
-          description={t.settings.providers.kimiDesc}
-          status={kimiStatus}
-          connectedMeta={["Kimi OAuth"]}
-          loading={loading}
-          busy={busy}
-          onConnect={onConnectKimi}
-          onCancel={onCancelKimi}
-          onDisconnect={onDisconnectKimi}
-        />
-        <MistralProviderCard
-          status={mistralStatus}
-          models={mistralModels}
-          loading={loading}
-          busy={busy}
-          onDisconnect={onDisconnectMistral}
-          onStatusChange={onMistralStatusChange}
-          onModelsChange={onMistralModelsChange}
-        />
-        <OpenRouterProviderCard
-          status={openRouterStatus}
-          models={openRouterModels}
-          loading={loading}
-          busy={busy}
-          onDisconnect={onDisconnectOpenRouter}
-          onStatusChange={onOpenRouterStatusChange}
-          onModelsChange={onOpenRouterModelsChange}
-          onChanged={onOpenRouterChanged}
-        />
+        {simple ? (
+          <p className="settings-pane__subtitle">{simple.others}</p>
+        ) : (
+          <>
+            <GeminiApiProviderCard
+              status={geminiApiStatus}
+              disabled={geminiApiLoading || busy}
+              onUpdateKey={onUpdateGeminiApiKey}
+            />
+            <ProviderCard
+              name="xAI Composer"
+              icon="simple-icons:x"
+              description={t.settings.providers.xaiDesc}
+              status={xAiStatus}
+              connectedMeta={[
+                xAiStatus?.email || t.settings.providers.xaiSignedIn,
+                xAiStatus?.subscriptionType ?? null,
+                "Composer 2.5",
+              ]}
+              loading={loading}
+              busy={busy}
+              onConnect={onConnectXAi}
+              onCancel={onCancelXAi}
+              onDisconnect={onDisconnectXAi}
+            />
+            <ProviderCard
+              name="Kimi"
+              icon="local:kimi"
+              description={t.settings.providers.kimiDesc}
+              status={kimiStatus}
+              connectedMeta={["Kimi OAuth"]}
+              loading={loading}
+              busy={busy}
+              onConnect={onConnectKimi}
+              onCancel={onCancelKimi}
+              onDisconnect={onDisconnectKimi}
+            />
+            <MistralProviderCard
+              status={mistralStatus}
+              models={mistralModels}
+              loading={loading}
+              busy={busy}
+              onDisconnect={onDisconnectMistral}
+              onStatusChange={onMistralStatusChange}
+              onModelsChange={onMistralModelsChange}
+            />
+            <OpenRouterProviderCard
+              status={openRouterStatus}
+              models={openRouterModels}
+              loading={loading}
+              busy={busy}
+              onDisconnect={onDisconnectOpenRouter}
+              onStatusChange={onOpenRouterStatusChange}
+              onModelsChange={onOpenRouterModelsChange}
+              onChanged={onOpenRouterChanged}
+            />
+          </>
+        )}
       </div>
     </>
   );

@@ -1,0 +1,41 @@
+/** The settings that matter without programming. The others are in Claake Code. */
+export const SETTINGS_TEXT = {
+  fr: {
+    labels: { providers: "Abonnement", usage: "Consommation", remote: "Téléphone", support: "Un problème ?", about: "À propos" },
+    about: "Claaky travaille sur ton ordinateur, et tes documents y restent. Ce qu'il lit pour te répondre passe par ton abonnement d'IA.",
+    providers: {
+      title: "Ton abonnement",
+      subtitle: "Claaky a besoin d'un abonnement d'IA. Connecte celui que tu as déjà : un seul suffit.",
+      claude: "Avec ton abonnement Claude.",
+      chatgpt: "Avec ton abonnement ChatGPT.",
+      gemini: "Avec ton compte Google.",
+      others: "Tu utilises un autre service ? Connecte-le dans les réglages du mode Code.",
+    },
+    usage: "Ce que tu as utilisé de ton abonnement. Quand une jauge est pleine, Claaky attend la remise à zéro.",
+    windows: { "5h": "Ces 5 heures", "7d": "Cette semaine" } as Record<string, string>,
+    used: (percent: number) => `${percent} % utilisés`,
+    resets: (when: string) => `remise à zéro ${when}`,
+    none: "Rien à afficher : connecte d'abord ton abonnement Claude ou ChatGPT.",
+    failed: "Impossible de lire ta consommation. Réessaie dans un instant, ou reconnecte ton abonnement.",
+    refresh: "Actualiser",
+  },
+  en: {
+    labels: { providers: "Subscription", usage: "Usage", remote: "Phone", support: "A problem?", about: "About" },
+    about: "Claaky works on your computer, and your documents stay there. What it reads to answer you goes through your AI subscription.",
+    providers: {
+      title: "Your subscription",
+      subtitle: "Claaky needs an AI subscription. Connect the one you already have: one is enough.",
+      claude: "With your Claude subscription.",
+      chatgpt: "With your ChatGPT subscription.",
+      gemini: "With your Google account.",
+      others: "Do you use another service? Connect it in the settings of the Code mode.",
+    },
+    usage: "How much of your subscription you have used. When a gauge is full, Claaky waits for it to reset.",
+    windows: { "5h": "These 5 hours", "7d": "This week" } as Record<string, string>,
+    used: (percent: number) => `${percent}% used`,
+    resets: (when: string) => `resets ${when}`,
+    none: "Nothing to show: connect your Claude or ChatGPT subscription first.",
+    failed: "Your usage could not be read. Try again in a moment, or connect your subscription again.",
+    refresh: "Refresh",
+  },
+};

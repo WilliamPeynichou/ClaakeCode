@@ -41,7 +41,7 @@ export function MethodsPage({ projectId, startChat }: SliceProps) {
   const skipped = view?.methods.filter((method) => view.leftOut.includes(method.id)).map((method) => method.title) ?? [];
 
   return (
-    <section className="taff-methods">
+    <section className="taff-column taff-methods">
       <header>
         <h1>{t.page}</h1>
         <p>{t.intro}</p>

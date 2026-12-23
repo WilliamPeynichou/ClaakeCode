@@ -1,7 +1,4 @@
 /* Méthodes: the ways of working page, its form, and the "remember" action in the chat. */
-.taff-methods { overflow-y: auto; padding: 28px 32px 48px; }
-.taff-methods > * { max-width: 760px; margin-left: auto; margin-right: auto; }
-.taff-methods > header h1 { margin: 0 0 6px; color: var(--text-0); font: 400 28px/1.2 var(--taff-serif); }
 .taff-methods > header p { margin: 0; }
 .taff-methods > header p, .taff-methods__empty { color: var(--text-2); font-size: 14px; line-height: 1.5; }
 .taff-methods__head { display: flex; align-items: center; justify-content: space-between; margin-top: 32px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }

@@ -41,7 +41,7 @@ export function PersonalMemory() {
   if (failed) return <Failed text={t.loadFailed} retry={t.retry} onRetry={() => void load()} />;
   if (!items) return null;
   return (
-    <section className="memory">
+    <section className="memory taff-column">
       <h1>{t.pageTitle}</h1>
       <p className="memory__hint">{t.pageIntro}</p>
       {notice && <p className="memory__notice" role="status">{notice}</p>}

@@ -100,3 +100,12 @@ test('The switch goes from Taff to Code and back without losing the draft in Cod
   await page.locator('.taff .app-mode button').first().click();
   expect(await page.locator('.app-code textarea').first().inputValue()).toBe('brouillon');
 });
+
+test('Taff settings: only what matters without programming, in plain words', async ({ app, screen }) => {
+  const page = await openTaff(app);
+  await page.locator('.taff-side__page', { hasText: 'Réglages' }).click();
+  const labels = await page.locator('.settings-pane__nav-item').allInnerTexts();
+  expect(labels.map((label: string) => label.trim())).toEqual(['À propos', 'Abonnement', 'Consommation', 'Téléphone', 'Un problème ?']);
+  await screen.getByText('À propos', { exact: true }).tap();
+  await expect(screen.getByText('tes documents y restent', { exact: false })).toBeVisible();
+});

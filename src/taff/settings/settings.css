@@ -1,0 +1,7 @@
+.taff-usage { display: grid; align-content: start; justify-items: start; gap: 14px; max-width: 620px; }
+.taff-usage p { margin: 0; color: var(--text-2); font-size: 14px; line-height: 1.5; }
+.taff-usage section { display: grid; gap: 10px; width: 100%; padding-top: 12px; border-top: 1px solid var(--line); }
+.taff-usage h2 { margin: 0; color: var(--text-0); font: 600 15px/1.3 var(--font-ui); }
+.taff-usage__gauge { display: grid; gap: 4px; color: var(--text-1); font-size: 14px; }
+.taff-usage__gauge meter { width: 100%; height: 10px; }
+.taff-usage__gauge small { color: var(--text-2); font-size: 13px; }

@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { SettingsPane } from "../components/SettingsPane";
+import { SimpleUsage } from "./settings/SimpleUsage";
+import { SETTINGS_TEXT } from "./settings/text";
 import { UpdateBadge } from "../components/UpdateBadge";
 import { WindowControls } from "../components/WindowControls";
 import { queueComposerText } from "../components/chat/ChatSurface";
@@ -102,6 +104,7 @@ function Space({ mode, home, companion, spacePath, onOpenSpace, reloadHome, pend
   onChatOpened: () => void;
 }) {
   const t = useSpacesText();
+  const simpleSettings = useText(SETTINGS_TEXT);
   const chat = useSpaceChat(spacePath);
   const language = useLanguage();
   const [page, setPage] = useState<string | null>(null);
@@ -236,7 +239,7 @@ function Space({ mode, home, companion, spacePath, onOpenSpace, reloadHome, pend
           <TaffChat welcome={welcome} methods={!withClaaky} research={research} spacePath={spacePath} projectId={project?.id ?? null} chat={chat} onOpenSettings={() => setPage("settings")}
             onOpenMemory={() => (title ? setTab("memory") : setPage("me"))} />
         </div>
-        {page === "settings" ? <SettingsPane workspacePath={spacePath} /> : slice && <slice.Component {...sliceProps} />}
+        {page === "settings" ? <SettingsPane workspacePath={spacePath} simple={{ ...simpleSettings, usage: <SimpleUsage /> }} /> : slice && <slice.Component {...sliceProps} />}
       </main>
     </div>
   );

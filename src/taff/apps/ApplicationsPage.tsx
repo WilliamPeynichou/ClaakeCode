@@ -46,75 +46,73 @@ export function ApplicationsPage({ projectId }: SliceProps) {
   const categories = [...new Set(found.map((app) => app.category))];
 
   return (
-    <section className="taff-apps">
-      <div className="taff-apps__page">
-        <h1>{t.title}</h1>
-        <p className="taff-apps__intro">{t.intro}</p>
-        {failed && (
-          <p role="alert">
-            {t.loadFailed} <button type="button" className="taff-btn" onClick={() => void load()}>{t.retry}</button>
-          </p>
-        )}
-        {view && view.connected.length > 0 && (
-          <>
-            <h2>{t.connectedTitle}</h2>
-            <ul className="taff-apps__list">
-              {view.connected.map((app) => (
-                <li key={app.id}>
-                  <BlobAvatar seed={app.id} size={26} />
-                  <div>
-                    <strong>{app.name}</strong>
-                    <span data-warn={!app.signedIn || undefined}>
-                      {app.signedIn ? accessLabel(t, app.access, view.spaces) : t.signedOut}
-                    </span>
-                  </div>
-                  {!app.signedIn && (
-                    <button type="button" className="taff-btn taff-btn--main"
-                      onClick={() => setDialog({ kind: "connect", target: { kind: "again", id: app.id, name: app.name }, access: app.access })}>
-                      {t.reconnect}
-                    </button>
-                  )}
-                  <button type="button" className="taff-btn" onClick={() => setDialog({ kind: "access", app })}>{t.changeAccess}</button>
-                  <button type="button" className="taff-btn" onClick={() => setDialog({ kind: "disconnect", app })}>{t.disconnect}</button>
-                </li>
-              ))}
-            </ul>
-          </>
-        )}
-        {toConnect.length > 0 && (
-          <>
-            <h2>{t.catalogueTitle}</h2>
-            <input type="search" className="taff-apps__search" value={typed} placeholder={t.search} aria-label={t.search}
-              onChange={(event) => setTyped(event.target.value)} />
-            {found.length === 0 && <p role="status">{t.nothingFound(typed.trim())}</p>}
-          </>
-        )}
-        {categories.map((category) => (
-          <div key={category}>
-            <h3>{t.categories[category]}</h3>
-            <ul className="taff-apps__list">
-              {found.filter((app) => app.category === category).map((app) => (
-                <li key={app.id}>
-                  <BlobAvatar seed={app.serverId} size={26} />
-                  <div>
-                    <strong>{app.name}</strong>
-                    <BenefitText fr={app.benefitFr} en={app.benefitEn} />
-                  </div>
-                  <button type="button" className="taff-btn"
-                    onClick={() => setDialog({ kind: "connect", target: { kind: "catalogue", appId: app.id, name: app.name, needsKey: app.needsKey } })}>
-                    {t.connect}
+    <section className="taff-column taff-apps">
+      <h1>{t.title}</h1>
+      <p className="taff-apps__intro">{t.intro}</p>
+      {failed && (
+        <p role="alert">
+          {t.loadFailed} <button type="button" className="taff-btn" onClick={() => void load()}>{t.retry}</button>
+        </p>
+      )}
+      {view && view.connected.length > 0 && (
+        <>
+          <h2>{t.connectedTitle}</h2>
+          <ul className="taff-apps__list">
+            {view.connected.map((app) => (
+              <li key={app.id}>
+                <BlobAvatar seed={app.id} size={26} />
+                <div>
+                  <strong>{app.name}</strong>
+                  <span data-warn={!app.signedIn || undefined}>
+                    {app.signedIn ? accessLabel(t, app.access, view.spaces) : t.signedOut}
+                  </span>
+                </div>
+                {!app.signedIn && (
+                  <button type="button" className="taff-btn taff-btn--main"
+                    onClick={() => setDialog({ kind: "connect", target: { kind: "again", id: app.id, name: app.name }, access: app.access })}>
+                    {t.reconnect}
                   </button>
-                </li>
-              ))}
-            </ul>
-          </div>
-        ))}
-        {view && (
-          <button type="button" className="taff-apps__other" onClick={() => setDialog({ kind: "connect", target: { kind: "custom" } })}>
-            {t.addOther}
-          </button>
-        )}
-      </div>
+                )}
+                <button type="button" className="taff-btn" onClick={() => setDialog({ kind: "access", app })}>{t.changeAccess}</button>
+                <button type="button" className="taff-btn" onClick={() => setDialog({ kind: "disconnect", app })}>{t.disconnect}</button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {toConnect.length > 0 && (
+        <>
+          <h2>{t.catalogueTitle}</h2>
+          <input type="search" className="taff-apps__search" value={typed} placeholder={t.search} aria-label={t.search}
+            onChange={(event) => setTyped(event.target.value)} />
+          {found.length === 0 && <p role="status">{t.nothingFound(typed.trim())}</p>}
+        </>
+      )}
+      {categories.map((category) => (
+        <div key={category}>
+          <h3>{t.categories[category]}</h3>
+          <ul className="taff-apps__list">
+            {found.filter((app) => app.category === category).map((app) => (
+              <li key={app.id}>
+                <BlobAvatar seed={app.serverId} size={26} />
+                <div>
+                  <strong>{app.name}</strong>
+                  <BenefitText fr={app.benefitFr} en={app.benefitEn} />
+                </div>
+                <button type="button" className="taff-btn"
+                  onClick={() => setDialog({ kind: "connect", target: { kind: "catalogue", appId: app.id, name: app.name, needsKey: app.needsKey } })}>
+                  {t.connect}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+      {view && (
+        <button type="button" className="taff-apps__other" onClick={() => setDialog({ kind: "connect", target: { kind: "custom" } })}>
+          {t.addOther}
+        </button>
+      )}
 
       {view && dialog?.kind === "connect" && (
         <ConnectDialog target={dialog.target} spaces={view.spaces} initialAccess={dialog.access ?? defaultAccess(projectId)} onDone={done} onClose={close} />

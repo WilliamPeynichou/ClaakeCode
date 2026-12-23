@@ -49,7 +49,7 @@ export function AutomationsPage({ spacePath, openConversation }: SliceProps) {
   };
 
   return (
-    <section className="taff-auto" aria-label={t.title}>
+    <section className="taff-column taff-auto" aria-label={t.title}>
       <header>
         <h1>{t.title}</h1>
         <button type="button" className="taff-btn taff-btn--main" onClick={() => setDialog({ kind: "form" })}>
