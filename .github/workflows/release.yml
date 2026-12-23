@@ -217,7 +217,7 @@ jobs:
         run: |
           echo "has_secrets=false" >> "$GITHUB_OUTPUT"
           echo "::warning::Bypassing macOS signing/notarization in CI."
-          echo "::warning::No APPLE_* variables are exported to tauri-action, so Tauri will build unsigned macOS artifacts."
+          echo "::warning::No APPLE_* variables are exported to tauri-action: the app gets a seal without an identity (ad hoc)."
 
       - name: Export optional macOS signing variables
         if: runner.os == 'macOS' && steps.macos-signing.outputs.has_secrets == 'true'
@@ -282,6 +282,12 @@ jobs:
           #   - `bundle.createUpdaterArtifacts` is true (we set this)
           #   - the updater plugin is configured (we set this)
           updaterJsonPreferNsis: false
+
+      # `signingIdentity: "-"` seals the app without an Apple account. Without a valid seal, a Mac with an Apple chip says
+      # that the app is damaged, and offers no way to open it.
+      - name: Check the seal of the macOS app
+        if: runner.os == 'macOS'
+        run: codesign --verify --deep --strict --all-architectures --verbose=2 target/universal-apple-darwin/release/bundle/macos/*.app
 
       - name: Validate macOS notarization
         if: runner.os == 'macOS' && steps.macos-signing.outputs.has_secrets == 'true'
