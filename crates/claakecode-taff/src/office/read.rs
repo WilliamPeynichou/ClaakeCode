@@ -108,7 +108,7 @@ pub fn render(name: &str, units: Units, request: &ReadRequest) -> String {
 }
 
 /// Opens an Office file after checking that it unpacks to a reasonable size.
-fn open_zip<'a>(name: &str, bytes: &'a [u8]) -> Result<ZipArchive<Cursor<&'a [u8]>>> {
+pub(super) fn open_zip<'a>(name: &str, bytes: &'a [u8]) -> Result<ZipArchive<Cursor<&'a [u8]>>> {
     if bytes.starts_with(&COMPOUND_FILE_MAGIC) {
         bail!("{PASSWORD_MESSAGE}");
     }
@@ -136,6 +136,8 @@ fn entry_bytes(archive: &mut ZipArchive<Cursor<&[u8]>>, path: &str) -> Result<Ve
     Ok(bytes)
 }
 
+const DAMAGED: &str = "This file is damaged.";
+
 fn docx_pages(archive: &mut ZipArchive<Cursor<&[u8]>>) -> Result<Vec<Unit>> {
     let xml = entry_bytes(archive, "word/document.xml")?;
     let mut reader = Reader::from_reader(xml.as_slice());
@@ -145,7 +147,22 @@ fn docx_pages(archive: &mut ZipArchive<Cursor<&[u8]>>) -> Result<Vec<Unit>> {
     let mut cell: Vec<String> = Vec::new();
     let mut row: Vec<String> = Vec::new();
     let mut tables = 0usize;
+    let mut table_count = 0;
     let mut in_text = false;
+    let around = archive
+        .file_names()
+        .filter_map(|name| Some(name.ok()?.to_string()))
+        .collect::<Vec<_>>();
+    for (kind, label) in [("word/header", "[Header]"), ("word/footer", "[Footer]")] {
+        for part in around
+            .iter()
+            .filter(|name| name.starts_with(kind) && name.ends_with(".xml"))
+        {
+            for text in plain_paragraphs(&entry_bytes(archive, part)?, &mut 0)? {
+                pages[0].push(format!("{label} {text}"));
+            }
+        }
+    }
 
     // Closes the paragraph being read, in the page or in the table cell.
     macro_rules! flush {
@@ -175,7 +192,16 @@ fn docx_pages(archive: &mut ZipArchive<Cursor<&[u8]>>) -> Result<Vec<Unit>> {
             Event::Start(e) => match e.local_name().as_ref() {
                 "p" => prefix.clear(),
                 "t" => in_text = true,
-                "tbl" => tables += 1,
+                "tbl" => {
+                    tables += 1;
+                    if tables == 1 {
+                        table_count += 1;
+                        pages
+                            .last_mut()
+                            .expect("one page")
+                            .push(format!("[Table {table_count}]"));
+                    }
+                }
                 _ => docx_marker(&e, &mut paragraph, &mut prefix),
             },
             Event::Empty(e) => match e.local_name().as_ref() {
@@ -255,40 +281,18 @@ pub(crate) fn push_entity(text: &mut String, entity: &quick_xml::events::BytesRe
 }
 
 fn pptx_slides(archive: &mut ZipArchive<Cursor<&[u8]>>) -> Result<Vec<Unit>> {
-    const DAMAGED: &str = "This PowerPoint file is damaged.";
-    // The number in the name of a file is not the place of the slide once the user has moved it.
     let relations = pptx_relations(archive, "ppt/presentation.xml")?;
-    let presentation = entry_bytes(archive, "ppt/presentation.xml")?;
-    let mut reader = Reader::from_reader(presentation.as_slice());
-    let mut paths = Vec::new();
-    loop {
-        match reader.read_event().context(DAMAGED)? {
-            Event::Start(e) | Event::Empty(e) if e.local_name().as_ref() == "sldId" => {
-                let id = e
-                    .attributes()
-                    .flatten()
-                    .find(|a| a.key.local_name().as_ref() == "id" && a.key.prefix().is_some());
-                let id = id.map(|a| a.value.to_string());
-                paths.extend(
-                    relations
-                        .iter()
-                        .filter(|r| Some(&r.id) == id.as_ref())
-                        .map(|r| r.path.clone()),
-                );
-            }
-            Event::Eof => break,
-            _ => {}
-        }
-    }
+    let paths = slide_paths(&entry_bytes(archive, "ppt/presentation.xml")?, &relations)?;
+    let mut tables = 0;
     let mut slides = Vec::new();
     for path in paths {
         let mut slide = Unit::default();
-        for text in pptx_paragraphs(&entry_bytes(archive, &path)?).context(DAMAGED)? {
+        for text in plain_paragraphs(&entry_bytes(archive, &path)?, &mut tables)? {
             slide.push(text);
         }
         let relations = pptx_relations(archive, &path)?;
         if let Some(notes) = relations.iter().find(|r| r.kind.ends_with("/notesSlide")) {
-            let texts = pptx_paragraphs(&entry_bytes(archive, &notes.path)?).context(DAMAGED)?;
+            let texts = plain_paragraphs(&entry_bytes(archive, &notes.path)?, &mut 0)?;
             // The page of notes repeats the number of the slide.
             for text in texts.iter().filter(|text| text.parse::<usize>().is_err()) {
                 slide.push(format!("[Notes] {text}"));
@@ -302,25 +306,52 @@ fn pptx_slides(archive: &mut ZipArchive<Cursor<&[u8]>>) -> Result<Vec<Unit>> {
     Ok(slides)
 }
 
-struct Relation {
-    id: String,
-    kind: String,
+/// The slides in the order of the presentation: the number in the name of a file is not their place once the user has
+/// moved them.
+pub(super) fn slide_paths(presentation: &[u8], relations: &[Relation]) -> Result<Vec<String>> {
+    let mut reader = Reader::from_reader(presentation);
+    let mut paths = Vec::new();
+    loop {
+        match reader.read_event().context(DAMAGED)? {
+            Event::Start(e) | Event::Empty(e) if e.local_name().as_ref() == "sldId" => {
+                let mut attributes = e.attributes().flatten();
+                let id = attributes
+                    .find(|a| a.key.local_name().as_ref() == "id" && a.key.prefix().is_some());
+                let id = id.map(|a| a.value.to_string());
+                paths.extend(
+                    relations
+                        .iter()
+                        .filter(|r| Some(&r.id) == id.as_ref())
+                        .map(|r| r.path.clone()),
+                );
+            }
+            Event::Eof => return Ok(paths),
+            _ => {}
+        }
+    }
+}
+
+pub(super) struct Relation {
+    pub id: String,
+    pub kind: String,
     /// Full path in the file.
-    path: String,
+    pub path: String,
 }
 
 fn pptx_relations(archive: &mut ZipArchive<Cursor<&[u8]>>, part: &str) -> Result<Vec<Relation>> {
     let (folder, name) = part.rsplit_once('/').unwrap_or(("", part));
-    let Ok(xml) = entry_bytes(archive, &format!("{folder}/_rels/{name}.rels")) else {
-        return Ok(Vec::new());
-    };
-    let mut reader = Reader::from_reader(xml.as_slice());
+    match entry_bytes(archive, &format!("{folder}/_rels/{name}.rels")) {
+        Ok(xml) => relations(folder, &xml),
+        Err(_) => Ok(Vec::new()),
+    }
+}
+
+/// Links of a part of this folder to the others.
+pub(super) fn relations(folder: &str, xml: &[u8]) -> Result<Vec<Relation>> {
+    let mut reader = Reader::from_reader(xml);
     let mut relations = Vec::new();
     loop {
-        match reader
-            .read_event()
-            .context("This PowerPoint file is damaged.")?
-        {
+        match reader.read_event().context(DAMAGED)? {
             Event::Start(e) | Event::Empty(e) if e.local_name().as_ref() == "Relationship" => {
                 let value = |key: &str| {
                     let found = e.attributes().flatten().find(|a| a.key.as_ref() == key);
@@ -352,23 +383,43 @@ fn pptx_relations(archive: &mut ZipArchive<Cursor<&[u8]>>, part: &str) -> Result
     }
 }
 
-fn pptx_paragraphs(xml: &[u8]) -> Result<Vec<String>> {
+/// Paragraphs of a slide, or of the top or the bottom of the pages in Word. The rows of a table are lines, under its number.
+fn plain_paragraphs(xml: &[u8], tables: &mut usize) -> Result<Vec<String>> {
     let mut reader = Reader::from_reader(xml);
     let mut paragraphs = Vec::new();
     let mut paragraph = String::new();
+    let mut row: Option<Vec<String>> = None;
+    let mut cell: Vec<String> = Vec::new();
     let mut in_text = false;
     loop {
-        match reader.read_event()? {
-            Event::Start(e) if e.local_name().as_ref() == "t" => in_text = true,
-            Event::Empty(e) if e.local_name().as_ref() == "br" => paragraph.push(' '),
-            Event::End(e) => match e.local_name().as_ref() {
-                "t" => in_text = false,
-                "p" => {
-                    if !paragraph.trim().is_empty() {
-                        paragraphs.push(paragraph.trim().to_string());
-                    }
-                    paragraph.clear();
+        match reader.read_event().context(DAMAGED)? {
+            Event::Start(e) => match e.local_name().as_ref() {
+                "t" => in_text = true,
+                "tr" => row = Some(Vec::new()),
+                "tbl" => {
+                    *tables += 1;
+                    paragraphs.push(format!("[Table {tables}]"));
                 }
+                _ => {}
+            },
+            Event::Empty(e) if matches!(e.local_name().as_ref(), "br" | "tab") => {
+                paragraph.push(' ')
+            }
+            Event::End(e) => match (e.local_name().as_ref(), &mut row) {
+                ("t", _) => in_text = false,
+                ("p", _) => {
+                    let text = paragraph.trim().to_string();
+                    paragraph.clear();
+                    if !text.is_empty() {
+                        if row.is_some() {
+                            cell.push(text)
+                        } else {
+                            paragraphs.push(text)
+                        }
+                    }
+                }
+                ("tc", Some(row)) => row.push(std::mem::take(&mut cell).join(" ")),
+                ("tr", _) => paragraphs.extend(row.take().map(|row| row.join(" | "))),
                 _ => {}
             },
             Event::Text(t) if in_text => paragraph.push_str(&t.xml10_content()),

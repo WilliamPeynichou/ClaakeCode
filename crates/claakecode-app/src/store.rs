@@ -595,6 +595,7 @@ fn default_tool_display_name(name: &str) -> String {
         "read_paper" => "Read paper".to_string(),
         "plan_request" => "Plan request".to_string(),
         "create_document" => "Create document".to_string(),
+        "edit_document" => "Edit document".to_string(),
         "restore_document" => "Restore document".to_string(),
         "database_list_sources" => "List database sources".to_string(),
         "database_describe_schema" => "Describe database schema".to_string(),

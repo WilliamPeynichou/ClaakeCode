@@ -3,11 +3,14 @@
 //! Reading works anywhere in the space. Writing only happens in `Creations/`, and never replaces
 //! a file unless the request says so.
 
+mod edit;
 mod pdf;
 mod read;
+mod sheet_edit;
 mod slides;
 mod write;
 
+pub use edit::{edit_document, EditRequest, Edited};
 pub use read::pdf_texts;
 pub(crate) use read::push_entity;
 
@@ -22,7 +25,8 @@ use crate::spaces::{real_path, CREATIONS_DIR};
 
 /// Line of the Taff system prompt about these tools.
 pub const PROMPT: &str = "For Word, Excel, PowerPoint, PDF and CSV files, use `read_document` to read them and `create_document` \
-to make .docx, .xlsx, .pptx, .pdf and .csv files: prefer them to code. A creation is replaced only when the user asked to \
+to make .docx, .xlsx, .pptx, .pdf and .csv files: prefer them to code. `edit_document` changes a file that exists and keeps \
+its layout: use it to fill a template or to correct a document, rather than making a new one. A creation is replaced only when the user asked to \
 change it (`replace`); otherwise pick a new name. Its earlier versions are kept: `restore_document` goes back to one.";
 
 const MAX_FILE_BYTES: u64 = 50 * 1024 * 1024;
@@ -245,13 +249,7 @@ pub struct Created {
 pub fn create_document(space: &Path, request: &CreateRequest) -> Result<Created> {
     let space = real_path(space);
     let target = creation_target(&space, &request.path)?;
-    let relative = target
-        .strip_prefix(&space)
-        .unwrap_or(&target)
-        .components()
-        .map(|part| part.as_os_str().to_string_lossy())
-        .collect::<Vec<_>>()
-        .join("/");
+    let relative = relative_to(&space, &target);
     let extension = target
         .extension()
         .map(|e| e.to_string_lossy().to_lowercase())
@@ -294,6 +292,15 @@ pub fn create_document(space: &Path, request: &CreateRequest) -> Result<Created>
         replaced: existed,
         notes,
     })
+}
+
+/// Path of a file in its space, such as `Creations/Rapport.docx`.
+fn relative_to(space: &Path, file: &Path) -> String {
+    let parts = file.strip_prefix(space).unwrap_or(file).components();
+    parts
+        .map(|part| part.as_os_str().to_string_lossy())
+        .collect::<Vec<_>>()
+        .join("/")
 }
 
 /// Canonical path of an existing file that stays inside the space.

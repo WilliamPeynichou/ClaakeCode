@@ -10,6 +10,7 @@ const STEP_BY_TOOL: Record<string, Step> = {
   write_file: "write",
   edit_file: "write",
   create_document: "write",
+  edit_document: "write",
   restore_document: "write",
   bash: "compute",
   bash_input: "compute",

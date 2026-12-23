@@ -16,6 +16,7 @@ pub const WEB_FETCH: &str = "web_fetch";
 pub const CREATE_IMAGE: &str = "create_image";
 pub const READ_DOCUMENT: &str = "read_document";
 pub const CREATE_DOCUMENT: &str = "create_document";
+pub const EDIT_DOCUMENT: &str = "edit_document";
 pub const RESTORE_DOCUMENT: &str = "restore_document";
 pub const SEARCH_PAPERS: &str = "search_papers";
 pub const READ_PAPER: &str = "read_paper";

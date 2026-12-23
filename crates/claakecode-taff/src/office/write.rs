@@ -168,7 +168,7 @@ fn table(header: &[String], rows: &[Vec<String>]) -> Table {
 }
 
 /// A formula that would contact an address when the file is opened: what the sheet holds could leave with it.
-fn contacts_an_address(formula: &str) -> bool {
+pub(super) fn contacts_an_address(formula: &str) -> bool {
     let formula = formula.to_ascii_uppercase();
     formula.contains(['|', '['])
         || [

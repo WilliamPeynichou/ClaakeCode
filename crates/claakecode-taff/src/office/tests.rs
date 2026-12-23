@@ -335,6 +335,17 @@ fn an_existing_creation_is_replaced_only_when_asked() {
     assert_eq!(leftovers, 1);
 }
 
+fn part_bytes(space: &Path, path: &str, name: &str) -> Vec<u8> {
+    let file = fs::File::open(space.join(path)).unwrap();
+    let mut bytes = Vec::new();
+    std::io::Read::read_to_end(
+        &mut zip::ZipArchive::new(file).unwrap().by_name(name).unwrap(),
+        &mut bytes,
+    )
+    .unwrap();
+    bytes
+}
+
 fn part(space: &Path, path: &str, name: &str) -> String {
     let mut zip = zip::ZipArchive::new(fs::File::open(space.join(path)).unwrap()).unwrap();
     std::io::read_to_string(zip.by_name(name).unwrap()).unwrap()
@@ -566,4 +577,218 @@ fn white_text_stays_readable_on_the_colour_asked_for() {
     let yellow = main_color("FFD500").unwrap();
     assert!(yellow.as_str() < "FFD500", "{yellow}");
     assert!(format!("{:#}", main_color("yellow").unwrap_err()).contains("Write it like"));
+}
+
+/// A letter as Word saves it: a name cut in three runs, a table, a header.
+fn letter(space: &Path) {
+    let word = r#"xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml""#;
+    let run = |look: &str, text: &str| {
+        format!(r#"<w:r><w:rPr>{look}</w:rPr><w:t xml:space="preserve">{text}</w:t></w:r>"#)
+    };
+    let cell = |text: &str| format!("<w:tc><w:tcPr/><w:p>{}</w:p></w:tc>", run("<w:i/>", text));
+    let body = format!(
+        r#"<w:document {word}><w:body><w:p w14:paraId="11AA22BB"><w:pPr><w:jc w:val="both"/></w:pPr>{}{}{}{}</w:p><w:p>{}</w:p><w:tbl><w:tr><w:trPr><w:tblHeader/></w:trPr>{}{}</w:tr><w:tr>{}{}</w:tr></w:tbl><w:p><w:pPr><w:sectPr/></w:pPr></w:p></w:body></w:document>"#,
+        run("", "Chère Mme "),
+        run("<w:b/>", "Du"),
+        run("<w:b/>", "pont &amp; Cie"),
+        run("", ", bonjour."),
+        run("", "L\u{2019}équipe"),
+        cell("Nom"),
+        cell("Note"),
+        cell("Zoé"),
+        cell("12"),
+    );
+    let header = format!(
+        "<w:hdr {word}><w:p>{}</w:p></w:hdr>",
+        run("", "Dossier de Mme Dupont")
+    );
+    let entries: [(&str, &[u8]); 3] = [
+        ("word/document.xml", body.as_bytes()),
+        ("word/header1.xml", header.as_bytes()),
+        ("word/media/logo.png", b"\x89PNG"),
+    ];
+    fs::write(space.join("Documents/Lettre.docx"), zip_of(&entries)).unwrap();
+}
+
+fn edit(space: &Path, request: Value) -> Result<Edited> {
+    edit_document(space, &serde_json::from_value(request).unwrap())
+}
+
+#[test]
+fn a_letter_is_filled_in_a_copy_that_keeps_its_look() {
+    let space = space();
+    letter(space.path());
+    let original = fs::read(space.path().join("Documents/Lettre.docx")).unwrap();
+    let edited = edit(
+        space.path(),
+        json!({"path": "Documents/Lettre.docx", "changes": [
+            {"type": "replace", "find": "Mme Dupont", "by": "M. Léa <Roy>"},
+            {"type": "insert", "after": "bonjour", "texts": ["Nous serons là : à lundi"]},
+            {"type": "replace", "find": "L'équipe", "by": "La direction"},
+            {"type": "cell", "table": 1, "row": 2, "column": 2, "text": "15"},
+            {"type": "rows", "table": 1, "after": 1, "rows": [["Léo", "9"]]},
+        ]}),
+    )
+    .unwrap();
+    assert_eq!(edited.path, "Creations/Lettre.docx");
+    assert_eq!(
+        fs::read(space.path().join("Documents/Lettre.docx")).unwrap(),
+        original
+    );
+    let xml = part(space.path(), &edited.path, "word/document.xml");
+    // The new name has the look of the first letter of the old one, and what followed keeps its own.
+    assert!(xml.contains(r#"Chère M. Léa &lt;Roy&gt;</w:t>"#), "{xml}");
+    assert!(
+        xml.contains(r#"<w:rPr><w:b/></w:rPr><w:t xml:space="preserve"> &amp; Cie</w:t>"#),
+        "{xml}"
+    );
+    assert_eq!(
+        xml.matches(r#"<w:jc w:val="both"/>"#).count(),
+        2,
+        "the new paragraph has the look of its neighbour"
+    );
+    assert_eq!(
+        xml.matches("w14:paraId").count(),
+        1,
+        "an identity is not copied"
+    );
+    assert_eq!(
+        xml.matches("<w:tblHeader/>").count(),
+        1,
+        "a new row is not a header"
+    );
+    let text = read(space.path(), &edited.path).unwrap();
+    assert!(text.contains("[Header] Dossier de M. Léa <Roy>"), "{text}");
+    assert!(
+        text.contains("La direction\n[Table 1]\nNom | Note\nLéo | 9\nZoé | 15"),
+        "{text}"
+    );
+    assert_eq!(
+        part_bytes(space.path(), &edited.path, "word/media/logo.png"),
+        b"\x89PNG"
+    );
+}
+
+#[test]
+fn changes_are_all_made_or_none_and_nothing_is_overwritten() {
+    let space = space();
+    letter(space.path());
+    let ask = |changes: Value| {
+        edit(
+            space.path(),
+            json!({"path": "Documents/Lettre.docx", "changes": changes}),
+        )
+    };
+    let wrong = ask(
+        json!([{"type": "replace", "find": "bonjour", "by": "bonsoir"}, {"type": "remove", "text": "absent"}]),
+    );
+    let error = format!("{:#}", wrong.err().unwrap());
+    assert!(
+        error.contains("change 2 failed") && error.contains("absent"),
+        "{error}"
+    );
+    assert!(!space.path().join("Creations/Lettre.docx").exists());
+
+    ask(json!([{"type": "remove", "text": "L'équipe"}])).unwrap();
+    assert!(!read(space.path(), "Creations/Lettre.docx")
+        .unwrap()
+        .contains("équipe"));
+    assert!(format!("{:#}", ask(json!([])).err().unwrap()).contains("already exists"));
+    // A creation is changed in place.
+    let again = edit(
+        space.path(),
+        json!({"path": "Creations/Lettre.docx", "changes": [{"type": "replace", "find": "bonjour", "by": "bonsoir"}]}),
+    );
+    assert_eq!(again.unwrap().path, "Creations/Lettre.docx");
+    // The only paragraph of a cell goes, not its place.
+    let emptied =
+        json!({"path": "Creations/Lettre.docx", "changes": [{"type": "remove", "text": "Zoé"}]});
+    edit(space.path(), emptied).unwrap();
+    assert!(
+        part(space.path(), "Creations/Lettre.docx", "word/document.xml")
+            .contains("<w:tcPr/><w:p></w:p></w:tc>")
+    );
+}
+
+/// Two sheets, a total, a table of Excel, and the order of the calculations.
+fn accounts(space: &Path) {
+    let main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+    let links = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+    let relation = |id: &str, kind: &str, target: &str| {
+        format!(r#"<Relationship Id="{id}" Type="{links}/{kind}" Target="{target}"/>"#)
+    };
+    let relations = |inside: String| {
+        format!(
+            r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">{inside}</Relationships>"#
+        )
+    };
+    let entries = [
+        ("[Content_Types].xml", r#"<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Override PartName="/xl/calcChain.xml" ContentType="x"/></Types>"#.to_string()),
+        ("xl/workbook.xml", format!(r#"<workbook xmlns="{main}" xmlns:r="{links}"><sheets><sheet name="Notes &amp; co" sheetId="1" r:id="rId1"/></sheets></workbook>"#)),
+        ("xl/_rels/workbook.xml.rels", relations(relation("rId1", "worksheet", "worksheets/sheet1.xml") + &relation("rId2", "calcChain", "calcChain.xml"))),
+        ("xl/calcChain.xml", format!(r#"<calcChain xmlns="{main}"><c r="C3" i="1"/></calcChain>"#)),
+        ("xl/styles.xml", format!(r#"<styleSheet xmlns="{main}"><cellXfs count="2"><xf numFmtId="0" borderId="0"/><xf numFmtId="2" borderId="7"/></cellXfs></styleSheet>"#)),
+        ("xl/worksheets/_rels/sheet1.xml.rels", relations(relation("rId1", "table", "../tables/table1.xml"))),
+        ("xl/tables/table1.xml", format!(r#"<table xmlns="{main}" id="1" name="T" displayName="T" ref="A1:C3"><autoFilter ref="A1:C3"/></table>"#)),
+        ("xl/worksheets/sheet1.xml", format!(r#"<worksheet xmlns="{main}"><sheetData><row r="1" spans="1:3"><c r="A1" t="inlineStr"><is><t>Nom</t></is></c></row><row r="2"><c r="A2" t="inlineStr"><is><t>Zoé</t></is></c><c r="B2" s="1"><v>12</v></c><c r="C2"><f t="shared" ref="C2:C3" si="0">B2*2</f><v>24</v></c></row><row r="3"><c r="B3" s="1"><v>9</v></c><c r="C3"><f t="shared" si="0"/><v>18</v></c></row></sheetData></worksheet>"#)),
+    ];
+    let entries: Vec<(&str, &[u8])> = entries
+        .iter()
+        .map(|(name, content)| (*name, content.as_bytes()))
+        .collect();
+    fs::write(space.join("Documents/Comptes.xlsx"), zip_of(&entries)).unwrap();
+}
+
+#[test]
+fn cells_change_without_their_look_and_old_results_go() {
+    let space = space();
+    accounts(space.path());
+    let ask = |changes: Value| {
+        edit(
+            space.path(),
+            json!({"path": "Documents/Comptes.xlsx", "changes": changes}),
+        )
+    };
+    for (cells, reason) in [
+        (json!({"C2": 1}), "other cells use"),
+        (json!({"D2": "=WEBSERVICE(A1)"}), "Internet"),
+        (json!({"2B": 1}), "not a cell"),
+    ] {
+        let error = format!(
+            "{:#}",
+            ask(json!([{"type": "set", "sheet": "Notes & co", "cells": cells}]))
+                .err()
+                .unwrap()
+        );
+        assert!(error.contains(reason), "{error}");
+    }
+    let edited = ask(json!([
+        {"type": "set", "sheet": "notes & co", "cells": {"B2": 14.5, "B3": {"date": "2026-12-23"}, "E1": "à & b", "D2": "=B2+1"}},
+        {"type": "append", "sheet": "Notes & co", "rows": [[11]]},
+    ])).unwrap();
+    assert!(edited.done[1].contains("from row 4"), "{:?}", edited.done);
+    let sheet = part(space.path(), &edited.path, "xl/worksheets/sheet1.xml");
+    for expected in [
+        r#"<c r="B2" s="1"><v>14.5</v></c>"#,
+        r#"<c r="B3" s="2"><v>46379</v></c>"#,
+        r#"<c r="E1" t="inlineStr"><is><t>à &amp; b</t></is></c></row>"#,
+        r#"<c r="D2"><f>B2+1</f></c></row>"#,
+        r#"<c r="C3"><f t="shared" si="0"/></c>"#,
+        r#"<row r="4"><c r="B4" s="2"><v>11</v></c></row>"#,
+    ] {
+        assert!(sheet.contains(expected), "{expected} is missing in {sheet}");
+    }
+    // The date keeps the border of its cell.
+    let styles = part(space.path(), &edited.path, "xl/styles.xml");
+    assert!(
+        styles.contains(r#"<cellXfs count="3">"#)
+            && styles.contains(r#"<xf borderId="7" numFmtId="14" applyNumberFormat="1"/>"#),
+        "{styles}"
+    );
+    let table = part(space.path(), &edited.path, "xl/tables/table1.xml");
+    assert_eq!(table.matches(r#"ref="A1:C4""#).count(), 2, "{table}");
+    assert!(part(space.path(), &edited.path, "xl/workbook.xml").contains(r#"fullCalcOnLoad="1""#));
+    for name in ["[Content_Types].xml", "xl/_rels/workbook.xml.rels"] {
+        assert!(!part(space.path(), &edited.path, name).contains("calcChain"));
+    }
 }

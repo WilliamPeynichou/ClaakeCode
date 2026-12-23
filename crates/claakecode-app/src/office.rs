@@ -1,11 +1,11 @@
-//! Agent tools `read_document`, `create_document` and `restore_document`, offered in Taff spaces only.
+//! Agent tools `read_document`, `create_document`, `edit_document` and `restore_document`, offered in Taff spaces only.
 //! The work is done by `claakecode_taff`; this file only describes and calls it.
 
 use std::path::Path;
 
 use anyhow::Context;
 use claakecode_core::ToolDescriptor;
-use claakecode_taff::office::{create_document, read_document, CreateRequest, ReadRequest};
+use claakecode_taff::office::{create_document, edit_document, read_document, CreateRequest, EditRequest, ReadRequest};
 use claakecode_taff::{spaces, versions};
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -16,7 +16,7 @@ use crate::{
 };
 
 pub fn descriptors() -> Vec<ToolDescriptor> {
-    vec![read_descriptor(), create_descriptor(), restore_descriptor()]
+    vec![read_descriptor(), create_descriptor(), edit_descriptor(), restore_descriptor()]
 }
 
 fn read_descriptor() -> ToolDescriptor {
@@ -126,6 +126,49 @@ to replace a file the user asked to change, set `replace` to true."
     }
 }
 
+fn edit_descriptor() -> ToolDescriptor {
+    ToolDescriptor {
+        name: tool_names::EDIT_DOCUMENT.into(),
+        description: "Change a Word, PowerPoint or Excel file that exists and keep its layout: fill a template, correct a text, update \
+cells. Read the file first. A file of Documents/ never changes: the result is a copy in Creations/. The changes are all made, or none."
+            .into(),
+        input_schema: json!({
+            "type": "object",
+            "properties": {
+                "path": { "type": "string", "description": "File in Documents/ or Creations/." },
+                "save_as": { "type": "string", "description": "Name of the result in Creations/. Without it, a creation changes in place and a document keeps its name." },
+                "changes": {
+                    "type": "array",
+                    "description": "Word and PowerPoint: replace (find, by) everywhere in the file; insert (after, texts, like) paragraphs after the one that holds `after`, \
+with the look of the one that holds `like`; remove (text) the paragraph that holds it; cell (table, row, column, text); rows (table, after: number of a row, rows of texts). \
+Excel: set (sheet, cells); append (sheet, rows of cells) under the last row. Tables, rows and columns count from 1.",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "type": { "type": "string", "enum": ["replace", "insert", "remove", "cell", "rows", "set", "append"] },
+                            "find": { "type": "string", "description": "Text as it is written in the file." },
+                            "by": { "type": "string" },
+                            "after": { "type": ["string", "integer"] },
+                            "texts": { "type": "array", "items": { "type": "string" } },
+                            "like": { "type": "string" },
+                            "text": { "type": "string" },
+                            "table": { "type": "integer", "minimum": 1 },
+                            "row": { "type": "integer", "minimum": 1 },
+                            "column": { "type": "integer", "minimum": 1 },
+                            "rows": { "type": "array", "items": { "type": "array" } },
+                            "sheet": { "type": "string" },
+                            "cells": { "type": "object", "description": "For example {\"B2\": 12.5, \"C2\": \"=B2*2\"}, with the same values as in create_document." }
+                        },
+                        "required": ["type"]
+                    }
+                }
+            },
+            "required": ["path", "changes"],
+            "additionalProperties": false
+        }),
+    }
+}
+
 fn restore_descriptor() -> ToolDescriptor {
     ToolDescriptor {
         name: tool_names::RESTORE_DOCUMENT.into(),
@@ -147,7 +190,7 @@ lists them. The content that the file has now is kept too."
 pub fn is_office_tool(name: &str) -> bool {
     matches!(
         name,
-        tool_names::READ_DOCUMENT | tool_names::CREATE_DOCUMENT | tool_names::RESTORE_DOCUMENT
+        tool_names::READ_DOCUMENT | tool_names::CREATE_DOCUMENT | tool_names::EDIT_DOCUMENT | tool_names::RESTORE_DOCUMENT
     )
 }
 
@@ -191,6 +234,22 @@ fn run_blocking(workspace: &Path, name: &str, input: Value) -> ToolRunResult {
                 .map(|text| ToolRunResult::ok(text, Vec::new()))
                 .unwrap_or_else(failed),
             Err(error) => failed(error.into()),
+        };
+    }
+    if name == tool_names::EDIT_DOCUMENT {
+        let request = match serde_json::from_value::<EditRequest>(input) {
+            Ok(request) => request,
+            Err(error) => return failed(error.into()),
+        };
+        let in_place = request.save_as.is_none() && request.path.starts_with("Creations/");
+        let before = snapshot_workspace_paths(workspace, in_place.then_some(&request.path));
+        return match edit_document(workspace, &request) {
+            Ok(edited) => {
+                let after = snapshot_workspace_paths(workspace, [&edited.path]);
+                let message = format!("{}\n{}", edited.path, edited.done.join("\n"));
+                ToolRunResult::ok(message, diff_snapshots(before, after))
+            }
+            Err(error) => failed(error),
         };
     }
     if name == tool_names::RESTORE_DOCUMENT {
@@ -261,6 +320,13 @@ mod tests {
         )
         .await;
         assert!(read.content.contains("Zoé"), "{}", read.content);
+
+        let letter = json!({ "path": "Lettre.docx", "blocks": [{ "type": "paragraph", "text": "Chère Zoé" }] });
+        assert!(!run(&space, tool_names::CREATE_DOCUMENT, letter).await.is_error);
+        let change = json!({ "path": "Creations/Lettre.docx", "changes": [{ "type": "replace", "find": "Zoé", "by": "Léa" }] });
+        let edited = run(&space, tool_names::EDIT_DOCUMENT, change).await;
+        assert!(!edited.is_error, "{}", edited.content);
+        assert_eq!(edited.file_changes[0].relative_path, "Creations/Lettre.docx");
         let _ = std::fs::remove_dir_all(&space);
     }
 }
