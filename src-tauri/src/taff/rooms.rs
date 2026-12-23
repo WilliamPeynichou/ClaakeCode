@@ -283,6 +283,7 @@ async fn stay_connected(server: String, room: Room, mut todo: mpsc::UnboundedRec
                 set_line(Line::Online);
                 let mut ping = tokio::time::interval(PING_EVERY);
                 let mut answered = true;
+                let opened = tokio::time::Instant::now();
                 loop {
                     tokio::select! {
                         frame = socket.next() => match frame.inspect(|_| answered = true) {
@@ -304,6 +305,8 @@ async fn stay_connected(server: String, room: Room, mut todo: mpsc::UnboundedRec
                                     break;
                                 }
                             }
+                            // Given once a message has waited in vain: a line opened since then is another one.
+                            Some(Order::Reconnect) if opened.elapsed() < LONGEST_SEND => {}
                             Some(Order::Reconnect) => break,
                             None => return,
                         },
