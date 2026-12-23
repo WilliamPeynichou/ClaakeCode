@@ -35,9 +35,9 @@ function greeting() {
 
 function bubbleText(remote: Remote, chosen: WorkspaceInfo | undefined) {
   if (chosen) return `C'est parti sur ${chosen.name} !`;
-  if (remote.connection.relay === "connecting") return "Je cherche ton Mac…";
-  if (!remote.connection.mac) return "Ton Mac ne répond pas. Ouvre Claake Code dessus.";
-  if (!remote.synced) return "Je me connecte à ton Mac…";
+  if (remote.connection.relay === "connecting") return "Je cherche ton ordinateur…";
+  if (!remote.connection.mac) return "Ton ordinateur ne répond pas. Ouvre Claake Code dessus.";
+  if (!remote.synced) return "Je me connecte à ton ordinateur…";
   return `${greeting()} On travaille sur quoi ?`;
 }
 
@@ -113,7 +113,7 @@ export function LaunchScreen({ remote, onDone }: { remote: Remote; onDone(): voi
       <PixelScene leaving={leaving} excited={excited} headroom={136} onAnchor={setAnchor}>
         <div className="launch__status" data-online={remote.connection.mac}>
           <i aria-hidden="true" />
-          {remote.connection.mac ? "Mac connecté" : remote.connection.relay === "connecting" ? "Connexion…" : "Mac hors ligne"}
+          {remote.connection.mac ? "Ordinateur connecté" : remote.connection.relay === "connecting" ? "Connexion…" : "Ordinateur hors ligne"}
         </div>
         {anchor && (
           <p
@@ -134,7 +134,7 @@ export function LaunchScreen({ remote, onDone }: { remote: Remote; onDone(): voi
         <h1 id="launch-title" className="launch__title">
           <span>Sur quel</span> <em>projet&nbsp;?</em>
         </h1>
-        <p className="launch__lead">Les projets ouverts dans Claake Code sur ton Mac.</p>
+        <p className="launch__lead">Les projets ouverts dans Claake Code sur ton ordinateur.</p>
         <div className="launch__list">
           {ready
             ? remote.workspaces.map((w, index) => (

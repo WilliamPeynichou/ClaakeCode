@@ -150,7 +150,7 @@ export function HomeScreen({ remote, onOpen, onSettings }: {
         )}
       </div>
 
-      <Sheet open={projectsOpen} title="Projets ouverts sur le Mac" onClose={() => setProjectsOpen(false)}>
+      <Sheet open={projectsOpen} title="Projets ouverts sur l'ordinateur" onClose={() => setProjectsOpen(false)}>
         <div className="group__body">
           {remote.workspaces.map((w) => (
             <button

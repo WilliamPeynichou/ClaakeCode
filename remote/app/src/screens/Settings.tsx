@@ -35,9 +35,9 @@ export function SettingsScreen({ remote, onBack }: { remote: Remote; onBack(): v
       <NavBar title="Réglages" left={<BackButton label="Retour" onClick={onBack} />} />
       <div className="scroll">
         <section className="group">
-          <h2 className="group__title">Mac</h2>
+          <h2 className="group__title">Ordinateur</h2>
           <div className="group__body">
-            <Row icon="laptop" tone={remote.connection.mac ? "ok" : "off"} title={remote.connection.mac ? "Connecté" : "Hors ligne"} detail={remote.connection.mac ? "Ton agent répond depuis ton Mac." : "Ouvre Claake Code sur le Mac et active Remote."} />
+            <Row icon="laptop" tone={remote.connection.mac ? "ok" : "off"} title={remote.connection.mac ? "Connecté" : "Hors ligne"} detail={remote.connection.mac ? "Ton agent répond depuis ton ordinateur." : "Ouvre Claake Code sur l'ordinateur et active Remote."} />
             <Row icon="globe" tone="folder" title="Relais" detail={relayHost} />
           </div>
         </section>
@@ -87,7 +87,7 @@ export function SettingsScreen({ remote, onBack }: { remote: Remote; onBack(): v
               </span>
             </button>
           </div>
-          <p className="group__footer">Chiffré de bout en bout entre cet iPhone et ton Mac : le relais ne voit jamais tes messages. Pour retirer l'accès à distance, révoque l'iPhone sur le Mac.</p>
+          <p className="group__footer">Chiffré de bout en bout entre cet iPhone et ton ordinateur : le relais ne voit jamais tes messages. Pour retirer l'accès à distance, révoque l'iPhone sur l'ordinateur.</p>
         </section>
       </div>
     </div>

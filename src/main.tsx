@@ -12,7 +12,7 @@ import { api } from "./lib/ipc";
 import { listen } from "@tauri-apps/api/event";
 import { startModelCatalogSync, type CatalogModel } from "./lib/models";
 import { bootstrapTheme } from "./lib/theme";
-import { bootstrapLanguage } from "./lib/i18n";
+import { bootstrapLanguage, messages } from "./lib/i18n";
 
 bootstrapTheme();
 
@@ -95,7 +95,7 @@ void startModelCatalogSync(
 void bootstrapLanguage().finally(() => {
   ReactDOM.createRoot(document.getElementById("root")!).render(
     <React.StrictMode>
-      <CrashScreen>{isCompanion ? <CompanionDesk /> : <App />}</CrashScreen>
+      <CrashScreen words={() => messages().common.crash}>{isCompanion ? <CompanionDesk /> : <App />}</CrashScreen>
     </React.StrictMode>,
   );
 });

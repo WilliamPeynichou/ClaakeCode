@@ -101,7 +101,7 @@ test("PWA propagates Mac failures, aborts upstream, and clears stale capabilitie
     assert.match(await cancellation, /^ask_/);
     const interrupted = await client.askProvider("openai", {}, new AbortController().signal);
     socket.onmessage({ data: JSON.stringify({ kind: "pc_status", reachable: false }) });
-    await assert.rejects(interrupted.text(), /connexion avec ton Mac a été coupée/);
+    await assert.rejects(interrupted.text(), /connexion avec ton ordinateur a été coupée/);
     // WebSocket frames are deliberately processed in a serial promise queue.
     await client.frameQueue;
     assert.deepEqual(client.askProviders, []);
@@ -138,7 +138,7 @@ test("Ask selects the Mac subscription, keeps API keys on Worker, and explains a
     assert.deepEqual(calls, []);
     globalThis.testAccounts = [{ provider: "openai", label: "Clé API" }];
     await models.refreshAccounts();
-    await assert.rejects(models.streamModel(request), /Allume ton Mac avec Claake Code ouvert, ou utilise une clé API/);
+    await assert.rejects(models.streamModel(request), /Allume ton ordinateur avec Claake Code ouvert, ou utilise une clé API/);
     assert.deepEqual(calls, ["/v1/providers/openai/chat"]);
     globalThis.testAccounts = [{ provider: "openai", label: null }];
     await models.refreshAccounts();

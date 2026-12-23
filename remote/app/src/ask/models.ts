@@ -277,7 +277,7 @@ export async function streamModel({ model, messages, signal, onDelta }: {
   if (!res.ok || !res.body) {
     const detail = (await res.json().catch(() => null)) as { error?: { code?: string; message?: string } } | null;
     if (source === "openai" && detail?.error?.code === "provider_blocked") {
-      throw new Error("ChatGPT bloque les appels depuis le serveur Claake. Allume ton Mac avec Claake Code ouvert, ou utilise une clé API.");
+      throw new Error("ChatGPT bloque les appels depuis le serveur Claake. Allume ton ordinateur avec Claake Code ouvert, ou utilise une clé API.");
     }
     throw new Error(detail?.error?.message || `${subscriptionLabel(source)} a répondu ${res.status}.`);
   }

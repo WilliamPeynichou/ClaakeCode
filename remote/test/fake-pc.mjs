@@ -582,7 +582,7 @@ export function startFakePc({
     const topic = userText.trim().replace(/\s+/g, " ").slice(0, 60);
     try {
       await tick(turn, 150);
-      if (turn.workspaceId.startsWith(TAFF)) return await runTaffTurn(turn, voice);
+      if (turn.workspaceId.startsWith(TAFF)) return await runTaffTurn(turn, lower, voice);
       await streamThinking(turn, `L'utilisateur demande : « ${topic} ». Je commence par lire le code concerné avant de modifier quoi que ce soit.`);
       await streamText(turn, attachments ? `Je regarde ta demande et ${attachments} pièce(s) jointe(s).` : "Je regarde le code concerné.");
       if (lower.includes("erreur")) {
@@ -639,7 +639,10 @@ export function startFakePc({
   }
 
   /** Looks at the calendar, says so, then asks before it writes to someone. */
-  async function runTaffTurn(turn, voice) {
+  async function runTaffTurn(turn, asked, voice) {
+    if (asked.includes("erreur")) {
+      return emit(turn, { type: "error", message: "network error: error sending request for url (https://api.anthropic.com/v1/messages)" });
+    }
     const say = (words) => (voice ? `<spoken>${words}</spoken>` : words);
     await streamText(turn, say("Je regarde ton agenda."));
     await runTool(turn, "mcp__agenda__list_events", { day: "2026-12-23" }, "Google Agenda · list_events", async () => ({ output: "2 events" }));

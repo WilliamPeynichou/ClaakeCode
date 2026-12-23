@@ -6,7 +6,7 @@ export function PairScreen({ remote, initialCode }: { remote: Remote; initialCod
   const [code, setCode] = useState(initialCode);
   const [pending, setPending] = useState(false);
   const [verification, setVerification] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(remote.revoked ? "Ce Mac a retiré l'accès de cet iPhone. Appaire-le de nouveau." : null);
+  const [error, setError] = useState<string | null>(remote.revoked ? "Cet ordinateur a retiré l'accès de cet iPhone. Appaire-le de nouveau." : null);
   const input = useRef<HTMLInputElement>(null);
   const online = remote.connection.relay === "online";
 
@@ -34,9 +34,9 @@ export function PairScreen({ remote, initialCode }: { remote: Remote; initialCod
   return (
     <main className="onboard">
       <img className="onboard__logo" src="/icons/icon-192.png" alt="" width={84} height={84} />
-      <h1>Connecte ton Mac</h1>
+      <h1>Connecte ton ordinateur</h1>
       <p className="onboard__lead">
-        Sur ton Mac, ouvre Claake Code, touche <strong>Remote</strong> puis <strong>Open pairing</strong>. Entre le code à 8 caractères.
+        Sur ton ordinateur, ouvre Claake, puis <strong>Réglages</strong>, <strong>Téléphone</strong> ou <strong>Remote</strong>, et <strong>Ouvrir l'association</strong>. Entre le code à 8 caractères.
       </p>
       <form className="otp" onSubmit={submit}>
         <label className="otp__boxes" onClick={() => input.current?.focus()}>
@@ -64,12 +64,12 @@ export function PairScreen({ remote, initialCode }: { remote: Remote; initialCod
       </form>
       {verification && (
         <p className="onboard__note" role="status">
-          Sur ton Mac, approuve cet iPhone si tu vois les mêmes chiffres : <strong>{verification}</strong>
+          Sur ton ordinateur, approuve cet iPhone si tu vois les mêmes chiffres : <strong>{verification}</strong>
         </p>
       )}
       {error && <p className="onboard__error" role="alert">{error}</p>}
       {!online && <p className="onboard__note">Connexion au relais…</p>}
-      <p className="onboard__note">Chiffré de bout en bout entre cet iPhone et ton Mac. Le relais ne voit jamais tes messages.</p>
+      <p className="onboard__note">Chiffré de bout en bout entre cet iPhone et ton ordinateur. Le relais ne voit jamais tes messages.</p>
     </main>
   );
 }

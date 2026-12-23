@@ -52,11 +52,11 @@ export function ConnectionBanner({ connection }: { connection: Connection }) {
     <div className="banner" data-tone={relayDown ? "neutral" : "warning"} role="status">
       <Icon name={relayDown ? "globe" : "laptop"} size={20} />
       <div>
-        <strong>{relayDown ? "Connexion…" : "Ton Mac est hors ligne"}</strong>
+        <strong>{relayDown ? "Connexion…" : "Ton ordinateur est hors ligne"}</strong>
         <span>
           {relayDown
             ? "Vérifie ta connexion Internet."
-            : "Ouvre Claake Code sur ton Mac, active Remote et garde le Mac allumé."}
+            : "Ouvre Claake Code sur ton ordinateur, active Remote et garde-le allumé."}
         </span>
       </div>
     </div>

@@ -30,14 +30,14 @@ export function InstallScreen({ code, onSkip }: { code: string | null; onSkip():
         </li>
         <li>
           <span className="steps__n">3</span>
-          <span>Ouvre <strong>Claake</strong> depuis l'écran d'accueil et entre le code de ton Mac.</span>
+          <span>Ouvre <strong>Claake</strong> depuis l'écran d'accueil et entre le code de ton ordinateur.</span>
         </li>
       </ol>
       {code && (
         <div className="onboard__code">
           <span>Ton code</span>
           <strong>{code.slice(0, 4)} {code.slice(4)}</strong>
-          <small>Valable quelques minutes : garde l'appairage ouvert sur le Mac.</small>
+          <small>Valable quelques minutes : garde l'appairage ouvert sur l'ordinateur.</small>
         </div>
       )}
       <button type="button" className="link-button" onClick={onSkip}>

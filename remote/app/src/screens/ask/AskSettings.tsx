@@ -360,7 +360,7 @@ function Subscriptions({ open, onError }: { open: boolean; onError(err: unknown)
         })}
       </div>
       <p className="group__footer">
-        Connecte tes abonnements une fois : le serveur de Claake garde tes accès chiffrés et les utilise pour toi, même quand ton Mac est éteint.
+        Connecte tes abonnements une fois : le serveur de Claake garde tes accès chiffrés et les utilise pour toi, même quand ton ordinateur est éteint.
         Ces abonnements sont prévus pour les apps de chaque service, qui peuvent limiter cet usage.
       </p>
     </section>

@@ -384,7 +384,7 @@ export function ChatScreen({ remote, onBack, simple }: { remote: Remote; onBack(
             <span>
               {simple
                 ? "Je travaille sur ton ordinateur. Tu peux fermer l'app : je te préviens quand j'ai fini."
-                : "Il travaille sur ton Mac. Tu peux fermer l'app : une notification te prévient quand il a fini."}
+                : "Il travaille sur ton ordinateur. Tu peux fermer l'app : une notification te prévient quand il a fini."}
             </span>
           </div>
         )}

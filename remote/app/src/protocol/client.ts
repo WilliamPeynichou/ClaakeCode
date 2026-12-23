@@ -72,13 +72,13 @@ export function loadSession(): Session | null {
 
 const PAIRING_ERRORS: Record<string, string> = {
   "invalid pairing code": "Code incorrect.",
-  "pairing is not open": "L'appairage n'est pas ouvert sur le Mac.",
+  "pairing is not open": "L'appairage n'est pas ouvert sur l'ordinateur.",
   "pairing is temporarily locked": "Trop d'essais. Réessaie dans une minute.",
-  "another pairing awaits approval": "Un autre appairage attend l'approbation sur le Mac.",
-  "pairing was declined": "Le Mac a refusé cet iPhone.",
-  "pairing approval timed out": "Le Mac n'a pas approuvé à temps. Recommence l'appairage.",
-  "Pairing code expired or not found.": "Code expiré ou inconnu. Ouvre un nouvel appairage sur le Mac.",
-  "PC unreachable.": "Le Mac n'est pas joignable.",
+  "another pairing awaits approval": "Un autre appairage attend l'approbation sur l'ordinateur.",
+  "pairing was declined": "L'ordinateur a refusé cet iPhone.",
+  "pairing approval timed out": "L'ordinateur n'a pas approuvé à temps. Recommence l'appairage.",
+  "Pairing code expired or not found.": "Code expiré ou inconnu. Ouvre un nouvel appairage sur l'ordinateur.",
+  "PC unreachable.": "L'ordinateur n'est pas joignable.",
 };
 
 function wsUrl(): string {
@@ -121,7 +121,7 @@ export class RemoteClient {
     this.ws?.close();
     for (const pending of this.pending.values()) pending.reject(new Error("Connexion arrêtée."));
     this.pending.clear();
-    this.failAskStreams(new Error("La connexion avec ton Mac a été arrêtée."));
+    this.failAskStreams(new Error("La connexion avec ton ordinateur a été arrêtée."));
     if (activeClient === this) activeClient = null;
     this.update({ relay: "offline", mac: false });
   }
@@ -131,7 +131,7 @@ export class RemoteClient {
     localStorage.removeItem(SESSION_KEY);
     this.session = null;
     this.key = null;
-    this.failAskStreams(new Error("Cet iPhone n'est plus relié à ton Mac."));
+    this.failAskStreams(new Error("Cet iPhone n'est plus relié à ton ordinateur."));
     this.update({ mac: false });
   }
 
@@ -146,7 +146,7 @@ export class RemoteClient {
           reject(new Error(message));
         }, ms);
       };
-      arm(PAIRING_TIMEOUT_MS, "Le Mac n'a pas répondu. Vérifie que l'appairage est ouvert.");
+      arm(PAIRING_TIMEOUT_MS, "L'ordinateur n'a pas répondu. Vérifie que l'appairage est ouvert.");
       const done: Pending = {
         resolve: () => {
           window.clearTimeout(timer);
@@ -161,7 +161,7 @@ export class RemoteClient {
         const onPending = (pcPublicKey: string) => {
           void pairingVerification(keys, pcPublicKey).then((digits) => {
             if (this.pairing?.done !== done) return;
-            arm(PAIRING_APPROVAL_TIMEOUT_MS, "Le Mac n'a pas approuvé à temps. Recommence l'appairage.");
+            arm(PAIRING_APPROVAL_TIMEOUT_MS, "L'ordinateur n'a pas approuvé à temps. Recommence l'appairage.");
             onVerification(digits);
           }, done.reject);
         };
@@ -177,7 +177,7 @@ export class RemoteClient {
 
   async command<T>(command: PhoneCommand, workspace?: string | null): Promise<T> {
     const session = this.session;
-    if (!session || !this.key) throw new Error("Cet iPhone n'est relié à aucun Mac.");
+    if (!session || !this.key) throw new Error("Cet iPhone n'est relié à aucun ordinateur.");
     const requestId = randomId("req");
     const envelope = await encryptJson(this.key, {
       requestId,
@@ -188,7 +188,7 @@ export class RemoteClient {
     return new Promise<T>((resolve, reject) => {
       const timer = window.setTimeout(() => {
         this.pending.delete(requestId);
-        reject(new Error("Le Mac ne répond pas."));
+        reject(new Error("L'ordinateur ne répond pas."));
       }, COMMAND_TIMEOUT_MS);
       this.pending.set(requestId, {
         resolve: (value) => {
@@ -201,7 +201,7 @@ export class RemoteClient {
         },
       });
       if (!this.send({ kind: "phone_cipher", deviceId: session.deviceId, envelope })) {
-        this.pending.get(requestId)?.reject(new Error("Pas de connexion au Mac."));
+        this.pending.get(requestId)?.reject(new Error("Pas de connexion à l'ordinateur."));
         this.pending.delete(requestId);
       }
     });
@@ -213,13 +213,13 @@ export class RemoteClient {
     const session = this.session;
     const key = this.key;
     if (!session || !key || !this.connection.mac || !this.askProviders.includes(provider)) {
-      throw new Error("ChatGPT n'est pas disponible sur ton Mac.");
+      throw new Error("ChatGPT n'est pas disponible sur ton ordinateur.");
     }
     const requestId = randomId("ask");
     const envelope = await encryptJson(key, { requestId, token: session.deviceToken,
       command: { type: "ask_provider_call", provider, body } });
     // Leave room for the relay frame; the Mac validates the JSON body separately (512 KiB).
-    if (JSON.stringify(envelope).length > 950_000) throw new Error("Cette conversation est trop volumineuse pour le relais Mac. Réduis les pièces jointes.");
+    if (JSON.stringify(envelope).length > 950_000) throw new Error("Cette conversation est trop volumineuse pour le relais. Réduis les pièces jointes.");
     let cancelStream = () => {};
     const stream = new ReadableStream<Uint8Array>({
       start: (controller) => {
@@ -242,15 +242,15 @@ export class RemoteClient {
             if (frame.error) { finish(new Error(frame.error.message)); return; }
             if (frame.chunk !== undefined) {
               try { controller.enqueue(Uint8Array.from(atob(frame.chunk), (c) => c.charCodeAt(0))); }
-              catch { finish(new Error("Réponse du Mac illisible."), true); }
+              catch { finish(new Error("Réponse de l'ordinateur illisible."), true); }
             }
             if (frame.done) finish();
           },
         });
-        timer = window.setTimeout(() => finish(new Error("ChatGPT met trop de temps à répondre sur ton Mac."), true), 310_000);
+        timer = window.setTimeout(() => finish(new Error("ChatGPT met trop de temps à répondre sur ton ordinateur."), true), 310_000);
         signal.addEventListener("abort", abort, { once: true });
         if (signal.aborted) abort();
-        else if (!this.send({ kind: "phone_cipher", deviceId: session.deviceId, envelope })) finish(new Error("Pas de connexion au Mac."));
+        else if (!this.send({ kind: "phone_cipher", deviceId: session.deviceId, envelope })) finish(new Error("Pas de connexion à l'ordinateur."));
       },
       cancel: () => cancelStream(),
     });
@@ -353,7 +353,7 @@ export class RemoteClient {
     this.connection = { ...this.connection, ...patch };
     if (!this.connection.mac) {
       this.setAskProviders([]);
-      this.failAskStreams(new Error("La connexion avec ton Mac a été coupée. Rallume-le pour continuer."));
+      this.failAskStreams(new Error("La connexion avec ton ordinateur a été coupée. Rallume-le pour continuer."));
     }
     this.listener.connection(this.connection);
   }
@@ -388,7 +388,7 @@ export class RemoteClient {
         if (!pending) return;
         this.pending.delete(payload.request_id);
         if (payload.ok) pending.resolve(payload.data);
-        else pending.reject(new Error(payload.error || "Le Mac a refusé la demande."));
+        else pending.reject(new Error(payload.error || "L'ordinateur a refusé la demande."));
         return;
       }
       case "relay_error":
@@ -421,7 +421,7 @@ export class RemoteClient {
       this.announce();
       pairing.done.resolve(undefined);
     } catch {
-      pairing.done.reject(new Error("Réponse du Mac illisible. Recommence l'appairage."));
+      pairing.done.reject(new Error("Réponse de l'ordinateur illisible. Recommence l'appairage."));
     }
   }
 }
