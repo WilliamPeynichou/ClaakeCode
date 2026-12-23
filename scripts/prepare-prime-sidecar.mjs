@@ -35,15 +35,6 @@ const skillsDir = path.join(projectRoot, "src-tauri", "prime", "skills");
 export const PRIME_LICENSE_SOURCE = path.join(projectRoot, "src-tauri", "bundled-skills", "_licenses", "prime-agent-MIT.txt");
 export const PRIME_LICENSE_DEST = path.join(projectRoot, "src-tauri", "prime", "LICENSE");
 
-const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
-if (isMain) {
-  if (process.env.CLAAKECODE_BUNDLE_PRIME === "1" || process.argv.includes("--force")) {
-    await preparePrime();
-  } else {
-    console.log("prime sidecar skipped (set CLAAKECODE_BUNDLE_PRIME=1 to bundle the RLM engine)");
-  }
-}
-
 export async function preparePrime() {
   await fs.mkdir(binariesDir, { recursive: true });
   const triples = targetTriples();
@@ -216,5 +207,15 @@ async function isFile(p) {
     return (await fs.stat(p)).isFile();
   } catch {
     return false;
+  }
+}
+
+// Last: it needs everything above.
+const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+if (isMain) {
+  if (process.env.CLAAKECODE_BUNDLE_PRIME === "1" || process.argv.includes("--force")) {
+    await preparePrime();
+  } else {
+    console.log("prime sidecar skipped (set CLAAKECODE_BUNDLE_PRIME=1 to bundle the RLM engine)");
   }
 }

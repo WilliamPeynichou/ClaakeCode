@@ -65,7 +65,10 @@ async function preparePython() {
   const out = path.join(pythonDir, `python-${PYTHON}-${id.slice(0, 12)}.tar.zst`);
   if (await fs.stat(out).catch(() => null)) return console.log("bundled Python already present");
   const work = await fs.mkdtemp(path.join(os.tmpdir(), "claakecode-python-"));
-  const [tree, otherProcessor] = await Promise.all(targetTriples().map((triple) => assemble(triple, path.join(work, triple))));
+  const host = targetTriples().find((target) => target.startsWith(process.arch === "arm64" ? "aarch64" : "x86_64"));
+  await ensureUv(host);
+  const install = outputPath("uv", host);
+  const [tree, otherProcessor] = await Promise.all(targetTriples().map((triple) => assemble(triple, path.join(work, triple), install)));
   if (otherProcessor) await addProcessor(tree, otherProcessor);
   await execFile(path.join(tree, process.platform === "win32" ? "python.exe" : "bin/python3"), ["-IB", "-c", CHECK], {
     env: { ...process.env, MPLBACKEND: "Agg", MPLCONFIGDIR: path.join(work, "matplotlib") },
@@ -87,8 +90,8 @@ async function preparePython() {
   console.log(`prepared ${path.relative(projectRoot, out)} (${Math.round((await fs.stat(out)).size / 1048576)} MB)`);
 }
 
-/** Interpreter and packages for one target, without what no command uses. */
-async function assemble(triple, dir) {
+/** Interpreter and packages for one target, without what no command uses. `uv`: runs on this computer. */
+async function assemble(triple, dir, uv) {
   await fs.mkdir(dir, { recursive: true });
   const name = `cpython-${PYTHON}+${RELEASE}-${triple}-install_only_stripped.tar.gz`;
   const url = `https://github.com/astral-sh/python-build-standalone/releases/download/${RELEASE}/${encodeURIComponent(name)}`;
@@ -96,10 +99,8 @@ async function assemble(triple, dir) {
   const tree = path.join(dir, "python");
   const minor = PYTHON.split(".").slice(0, 2).join(".");
   const packages = path.join(tree, triple.includes("windows") ? "Lib" : `lib/python${minor}`, "site-packages");
-  const host = targetTriples().find((target) => target.startsWith(process.arch === "arm64" ? "aarch64" : "x86_64"));
-  await ensureUv(host);
   await execFile(
-    outputPath("uv", host),
+    uv,
     ["pip", "install", "--quiet", "--require-hashes", "--only-binary", ":all:", "--python-version", minor,
       "--python-platform", OLDEST[triple]?.platform ?? triple, "--target", packages, "--requirements", requirements],
     { env: { ...process.env, ...OLDEST[triple]?.env } },
