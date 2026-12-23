@@ -41,6 +41,16 @@ bouton Compact dans les chats RLM. Pas de commande `/compact` (sa demande). Mote
 et poussé sur le fork. William a donné son accord pour publier. Le serveur de partage passe en ligne avant,
 sur le compte Cloudflare de la version téléphone et avec son autorisation.
 
+## Version 0.7.6 (lot de correction demandé par William, 23 décembre 2026)
+
+Fiabilité seulement, pas de grande nouveauté : isolement des commandes de Taff, résumés RLM qui voient les résultats et gardent
+les mots de l'utilisateur, cache d'une heure pour la session principale, mémoire visible, connexions des applications,
+rappels, discussions, voix, réglages courts dans Taff, écran de secours. Détail dans `.github/release-notes/v0.7.6.md`.
+Moteur : branche `claake/hour-cache` du fork. **Publier seulement avec l'accord de William.**
+
+Reste à essayer pour de vrai : cache d'une heure sur l'abonnement (lire `cacheRead` après une pause de six minutes), fichiers
+ouverts dans Word et Excel, connexion d'une application, automatisation à l'heure prévue.
+
 ## Demande de William du 22 décembre 2026 (une tâche à la fois, sans sous-agent)
 
 | # | Demande | État |
@@ -160,22 +170,14 @@ Les conversations restent dans la base SQLite, rangées par chemin de dossier. U
 
 ## À prouver avant toute distribution
 
-- **Bac à sable macOS de Taff** : le profil compile, mais aucune commande n'a encore tourné dedans (un agent est déjà dans
-  un bac à sable, et macOS ne permet pas de les imbriquer). Depuis le Terminal, ce test doit passer **sans afficher « skipped »** :
-
-  ```sh
-  cd /tmp/claake-wt/taff && touch crates/*/src/lib.rs && CARGO_TARGET_DIR=~/ClaakeCode/sinew/target cargo test -p claakecode-app --lib confined -- --nocapture
-  ```
-
-  `sh /tmp/claake-audit/essai-taff.sh` fait ce test puis ouvre l'app d'essai (construite par `/tmp/claake-audit/build-taff.sh`).
-- **Bac à sable Linux de Taff** : seuls les arguments de `bwrap` sont testés, jamais une vraie commande.
+- **Bac à sable de Taff** : prouvé le 23 décembre 2026 par de vraies tentatives de sortie, sur macOS 15 et 26 et sur Ubuntu 22.04.
+  `.github/workflows/isolation.yml` les refait sur Mac. Ubuntu 24.04 refuse `bwrap` : chaque commande y demande un accord.
 - **Vraie app** : créer un projet, demander un petit calcul en Python, joindre un document, voir l'aperçu d'un PDF, supprimer
   un document et le retrouver dans la corbeille.
 - **Bureautique** : ouvrir dans Word, Excel et Aperçu un fichier créé par Claaky (seul LibreOffice a été essayé).
 - **Automatisations** : en laisser une se déclencher à l'heure prévue.
 
-Limites connues : un serveur MCP installé sur l'ordinateur tourne hors du bac à sable (l'accord est sa seule limite), le réseau
-reste ouvert aux commandes, et les dossiers temporaires sont partagés entre les projets.
+Limites connues : un serveur MCP installé sur l'ordinateur tourne hors du bac à sable (l'accord est sa seule limite).
 Un PDF créé par Claaky ne contient que les lettres d'Europe de l'Ouest (les autres deviennent `?`, et Claaky le dit). Un CSV est écrit
 avec `;`, comme l'attend Excel en français. L'aperçu d'un PDF passe par un `blob:` : une page web nommée `.pdf` ne peut pas s'exécuter.
 
