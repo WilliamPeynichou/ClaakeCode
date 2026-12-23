@@ -140,7 +140,7 @@ test('Taff talk: a microphone unplugged, a lost end of reading, a start given up
   await listening.waitFor();
 
   await dock.locator('button', { hasText: 'Terminer' }).click();
-  await page.evaluate('window.__micGate = new Promise((open) => (window.__openGate = open))');
+  await page.evaluate('void (window.__micGate = new Promise((open) => (window.__openGate = open)))');
   await page.locator('.composer__voice').click();
   await dock.locator('button', { hasText: 'Terminer' }).click();
   await page.evaluate('window.__openGate()');

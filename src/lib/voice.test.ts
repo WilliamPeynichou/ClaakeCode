@@ -60,10 +60,12 @@ test("commands only count as the whole phrase", () => {
   assert.deepEqual(interpretTranscript("lance les tests"), { kind: "message", text: "lance les tests" });
 });
 
-test("in a conversation, one word counts when it answers a question", () => {
-  assert.deepEqual(interpretTranscript("Oui.", true), { kind: "message", text: "Oui." });
-  assert.deepEqual(interpretTranscript("Deux", true), { kind: "message", text: "Deux" });
-  assert.deepEqual(interpretTranscript("euh", true), { kind: "ignore" });
+test("in a conversation, one word counts, unless it is a hesitation", () => {
+  for (const answer of ["Oui.", "Jeudi", "Pourquoi ?"]) {
+    assert.deepEqual(interpretTranscript(answer, true), { kind: "message", text: answer });
+  }
+  assert.deepEqual(interpretTranscript("Euh…", true), { kind: "ignore" });
+  assert.deepEqual(interpretTranscript(" ... ", true), { kind: "ignore" });
 });
 
 test("the pause that ends a phrase can be shorter", () => {

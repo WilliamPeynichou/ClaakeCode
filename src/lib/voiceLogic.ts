@@ -42,20 +42,19 @@ const COMMANDS: Record<string, VoiceCommand> = {
   "switch to text": "exit",
 };
 
-/** One word is mostly noise, except when it answers a question. */
-const ONE_WORD_ANSWERS = new Set(
-  "oui non ok okay ouais merci continue parfait exact aucun aucune annule autorise refuse un deux trois quatre cinq yes no yeah nope sure thanks perfect none cancel one two three four five 1 2 3 4 5".split(" "),
-);
+/** What a hesitation or a noise becomes once transcribed. */
+const FILLER_WORDS = new Set("euh heu hum hm hmm mm mmm ah oh eh he hein ben bah uh um huh you".split(" "));
 
 export type VoiceInput = { kind: "command"; command: VoiceCommand } | { kind: "message"; text: string } | { kind: "ignore" };
 
-/** `talk`: a conversation, where one word can be a whole answer. */
+/** One word is mostly noise when tasks are dictated. In a conversation (`talk`), it can be a whole answer. */
 export function interpretTranscript(text: string, talk = false): VoiceInput {
   const normalized = normalizeSpeech(text);
   const command = COMMANDS[normalized];
   if (command) return { kind: "command", command };
-  const trimmed = text.trim();
-  return normalized.split(" ").filter(Boolean).length >= 2 || (talk && ONE_WORD_ANSWERS.has(normalized)) ? { kind: "message", text: trimmed } : { kind: "ignore" };
+  const words = normalized.split(" ").filter(Boolean);
+  const heard = words.length >= 2 || (talk && words.length === 1 && !FILLER_WORDS.has(normalized));
+  return heard ? { kind: "message", text: text.trim() } : { kind: "ignore" };
 }
 
 /** Text typed before speaking stays at the start of the message. */
