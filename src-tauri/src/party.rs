@@ -37,11 +37,15 @@ pub(super) struct PartyInvite {
     pub from_login: String,
     pub repo_fingerprint: String,
     pub expires_at_ms: i64,
+    /// From someone in Claake Taff.
+    pub taff: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct PartyStateView {
+    /// The folder this party belongs to, as named in `party-updated`.
+    pub workspace: String,
     pub active: bool,
     pub party_id: Option<String>,
     pub slug: Option<String>,
@@ -65,14 +69,15 @@ pub(super) struct PartyStateView {
 }
 
 impl PartyStateView {
-    fn inactive(repo_fp: Option<String>, local_login: Option<String>) -> Self {
+    fn inactive(root: &Path, local_login: Option<String>) -> Self {
         Self {
+            workspace: root.display().to_string(),
             active: false,
             party_id: None,
             slug: None,
             base_branch: None,
             integration_branch: None,
-            repo_fingerprint: repo_fp,
+            repo_fingerprint: workspace_repo_fingerprint(root),
             publish_mode: "manual".into(),
             max_auto_replies: MAX_AUTO_REPLIES,
             auto_replies_used: 0,
@@ -90,6 +95,7 @@ impl PartyStateView {
 }
 
 struct WorkspaceParty {
+    workspace: String,
     session: PartySession,
     local_login: String,
     worktree_path: Option<String>,
@@ -108,6 +114,7 @@ impl WorkspaceParty {
             }
         };
         PartyStateView {
+            workspace: self.workspace.clone(),
             active: true,
             party_id: Some(session.id.clone()),
             slug: Some(session.slug.clone()),
@@ -188,6 +195,9 @@ impl PartyRuntime {
 
     pub(super) fn context_digest_for(&self, workspace_key: &str, now_ms: i64) -> Option<String> {
         let active = self.workspaces.get(workspace_key)?;
+        if is_from_taff(&active.session.repo_fingerprint) {
+            return active.session.build_everyday_digest(&active.local_login);
+        }
         active
             .session
             .build_context_digest(&active.local_login, now_ms)
@@ -208,6 +218,7 @@ impl PartyRuntime {
             None
         };
         let entry = WorkspaceParty {
+            workspace: workspace_key.to_string(),
             session,
             local_login: party_net::clean_login(local_login),
             worktree_path: None,
@@ -857,7 +868,40 @@ fn git_output(root: &Path, args: &[&str]) -> Option<String> {
     if s.is_empty() { None } else { Some(s) }
 }
 
+/// People of Claake Taff have no repository in common: their parties all carry this address.
+const TAFF_ORIGIN: &str = "https://taff.claake/party";
+
+fn is_from_taff(fingerprint: &str) -> bool {
+    repo_fingerprint(TAFF_ORIGIN).is_ok_and(|taff| taff == fingerprint)
+}
+
+/// In Taff a party keeps the name that was typed. In Claake Code it is also part of a branch name.
+fn keep_name(session: &mut PartySession, name: &str) {
+    let name: String = name.trim().chars().filter(|c| !c.is_control()).take(40).collect();
+    if is_from_taff(&session.repo_fingerprint) && !name.is_empty() {
+        session.slug = name;
+    }
+}
+
+fn taff_root() -> Option<PathBuf> {
+    crate::taff::root().ok()?.canonicalize().ok()
+}
+
+/// The folder a party belongs to: the repository or, in Claake Taff, the folder of all the projects.
+fn party_root(taff: Option<PathBuf>, workspace: &Path) -> PathBuf {
+    taff.filter(|taff| claakecode_taff::spaces::is_space(taff, workspace))
+        .unwrap_or_else(|| workspace.to_path_buf())
+}
+
+fn open_party_root(workspace_path: &str) -> std::result::Result<PathBuf, String> {
+    let workspace = normalize_workspace_root(workspace_path).map_err(error_to_string)?;
+    Ok(party_root(taff_root(), &workspace))
+}
+
 fn workspace_repo_fingerprint(root: &Path) -> Option<String> {
+    if taff_root().is_some_and(|taff| taff == root) {
+        return repo_fingerprint(TAFF_ORIGIN).ok();
+    }
     let remote = git_output(root, &["config", "--get", "remote.origin.url"])?;
     repo_fingerprint(&remote).ok()
 }
@@ -871,7 +915,7 @@ pub(super) fn context_digest_for_workspace(
     state: &DesktopState,
     workspace_root: &Path,
 ) -> Option<String> {
-    let key = workspace_root.display().to_string();
+    let key = party_root(taff_root(), workspace_root).display().to_string();
     let rt = state.party.lock().ok()?;
     rt.context_digest_for(&key, now_ms())
 }
@@ -932,13 +976,15 @@ fn path_segment(id: &str) -> std::result::Result<&str, String> {
 }
 
 pub(super) fn parse_invite(row: &Value) -> Option<PartyInvite> {
+    let fingerprint = row["repo_fingerprint"].as_str()?;
     Some(PartyInvite {
         id: row["id"].as_str()?.to_string(),
         party_id: row["party_id"].as_str()?.to_string(),
         slug: row["slug"].as_str()?.to_string(),
         from_login: row["from_login"].as_str()?.to_string(),
-        repo_fingerprint: row["repo_fingerprint"].as_str()?.to_string(),
+        repo_fingerprint: fingerprint.to_string(),
         expires_at_ms: row["expires_at"].as_i64()?,
+        taff: is_from_taff(fingerprint),
     })
 }
 
@@ -1071,16 +1117,13 @@ pub(super) fn party_get_state(
     state: State<'_, DesktopState>,
     workspace_path: String,
 ) -> std::result::Result<PartyStateView, String> {
-    let root = normalize_workspace_root(&workspace_path).map_err(error_to_string)?;
+    let root = open_party_root(&workspace_path)?;
     let key = root.display().to_string();
     let rt = state.party.lock().map_err(|_| "party lock poisoned".to_string())?;
     if let Some(entry) = rt.workspaces.get(&key) {
         return Ok(entry.view());
     }
-    Ok(PartyStateView::inactive(
-        workspace_repo_fingerprint(&root),
-        account::signed_in_login(&state.store),
-    ))
+    Ok(PartyStateView::inactive(&root, account::signed_in_login(&state.store)))
 }
 
 #[tauri::command]
@@ -1094,11 +1137,11 @@ pub(super) async fn party_create(
 ) -> std::result::Result<PartyStateView, String> {
     // The network identity is always the signed-in account.
     let _ = login_override;
-    let root = normalize_workspace_root(&workspace_path).map_err(error_to_string)?;
+    let root = open_party_root(&workspace_path)?;
     let key = root.display().to_string();
     let login = require_account(&state.store)?;
     ensure_no_party(&state, &key)?;
-    let session = PartySession::create(
+    let mut session = PartySession::create(
         &new_party_id(),
         &slug,
         &workspace_branch(&root),
@@ -1108,6 +1151,7 @@ pub(super) async fn party_create(
         now_ms(),
     )
     .map_err(|e| e.to_string())?;
+    keep_name(&mut session, &slug);
     let body = json!({
         "partyId": session.id,
         "slug": session.slug,
@@ -1130,7 +1174,7 @@ pub(super) async fn party_invite(
     workspace_path: String,
     login: String,
 ) -> std::result::Result<PartyStateView, String> {
-    let root = normalize_workspace_root(&workspace_path).map_err(error_to_string)?;
+    let root = open_party_root(&workspace_path)?;
     let key = root.display().to_string();
     require_account(&state.store)?;
     let target = party_net::clean_login(&login);
@@ -1178,7 +1222,7 @@ pub(super) async fn party_respond_invite(
     accept: bool,
     harness: HarnessKind,
 ) -> std::result::Result<PartyStateView, String> {
-    let root = normalize_workspace_root(&workspace_path).map_err(error_to_string)?;
+    let root = open_party_root(&workspace_path)?;
     let key = root.display().to_string();
     let login = require_account(&state.store)?;
     let invite_id = path_segment(&invite_id)?.to_string();
@@ -1207,6 +1251,7 @@ pub(super) async fn party_respond_invite(
         )
         .map_err(|e| e.to_string())?;
         session.join(&login, harness, now).map_err(|e| e.to_string())?;
+        keep_name(&mut session, &invite.slug);
         Some(session)
     } else {
         None
@@ -1220,7 +1265,7 @@ pub(super) async fn party_respond_invite(
         let rt = state.party.lock().map_err(|_| "party lock poisoned".to_string())?;
         return Ok(match rt.workspaces.get(&key) {
             Some(entry) => entry.view(),
-            None => PartyStateView::inactive(workspace_repo_fingerprint(&root), Some(login)),
+            None => PartyStateView::inactive(&root, Some(login)),
         });
     };
     let view = {
@@ -1239,14 +1284,9 @@ pub(super) fn party_leave(
     workspace_path: String,
     login: Option<String>,
 ) -> std::result::Result<PartyStateView, String> {
-    let root = normalize_workspace_root(&workspace_path).map_err(error_to_string)?;
+    let root = open_party_root(&workspace_path)?;
     let key = root.display().to_string();
-    let inactive = || {
-        PartyStateView::inactive(
-            workspace_repo_fingerprint(&root),
-            account::signed_in_login(&state.store),
-        )
-    };
+    let inactive = || PartyStateView::inactive(&root, account::signed_in_login(&state.store));
     let view = {
         let mut rt = state.party.lock().map_err(|_| "party lock poisoned".to_string())?;
         let should_remove = if let Some(entry) = rt.workspaces.get_mut(&key) {
@@ -1299,7 +1339,7 @@ pub(super) fn party_post_message(
     origin: MessageOrigin,
 ) -> std::result::Result<PartyStateView, String> {
     ensure_ui_origin(origin)?;
-    let root = normalize_workspace_root(&workspace_path).map_err(error_to_string)?;
+    let root = open_party_root(&workspace_path)?;
     let key = root.display().to_string();
     let view = {
         let mut rt = state.party.lock().map_err(|_| "party lock poisoned".to_string())?;
@@ -1319,7 +1359,7 @@ pub(super) fn party_set_policy(
     publish_mode: String,
     max_auto_replies: Option<u32>,
 ) -> std::result::Result<PartyStateView, String> {
-    let root = normalize_workspace_root(&workspace_path).map_err(error_to_string)?;
+    let root = open_party_root(&workspace_path)?;
     let key = root.display().to_string();
     let mode = match publish_mode.as_str() {
         "bounded_auto" => PublishMode::BoundedAuto {
@@ -1341,7 +1381,7 @@ pub(super) fn party_reset_auto_budget(
     state: State<'_, DesktopState>,
     workspace_path: String,
 ) -> std::result::Result<PartyStateView, String> {
-    let root = normalize_workspace_root(&workspace_path).map_err(error_to_string)?;
+    let root = open_party_root(&workspace_path)?;
     let key = root.display().to_string();
     let view = {
         let mut rt = state.party.lock().map_err(|_| "party lock poisoned".to_string())?;
@@ -1364,7 +1404,7 @@ pub(super) fn party_create_worktree(
     state: State<'_, DesktopState>,
     workspace_path: String,
 ) -> std::result::Result<PartyStateView, String> {
-    let root = normalize_workspace_root(&workspace_path).map_err(error_to_string)?;
+    let root = open_party_root(&workspace_path)?;
     let key = root.display().to_string();
     let (slug, login) = {
         let rt = state.party.lock().map_err(|_| "party lock poisoned".to_string())?;
@@ -1416,7 +1456,7 @@ pub(super) fn party_post_conflict(
     ours: String,
     theirs: String,
 ) -> std::result::Result<(PartyStateView, ConflictPacket), String> {
-    let root = normalize_workspace_root(&workspace_path).map_err(error_to_string)?;
+    let root = open_party_root(&workspace_path)?;
     let key = root.display().to_string();
     let packet = build_conflict_packet(&file_path, &ours_branch, &theirs_branch, &base, &ours, &theirs);
     let view = {
@@ -1444,7 +1484,7 @@ pub(super) fn party_update_presence(
     chat_visible: bool,
     login_override: Option<String>,
 ) -> std::result::Result<PartyStateView, String> {
-    let root = normalize_workspace_root(&workspace_path).map_err(error_to_string)?;
+    let root = open_party_root(&workspace_path)?;
     let key = root.display().to_string();
     let view = {
         let mut rt = state.party.lock().map_err(|_| "party lock poisoned".to_string())?;
@@ -1476,7 +1516,7 @@ pub(super) fn party_mark_seen(
     chat_visible: bool,
     reader_login: Option<String>,
 ) -> std::result::Result<PartyStateView, String> {
-    let root = normalize_workspace_root(&workspace_path).map_err(error_to_string)?;
+    let root = open_party_root(&workspace_path)?;
     let key = root.display().to_string();
     let view = {
         let mut rt = state.party.lock().map_err(|_| "party lock poisoned".to_string())?;
@@ -1561,6 +1601,33 @@ mod tests {
     ) -> std::result::Result<(), String> {
         let entry = rt.workspaces.get_mut(key).ok_or("no party")?;
         entry.session.join(login, harness, now_ms).map(|_| ()).map_err(|e| e.to_string())
+    }
+
+    #[test]
+    fn every_taff_project_shares_one_party_and_a_repository_keeps_its_own() {
+        let home = std::env::temp_dir().canonicalize().unwrap().join(format!("claake-party-{}", new_party_id()));
+        let taff = home.join("Claake Taff");
+        let [lessons, office] = ["Projets/Cours", "Projets/Bureau"].map(|name| taff.join(name));
+        let code = home.join("code");
+        for folder in [&lessons, &office, &code] {
+            std::fs::create_dir_all(folder).unwrap();
+        }
+        assert_eq!(party_root(Some(taff.clone()), &lessons), taff);
+        assert_eq!(party_root(Some(taff.clone()), &office), taff);
+        assert_eq!(party_root(Some(taff), &code), code);
+        assert_eq!(party_root(None, &code), code);
+        std::fs::remove_dir_all(home).unwrap();
+    }
+
+    #[test]
+    fn a_party_of_taff_keeps_its_name_and_one_of_claake_code_names_a_branch() {
+        for (origin, expected) in [(TAFF_ORIGIN, "Rentrée des CM2"), ("https://github.com/a/b", "rentr-e-des-cm2")] {
+            let fingerprint = repo_fingerprint(origin).unwrap();
+            let mut session =
+                PartySession::create(PARTY_ID, "Rentrée des CM2", "main", &fingerprint, "claire", HarnessKind::Classic, 1).unwrap();
+            keep_name(&mut session, " Rentrée des CM2\n");
+            assert_eq!(session.slug, expected);
+        }
     }
 
     #[test]

@@ -31,6 +31,8 @@ export interface PartyInvite {
   fromLogin: string;
   repoFingerprint: string;
   expiresAtMs: number;
+  /** From someone in Claake Taff, where no repository is needed. */
+  taff: boolean;
 }
 
 export type PartyConnection = "offline" | "connecting" | "connected" | "denied";
@@ -62,6 +64,8 @@ export interface PartyMessageView {
 }
 
 export interface PartyStateView {
+  /** The folder this Party belongs to, as named in `party-updated`. */
+  workspace: string;
   active: boolean;
   partyId: string | null;
   slug: string | null;

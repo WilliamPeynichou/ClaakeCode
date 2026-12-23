@@ -25,6 +25,7 @@ import {
 } from "./party";
 
 const activeParty = (membersCount = 2): PartyStateView => ({
+  workspace: "/work/app",
   active: true,
   partyId: "p_1",
   slug: "auth",
@@ -170,6 +171,7 @@ const invite: PartyInvite = {
   fromLogin: "alice",
   repoFingerprint: "a".repeat(64),
   expiresAtMs: 10 * 60_000,
+  taff: false,
 };
 
 test("inviteMinutesLeft rounds up and never goes negative", () => {

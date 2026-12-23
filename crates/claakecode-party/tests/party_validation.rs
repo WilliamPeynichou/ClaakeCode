@@ -328,9 +328,17 @@ fn context_digest_is_strictly_bounded_escapes_injection_and_expires_claims() {
     // Only one closing </party_context> tag (at the very end) -> injection tag was neutralized
     assert_eq!(digest.matches("</party_context>").count(), 1);
 
+    // A group that does not write code gets the same limits, and nothing about branches.
+    let everyday = party.build_everyday_digest("alice").expect("digest produced");
+    assert!(everyday.contains("`search`") && everyday.contains("- @bob: Done"));
+    assert!(!everyday.contains("branch") && !everyday.contains("main"), "{everyday}");
+    assert!(everyday.chars().count() <= MAX_DIGEST_CHARS);
+    assert_eq!(everyday.matches("</party_context>").count(), 1);
+
     // Sharing disabled -> None (zero tokens injected)
     party.share_context_with_agent = false;
     assert_eq!(party.build_context_digest("alice", later + 10_000), None);
+    assert_eq!(party.build_everyday_digest("alice"), None);
 }
 
 #[test]

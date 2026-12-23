@@ -349,7 +349,9 @@ export function PartyCenterView({
                       <span className="xblade-activity">
                         {sameRepo
                           ? `Expire dans ${inviteMinutesLeft(invite, nowMs)} min`
-                          : "Ouvre le même dépôt (même remote origin) pour rejoindre"}
+                          : invite.taff
+                            ? "Cette Party est dans Taff : passe en mode Taff pour la rejoindre"
+                            : "Ouvre le même dépôt (même remote origin) pour rejoindre"}
                       </span>
                     </span>
                     <span className="xblade-row-end">

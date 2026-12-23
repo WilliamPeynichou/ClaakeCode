@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use crate::{
-    digest::{build_action_prompt, build_digest},
+    digest::{build_action_prompt, build_digest, build_everyday_digest},
     gate::gate_and_post,
     repo::{member_branch_name, sanitize_slug},
     AFK_IDLE_MS, FILE_CLAIM_TTL_MS, MAX_CLAIMED_FILES, MAX_CONFLICT_CHARS, MAX_MESSAGE_CHARS,
@@ -416,6 +416,11 @@ impl PartySession {
 
     pub fn build_context_digest(&self, viewer_login: &str, now_ms: i64) -> Option<String> {
         build_digest(self, viewer_login, now_ms)
+    }
+
+    /// The digest of a group that does not write code.
+    pub fn build_everyday_digest(&self, viewer_login: &str) -> Option<String> {
+        build_everyday_digest(self, viewer_login)
     }
 
     /// Builds a bounded, untrusted-wrapped action prompt so the viewer's local agent

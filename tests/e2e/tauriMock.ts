@@ -217,6 +217,7 @@ export function installTauriMock(options: MockOptions) {
     login, branch: `party/feature/${login}`, harness: "classic", isHost, presence: "online", lastActivityMs: now,
   });
   let partyView: any = {
+    workspace: "/tmp/e2e-workspace",
     active: !!seedParty.active, partyId: seedParty.active ? "p-1" : null, slug: seedParty.active ? "feature" : null,
     baseBranch: seedParty.active ? "main" : null, repoFingerprint: partyFingerprint, publishMode: "manual",
     maxAutoReplies: 3, autoRepliesUsed: 0, shareContextWithAgent: false,
@@ -226,7 +227,7 @@ export function installTauriMock(options: MockOptions) {
     pendingInvites: [] as Array<{ login: string; expiresAtMs: number }>,
   };
   let partyInvites: any[] = (seedParty.invites ?? []).map((i) => ({
-    partyId: `p-${i.id}`, repoFingerprint: partyFingerprint, expiresAtMs: now + 600_000, ...i,
+    partyId: `p-${i.id}`, repoFingerprint: partyFingerprint, expiresAtMs: now + 600_000, taff: false, ...i,
   }));
   let partyFriends: any[] = (seedParty.friends ?? []).map((f) => ({ online: true, sameRepo: false, ...f }));
 
