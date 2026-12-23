@@ -23,7 +23,7 @@ export function MemoryList({ items, empty, onChange }: {
   return (
     <div className="memory-list">
       {items.length === 0 ? <p className="memory-list__empty">{empty}</p> : (
-        <ul>
+        <ul className="taff-cards">
           {items.map((item, index) => (
             <li key={`${index}-${item}`}>
               <span>{item}</span>

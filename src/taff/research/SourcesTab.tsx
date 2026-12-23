@@ -72,7 +72,7 @@ export function SourcesTab({ spacePath, projectId }: SliceProps) {
         </div>
       )}
       {sources?.length === 0 && <p className="taff-sources__empty">{t.empty}</p>}
-      <ul>
+      <ul className="taff-cards">
         {sources?.map((source) => (
           <li key={source.id}>
             <button type="button" className="taff-sources__open" onClick={() => void api.openExternalUrl(source.url)}>

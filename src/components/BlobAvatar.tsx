@@ -143,12 +143,15 @@ function FaceMarks({ face }: { face: Face }) {
   }
 }
 
+/** The colour that `BlobAvatar` gives to a seed. */
+export const blobTone = (seed: string): BlobTone => TONES[hash(seed || "claake") % TONES.length];
+
 export function BlobAvatar({ seed, size = 32, className, tone }: Props) {
   const variant = useMemo(() => {
     const h = hash(seed || "claake");
     const shape = SHAPES[(h >>> 3) % SHAPES.length];
     return {
-      tone: tone ?? TONES[h % TONES.length],
+      tone: tone ?? blobTone(seed),
       face: FACES[(h >>> 7) % FACES.length],
       path: blobPath(h, shape.lobes, shape.amp),
       tilt: ((h >>> 13) % 17) - 8,

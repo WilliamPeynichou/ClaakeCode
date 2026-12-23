@@ -57,10 +57,10 @@ export function ApplicationsPage({ projectId }: SliceProps) {
       {view && view.connected.length > 0 && (
         <>
           <h2>{t.connectedTitle}</h2>
-          <ul className="taff-apps__list">
+          <ul className="taff-cards taff-apps__list">
             {view.connected.map((app) => (
               <li key={app.id}>
-                <BlobAvatar seed={app.id} size={26} />
+                <BlobAvatar seed={app.id} size={34} />
                 <div>
                   <strong>{app.name}</strong>
                   <span data-warn={!app.signedIn || undefined}>
@@ -83,7 +83,7 @@ export function ApplicationsPage({ projectId }: SliceProps) {
       {toConnect.length > 0 && (
         <>
           <h2>{t.catalogueTitle}</h2>
-          <input type="search" className="taff-apps__search" value={typed} placeholder={t.search} aria-label={t.search}
+          <input type="search" className="taff-field taff-apps__search" value={typed} placeholder={t.search} aria-label={t.search}
             onChange={(event) => setTyped(event.target.value)} />
           {found.length === 0 && <p role="status">{t.nothingFound(typed.trim())}</p>}
         </>
@@ -91,10 +91,10 @@ export function ApplicationsPage({ projectId }: SliceProps) {
       {categories.map((category) => (
         <div key={category}>
           <h3>{t.categories[category]}</h3>
-          <ul className="taff-apps__list">
+          <ul className="taff-cards taff-apps__list">
             {found.filter((app) => app.category === category).map((app) => (
               <li key={app.id}>
-                <BlobAvatar seed={app.serverId} size={26} />
+                <BlobAvatar seed={app.serverId} size={34} />
                 <div>
                   <strong>{app.name}</strong>
                   <BenefitText fr={app.benefitFr} en={app.benefitEn} />

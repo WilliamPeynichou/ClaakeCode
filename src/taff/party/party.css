@@ -1,0 +1,79 @@
+/* The Party of Claake Code (`styles/party.css`) in the text sizes of Taff, with its characters in front. */
+.taff-party { display: flex; flex-direction: column; align-items: center; min-height: 0; padding: 18px 28px 24px; overflow-y: auto; }
+.taff-party h1 { margin: 0; color: var(--text-0); font: var(--taff-title-weight) 20px/1.3 var(--taff-title); }
+.taff-party .xblade-shell { flex: 1; min-height: 0; max-width: 860px; gap: 14px; }
+.taff-party .xblade-topbar { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); }
+.taff-party .xblade-topbar__title { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.taff-party .xblade-topbar__avatar { width: 58px; height: 58px; }
+.taff-party .xblade-topbar__avatar-dot { width: 14px; height: 14px; }
+.taff-party .xblade-topbar__clock { justify-self: end; font-size: 13px; color: var(--text-2); }
+.taff-party .xblade-card { flex: 1; min-height: 0; max-height: none; border-radius: var(--r-large); }
+.taff-party .xblade-tabs-bar { justify-content: center; }
+.taff-party .xblade-tab { height: 34px; padding: 0 16px; font-size: 13px; }
+.taff-party .xblade-tab__count { font-size: 12px; }
+.taff-party .xblade-error { font-size: 14px; }
+.taff-party .xblade-body { gap: 8px; padding: 18px; }
+.taff-party :is(.xblade-gamertag, .xblade-invite__title) { font-size: 14px; white-space: normal; }
+.taff-party .xblade-activity { font-size: 13px; color: var(--text-2); white-space: normal; }
+.taff-party .xblade-player-row { padding: 10px 12px; border-radius: var(--r-feature); background: var(--bg-float); box-shadow: var(--shadow-soft); }
+.taff-party .xblade-player-avatar { width: 38px; height: 38px; }
+.taff-party .xblade-player-dot { width: 12px; height: 12px; border-width: 2px; }
+.taff-party .xblade-invite { padding: 14px 16px; border-radius: var(--r-feature); }
+.taff-party .xblade-invite .taff-btn, .taff-party .xblade-row-end .taff-btn { height: 34px; padding: 0 14px; }
+
+.taff-party--out { justify-content: center; gap: 12px; text-align: center; }
+.taff-party--out h1 { font-size: 34px; }
+.taff-party--out p { margin: 0; max-width: 52ch; color: var(--text-2); font-size: 15px; line-height: 1.5; }
+.taff-party--out > div:not(.taff-crew) { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 10px; }
+.taff-party--out p[role="alert"] { color: var(--danger); }
+
+.taff-party__new { display: grid; justify-items: center; gap: 18px; margin: auto; padding: 24px 12px; text-align: center; }
+.taff-party__new p { margin: 0; max-width: 52ch; color: var(--text-2); font-size: 15px; line-height: 1.5; }
+.taff-party__new > div:last-child, .taff-party__add-friend { display: flex; gap: 10px; width: 100%; }
+.taff-party__new > div:last-child { max-width: 440px; }
+.taff-party .taff-field { flex: 1; min-width: 0; border-radius: var(--r-pill); }
+.taff-party__add-friend { margin-bottom: 6px; }
+.taff-party .taff-btn { height: 42px; flex: none; }
+
+.taff-party__people { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
+.taff-party__people > li { display: grid; justify-items: center; align-content: center; gap: 4px; min-height: 148px; padding: 18px 10px; border-radius: var(--r-large); background: var(--bg-float); box-shadow: var(--shadow-soft); color: var(--text-2); font-size: 13px; text-align: center; }
+.taff-party__people > li > button { display: grid; justify-items: center; gap: 8px; }
+.taff-party__people > li:has(> button) { background: transparent; box-shadow: inset 0 0 0 1.5px var(--line-strong); }
+.taff-party__people > li:has(> button:hover) { background: var(--bg-float); }
+.taff-party__people > :is([data-waiting], [data-presence="offline"]) .blob-avatar { opacity: 0.5; }
+.taff-party__people strong { max-width: 100%; overflow: hidden; text-overflow: ellipsis; color: var(--text-0); font-weight: 650; font-size: 14px; }
+.taff-party__face { position: relative; }
+.taff-party__face .xblade-player-dot { right: 2px; bottom: 4px; width: 15px; height: 15px; }
+.taff-party__crown { position: absolute; top: -8px; right: -6px; color: var(--signal); }
+.taff-party__add { display: grid; place-items: center; width: 64px; height: 64px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); }
+.taff-party__reads { display: flex; align-items: center; justify-content: space-between; gap: 20px; margin-top: 8px; padding: 14px 18px; border-radius: var(--r-feature); background: var(--bg-float); box-shadow: var(--shadow-soft); }
+.taff-party__reads strong { display: block; color: var(--text-0); font-weight: 600; font-size: 14px; }
+.taff-party__reads small { color: var(--text-2); font-size: 13px; }
+.taff-party__reads .taff-auto__switch { flex: none; }
+.taff-party .taff-party__leave { align-self: center; height: 36px; margin-top: 6px; background: var(--diff-rem-bg); color: var(--danger); }
+
+.taff-party .xblade-chat__feed { gap: 18px; padding: 22px 24px; }
+.taff-party .xblade-chat__empty { font-size: 14px; }
+.taff-party__quiet { display: grid; justify-items: center; gap: 16px; margin: auto; }
+.taff-party__quiet p { margin: 0; max-width: 44ch; color: var(--text-2); font-size: 15px; line-height: 1.5; text-align: center; }
+.taff-party .xblade-msg-row { gap: 10px; }
+.taff-party .xblade-bubble { gap: 5px; padding: 11px 16px; border-radius: 20px 20px 20px 6px; font-size: 14px; }
+.taff-party .xblade-bubble--mine { border-radius: 20px 20px 6px 20px; background: var(--accent-soft); }
+.taff-party .xblade-bubble__head { justify-content: flex-start; font-size: 12px; }
+.taff-party .xblade-bubble__kind { font-size: 11px; background: var(--accent-soft); color: var(--accent-hi); }
+.taff-party .xblade-bubble small { align-self: flex-end; color: var(--text-3); font-size: 12px; }
+.taff-party__ask { align-self: flex-start; color: var(--accent-hi); font-size: 12.5px; font-weight: 600; }
+.taff-party__ask:hover { text-decoration: underline; text-underline-offset: 3px; }
+.taff-party .xblade-composer { border-radius: var(--r-large); padding: 12px 14px; }
+.taff-party .xblade-textarea { font-size: 14px; }
+.taff-party .xblade-textarea:focus-visible { outline: none; }
+.taff-party .xblade-composer .taff-btn { height: 36px; }
+
+.taff-party-invite { position: fixed; right: 22px; top: 58px; z-index: 3; display: flex; align-items: center; gap: 12px; max-width: min(560px, calc(100vw - 44px)); padding: 14px 18px; border-radius: var(--r-large); background: var(--bg-float); box-shadow: var(--shadow-elevated); }
+.taff-party-invite p { margin: 0; color: var(--text-0); font-size: 14px; line-height: 1.4; }
+.taff-party-invite .taff-btn { flex: none; height: 34px; padding: 0 14px; }
+
+/* The people of the Party, next to its name in the menu. */
+.taff-side__faces { display: inline-flex; margin-left: auto; }
+.taff-side__faces > .blob-avatar { margin-left: -7px; }
+.taff-side__faces + .taff-side__count { margin-left: 0; }

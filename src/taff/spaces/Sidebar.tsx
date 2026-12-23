@@ -3,13 +3,14 @@ import { Icon } from "@iconify/react";
 import { BlobAvatar, shortRelativeTime } from "../../components/BlobAvatar";
 import { useT } from "../../lib/i18n";
 import type { ConversationSummary } from "../../types";
-import { Claaky } from "../../components/claaky/Claaky";
 import type { SpaceChat } from "../chat/useSpaceChat";
 import type { Companion } from "../companion/api";
 import { COMPANION_TEXT } from "../companion/text";
 import "../companion/companion.css";
+import { useTaffParty } from "../party/context";
 import { useRooms } from "../rooms/api";
 import { APP_PAGES } from "../slices";
+import { ClaakyBlob } from "../ui/Crew";
 import { useText } from "../useText";
 import type { TaffHome, TaffProject } from "./api";
 import { ConfirmDialog, NewProjectDialog, RenameDialog } from "./SpaceDialogs";
@@ -60,6 +61,9 @@ function Row({ avatar, label, kind, time, news, active, busy, onOpen, actions }:
   );
 }
 
+/** Size of the characters in the lists. */
+const FACE = 30;
+
 export function Sidebar({ home, spacePath, page, chat, companion, onOpenSpace, onOpenPage, onNewChat, onOpenChat, projectActions }: {
   home: TaffHome;
   spacePath: string;
@@ -87,6 +91,8 @@ export function Sidebar({ home, spacePath, page, chat, companion, onOpenSpace, o
   const activeChat = chat.boot?.activeConversation.id;
   const claaky = useText(COMPANION_TEXT);
   const unread = useRooms()?.reduce((sum, room) => sum + room.unread, 0) ?? 0;
+  const party = useTaffParty();
+  const waiting: Record<string, number> = { discussions: unread, party: party.invites.length + party.unread };
   const withClaaky = spacePath === home.companionPath;
   return (
     <nav className="taff-side" aria-label="Claake Taff">
@@ -97,7 +103,7 @@ export function Sidebar({ home, spacePath, page, chat, companion, onOpenSpace, o
 
       {companion && (
         <div className="sidebar__body taff-side__claaky"><ul className="conv-list">
-          <Row avatar={<Claaky state="idle" size={26} decorative />} label="Claaky" kind={claaky.role} news={companion.unread ? claaky.news : undefined}
+          <Row avatar={<ClaakyBlob size={FACE} />} label="Claaky" kind={claaky.role} news={companion.unread ? claaky.news : undefined}
             active={!page && withClaaky} onOpen={() => onOpenSpace(home.companionPath)} />
         </ul></div>
       )}
@@ -110,10 +116,10 @@ export function Sidebar({ home, spacePath, page, chat, companion, onOpenSpace, o
         </button>
       </header>
       <div className="sidebar__body taff-side__projects"><ul className="conv-list">
-        <Row avatar={<Icon icon="solar:chat-round-dots-linear" width={16} height={16} />} label={t.noProject}
+        <Row avatar={<BlobAvatar seed="free" size={FACE} />} label={t.noProject}
           active={!page && spacePath === home.freePath} onOpen={() => onOpenSpace(home.freePath)} />
         {home.projects.map((project) => (
-          <Row key={project.id} avatar={<BlobAvatar seed={project.id} size={22} />} label={project.name}
+          <Row key={project.id} avatar={<BlobAvatar seed={project.id} size={FACE} />} label={project.name}
             active={!page && spacePath === project.path} onOpen={() => onOpenSpace(project.path)}
             actions={[
               { icon: "solar:pen-linear", label: t.rename, onClick: () => setDialog({ kind: "rename-project", project }) },
@@ -127,7 +133,7 @@ export function Sidebar({ home, spacePath, page, chat, companion, onOpenSpace, o
         {!withClaaky && chat.boot?.conversations.map((conversation) => {
           const busy = chat.running.has(conversation.id);
           return (
-            <Row key={conversation.id} avatar={<BlobAvatar seed={conversation.id} size={22} />} label={conversation.title}
+            <Row key={conversation.id} avatar={<BlobAvatar seed={conversation.id} size={FACE} />} label={conversation.title}
               kind={shared.conversation} time={busy ? t.working : shortRelativeTime(conversation.updatedAtMs)} busy={busy}
               active={!page && conversation.id === activeChat} onOpen={() => onOpenChat(conversation.id)}
               actions={[
@@ -141,7 +147,8 @@ export function Sidebar({ home, spacePath, page, chat, companion, onOpenSpace, o
       <footer>
         {[...APP_PAGES.map(({ id, icon, label }) => ({ id, icon, label: label })),
           { id: "settings", icon: "solar:settings-linear", label: { fr: SPACES_TEXT.fr.settings, en: SPACES_TEXT.en.settings } }]
-          .map((item) => <PageLink key={item.id} item={item} count={item.id === "discussions" ? unread : 0} active={page === item.id} onOpen={() => onOpenPage(item.id)} />)}
+          .map((item) => <PageLink key={item.id} item={item} count={waiting[item.id] ?? 0} active={page === item.id}
+            faces={item.id === "party" ? party.state?.members.map((member) => member.login) : undefined} onOpen={() => onOpenPage(item.id)} />)}
       </footer>
 
       {dialog?.kind === "new-project" && (
@@ -167,10 +174,12 @@ export function Sidebar({ home, spacePath, page, chat, companion, onOpenSpace, o
   );
 }
 
-function PageLink({ item, count, active, onOpen }: {
+function PageLink({ item, count, faces, active, onOpen }: {
   item: { icon: string; label: { fr: string; en: string } };
   /** Messages that wait to be read. */
   count: number;
+  /** People who are there. */
+  faces?: string[];
   active: boolean;
   onOpen: () => void;
 }) {
@@ -179,6 +188,7 @@ function PageLink({ item, count, active, onOpen }: {
     <button type="button" className="taff-side__page" aria-current={active || undefined} onClick={onOpen}>
       <Icon icon={item.icon} width={17} height={17} />
       {label}
+      {faces && faces.length > 0 && <span className="taff-side__faces">{faces.slice(0, 4).map((login) => <BlobAvatar key={login} seed={login} size={20} />)}</span>}
       {count > 0 && <span className="taff-side__count">{count}</span>}
     </button>
   );

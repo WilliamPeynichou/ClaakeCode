@@ -1,9 +1,11 @@
+import type { ReactNode } from "react";
 import { DotmSquare5 } from "./DotmSquare5";
 import { Claaky } from "../claaky/Claaky";
 import { useClaakyEnabled } from "../claaky/useClaakyEnabled";
 import { useT } from "../../lib/i18n";
 
-export function PlanningNextMoveBlock({ label }: { label?: string }) {
+/** `mark` replaces the moving picture. */
+export function PlanningNextMoveBlock({ label, mark }: { label?: string; mark?: ReactNode }) {
   const t = useT();
   const claakyOn = useClaakyEnabled();
   return (
@@ -13,7 +15,7 @@ export function PlanningNextMoveBlock({ label }: { label?: string }) {
         data-streaming="true"
         data-has-content="false"
       >
-        {claakyOn ? (
+        {mark ?? (claakyOn ? (
           <Claaky state="planning" size={26} className="claaky-loader" decorative />
         ) : (
           <DotmSquare5
@@ -21,7 +23,7 @@ export function PlanningNextMoveBlock({ label }: { label?: string }) {
             animated
             className="thinking-block__matrix planning-next-move__matrix"
           />
-        )}
+        ))}
         <span className="thinking-block__label" data-streaming="true">
           {label ?? t.chat.planning.label}
         </span>

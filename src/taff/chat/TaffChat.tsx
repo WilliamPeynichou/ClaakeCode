@@ -1,11 +1,12 @@
 import { useMemo, useRef, useState } from "react";
 import { ChatPane, type ExternalDropFeed, type SimpleChat } from "../../components/chat/ChatPane";
-import { Claaky } from "../../components/claaky/Claaky";
+import { BlobAvatar } from "../../components/BlobAvatar";
 import { TurnMemory } from "../memory/TurnMemory";
 import { RememberMethod } from "../methods/RememberMethod";
 import { documentsApi } from "../documents/api";
 import { DOCUMENTS_TEXT } from "../documents/text";
 import { TurnFiles } from "../documents/TurnFiles";
+import { Crew } from "../ui/Crew";
 import { Dialog } from "../ui/Dialog";
 import { TurnSources } from "../research/TurnSources";
 import { AnswerActions } from "../rooms/AnswerActions";
@@ -43,11 +44,14 @@ export function TaffChat({ welcome, spacePath, projectId, chat, onOpenSettings, 
   openMemory.current = onOpenMemory;
   const openSettings = useRef(onOpenSettings);
   openSettings.current = onOpenSettings;
+  // The character of this conversation, the same as in the list.
+  const seed = chat.boot?.activeConversation.id ?? "";
   const simple = useMemo<SimpleChat>(() => ({
     shows: showsInTaff,
     step: (blocks) => t.steps[currentStep(blocks)],
+    mark: <span className="taff-busy"><BlobAvatar seed={seed} size={28} /></span>,
     placeholder: welcome.placeholder,
-    talk: (voice, heard, step) => <TalkDock voice={voice} heard={heard} step={step} />,
+    talk: (voice, heard, step) => <TalkDock voice={voice} seed={seed} heard={heard} step={step} />,
     answerActions: (text, last) => <AnswerActions text={text} last={last} />,
     turnEnd: (startedAtMs, blocks) => (
       <>
@@ -60,7 +64,7 @@ export function TaffChat({ welcome, spacePath, projectId, chat, onOpenSettings, 
     approval: (block, onDecide) => <ApprovalCard block={block} onDecide={onDecide} />,
     empty: (
       <div className="taff-welcome">
-        <Claaky state="idle" size={72} decorative />
+        <Crew seed={seed} />
         <h1>{welcome.title}</h1>
         <p>{welcome.sub}</p>
         {welcome.starts.length > 0 && (
@@ -70,7 +74,7 @@ export function TaffChat({ welcome, spacePath, projectId, chat, onOpenSettings, 
         )}
       </div>
     ),
-  }), [t, welcome, spacePath, research]);
+  }), [t, welcome, spacePath, research, seed]);
   if (!chat.boot) return null;
   const conversation = chat.boot.activeConversation;
   return (

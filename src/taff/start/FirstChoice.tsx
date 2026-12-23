@@ -1,3 +1,4 @@
+import { BlobAvatar } from "../../components/BlobAvatar";
 import { ClaakeCodeMark } from "../../components/ClaakeCodeMark";
 import { WindowControls } from "../../components/WindowControls";
 import { loadLastWorkspace, loadRecents } from "../../lib/recents";
@@ -27,10 +28,16 @@ export function FirstChoice({ onDone }: { onDone: () => void }) {
         <h1>{choice.title}</h1>
         <div className="taff-start__cards">
           <button type="button" className="taff-start__card" onClick={choose("taff")} autoFocus>
+            <span className="taff-start__faces">
+              <BlobAvatar seed="corail" tone="rose" size={40} />
+              <BlobAvatar seed="ciel" tone="sun" size={40} />
+              <BlobAvatar seed="plume" tone="blue" size={40} />
+            </span>
             <strong>{choice.taff}</strong>
             <span>{choice.taffHint}</span>
           </button>
           <button type="button" className="taff-start__card" onClick={choose("code")}>
+            <span className="taff-start__faces"><BlobAvatar seed="miel" tone="indigo" size={40} /></span>
             <strong>{choice.code}</strong>
             <span>{choice.codeHint}</span>
           </button>

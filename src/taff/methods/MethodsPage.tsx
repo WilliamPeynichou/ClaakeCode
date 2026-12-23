@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { BlobAvatar } from "../../components/BlobAvatar";
 import { ConfirmDialog } from "../spaces/SpaceDialogs";
 import type { SliceProps } from "../slices";
 import { useLanguage } from "../../lib/i18n";
@@ -60,9 +61,10 @@ export function MethodsPage({ projectId, startChat }: SliceProps) {
           </div>
           {skipped.length > 0 && <p className="taff-methods__warning" role="status">{t.leftOut(skipped)}</p>}
           {view.methods.length === 0 && <p className="taff-methods__empty">{t.empty}</p>}
-          <ul className="taff-methods__list">
+          <ul className="taff-cards taff-methods__list">
             {view.methods.map((method) => (
               <li key={method.id} data-off={!method.enabled || undefined}>
+                <BlobAvatar seed={method.id} size={34} />
                 <div className="taff-methods__text">
                   <strong>{method.title}</strong>
                   {method.projectId && <span className="taff-methods__badge">{t.onlyHere}</span>}
@@ -90,9 +92,10 @@ export function MethodsPage({ projectId, startChat }: SliceProps) {
             <h2>{t.packs}</h2>
           </div>
           <p className="taff-methods__empty">{t.packsIntro}</p>
-          <ul className="taff-methods__list">
+          <ul className="taff-cards taff-methods__list">
             {packs.map((pack) => (
               <li key={pack.id}>
+                <BlobAvatar seed={pack.id} size={34} />
                 <div className="taff-methods__text">
                   <strong>{pack.title}</strong>
                   <p>{pack.methodTitles.join(" · ")}</p>

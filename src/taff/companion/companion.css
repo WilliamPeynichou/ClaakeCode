@@ -7,7 +7,7 @@
 .taff-follow__row > :first-child { flex: 1; min-width: 0; }
 .taff-follow__check { display: flex; align-items: flex-start; gap: 12px; cursor: pointer; }
 .taff-follow__check input { margin: 4px 0 0; accent-color: var(--accent); }
-.taff-follow :is(select, textarea, input[type="time"]) { padding: 8px 10px; border: 1px solid var(--line-strong); border-radius: 2px; background: var(--bg-0); color: var(--text-0); font: 400 14px/1.45 var(--font-ui); }
+.taff-follow :is(select, input[type="time"]) { width: auto; }
 .taff-follow input[type="time"]:disabled { opacity: 0.45; }
 .taff-follow__text textarea { display: block; width: 100%; margin-top: 8px; resize: vertical; }
 .taff-follow footer { display: flex; align-items: center; gap: 10px; padding-top: 20px; }

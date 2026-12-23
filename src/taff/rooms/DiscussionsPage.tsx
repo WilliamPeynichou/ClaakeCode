@@ -5,6 +5,7 @@ import { AssistantMarkdown } from "../../components/chat/VoiceBar";
 import { useLanguage } from "../../lib/i18n";
 import type { SliceProps } from "../slices";
 import { ConfirmDialog } from "../spaces/SpaceDialogs";
+import { Crew } from "../ui/Crew";
 import { usePresent } from "../usePresent";
 import { useText } from "../useText";
 import { roomsApi, useRooms, type Room, type RoomMessage } from "./api";
@@ -27,6 +28,7 @@ export function DiscussionsPage({ startChat }: SliceProps) {
     <section className="taff-rooms">
       {rooms.length === 0 ? (
         <div className="taff-rooms__none">
+          <Crew seed="olive" tone="coral" />
           <h1>{t.title}</h1>
           <p>{t.intro}</p>
           <p><small>{t.privacy}</small></p>
@@ -42,7 +44,7 @@ export function DiscussionsPage({ startChat }: SliceProps) {
             <ul className="conv-list">
               {rooms.map((entry) => (
                 <li key={entry.id} className="conv-row taff-row" data-active={entry.id === room?.id}>
-                  <span className="conv-row__avatar"><BlobAvatar seed={entry.id} size={22} /></span>
+                  <span className="conv-row__avatar"><BlobAvatar seed={entry.id} size={30} /></span>
                   <button type="button" className="conv-row__text taff-row__open" aria-current={entry.id === room?.id || undefined} onClick={() => setChosen(entry.id)}>
                     <span className="conv-row__line">
                       <span className="conv-row__title">{entry.name}</span>
@@ -138,6 +140,7 @@ function Discussion({ room, onLeave, onAsk }: { room: Room; onLeave: () => void;
           <p key={message.n} className="taff-room__joined">{t.joined(message.name)}</p>
         ) : (
           <article key={message.n} data-mine={message.mine || undefined}>
+            {!message.mine && <span className="taff-room__face"><BlobAvatar seed={message.name} size={34} /></span>}
             <header>
               <strong>{message.mine ? t.you : message.name}</strong>
               <time>{when(message.at)}</time>

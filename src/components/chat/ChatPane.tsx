@@ -237,6 +237,8 @@ export type SimpleChat = {
   shows: (block: ChatBlock) => boolean;
   /** What the assistant is doing, while a turn runs. */
   step: (blocks: ChatBlock[]) => string;
+  /** The moving picture next to `step`. */
+  mark: ReactNode;
   empty: ReactNode;
   placeholder: string;
   /** Shown after a turn ends, given the time the turn started and the blocks of the conversation. */
@@ -3594,6 +3596,7 @@ export function ChatPane({
                         ? t.chat.composer.rateLimited(new Date(displayView.rateLimitedUntilMs).toLocaleTimeString())
                         : simpleStep ?? (hiddenPythonRunning ? t.chat.planning.python : undefined)
                     }
+                    mark={simple?.mark}
                   />
                 </div>
               )}

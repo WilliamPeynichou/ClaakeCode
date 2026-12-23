@@ -108,7 +108,7 @@ function FolderView({ spacePath, folder }: { spacePath: string; folder: Folder }
           </div>
         )}
         {docs?.length === 0 && <p className="taff-docs__empty">{given ? t.emptyDocuments : t.emptyCreations}</p>}
-        <ul>
+        <ul className="taff-cards">
           {docs?.map((entry) => (
             <li key={entry.path} className="taff-docs__row" data-selected={entry.path === selected || undefined}>
               <button type="button" className="taff-docs__main" title={t.kinds[entry.kind]} onClick={() => setSelected(entry.path)}>

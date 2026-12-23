@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Icon } from "@iconify/react";
 import { listen } from "@tauri-apps/api/event";
+import { BlobAvatar } from "../../components/BlobAvatar";
 import { useLanguage } from "../../lib/i18n";
 import type { SliceProps } from "../slices";
 import { ConfirmDialog } from "../spaces/SpaceDialogs";
@@ -67,9 +68,10 @@ export function AutomationsPage({ spacePath, openConversation }: SliceProps) {
         </div>
       )}
       {automations?.length === 0 && <p className="taff-auto__empty">{t.empty}</p>}
-      <ul>
+      <ul className="taff-cards">
         {automations?.map((automation) => (
           <li key={automation.id} data-off={!automation.enabled || undefined}>
+            <BlobAvatar seed={automation.id} size={34} />
             <div className="taff-auto__what">
               <h2>{automation.title}</h2>
               <p>{describeSchedule(automation.schedule, lang)} · {spaceName(automation.spacePath)}</p>

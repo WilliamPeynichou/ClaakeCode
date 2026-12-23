@@ -10,6 +10,7 @@ import { ProjectMemory } from "./memory/ProjectMemory";
 import { methodsSlice } from "./methods";
 import { SourcesTab } from "./research/SourcesTab";
 import { DiscussionsPage } from "./rooms/DiscussionsPage";
+import { PartyPage } from "./party/PartyPage";
 
 /** What a slice receives: the open space (a project, or the free conversations). */
 export type SliceProps = {
@@ -50,6 +51,7 @@ export const COMPANION_TABS: Slice[] = [
 
 /** Pages of the sidebar, above the settings. One line per slice. */
 export const APP_PAGES: Slice[] = [
+  { id: "party", icon: "solar:users-group-rounded-linear", label: { fr: "Party", en: "Party" }, Component: PartyPage },
   { id: "discussions", icon: "solar:chat-round-line-linear", label: { fr: "Discussions", en: "Discussions" }, Component: DiscussionsPage },
   methodsSlice,
   { id: "automations", icon: "solar:clock-circle-linear", label: { fr: "Automatisations", en: "Automations" }, Component: AutomationsPage },

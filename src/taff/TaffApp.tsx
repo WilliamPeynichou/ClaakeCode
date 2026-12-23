@@ -14,6 +14,8 @@ import { COMPANION_TEXT } from "./companion/text";
 import { RESEARCH_TEXT } from "./research/text";
 import { methodsApi } from "./methods/api";
 import { useSpaceChat } from "./chat/useSpaceChat";
+import { PartyProvider } from "./party/context";
+import { InviteCard } from "./party/PartyExtras";
 import { APP_PAGES, COMPANION_TABS, PROJECT_TABS } from "./slices";
 import { spacesApi, type TaffHome, type TaffProject } from "./spaces/api";
 import { Sidebar } from "./spaces/Sidebar";
@@ -99,13 +101,15 @@ export function TaffApp({ mode }: { mode: SpacesMode }) {
         </div>
       )}
       {starting && <Start freePath={home.freePath} onExample={openExample} onSkip={leaveStart} />}
-      {home && spacePath && !starting && (
-        <Space key={spacePath} mode={mode} home={home} companion={companion} spacePath={spacePath} onOpenSpace={setSpacePath} reloadHome={loadHome}
-          pendingChat={pendingChat} request={request} onOpenChat={openChat} onAskExample={() => setStart("asked")}
-          onChatOpened={() => {
-            setPendingChat(null);
-            setRequest(null);
-          }} />
+      {all && home && spacePath && !starting && (
+        <PartyProvider path={all.freePath}>
+          <Space key={spacePath} mode={mode} home={home} companion={companion} spacePath={spacePath} onOpenSpace={setSpacePath} reloadHome={loadHome}
+            pendingChat={pendingChat} request={request} onOpenChat={openChat} onAskExample={() => setStart("asked")}
+            onChatOpened={() => {
+              setPendingChat(null);
+              setRequest(null);
+            }} />
+        </PartyProvider>
       )}
     </div>
   );
@@ -240,6 +244,7 @@ function Space({ mode, home, companion, spacePath, onOpenSpace, reloadHome, pend
           },
         }}
       />
+      <InviteCard onSee={() => setPage("party")} />
       <main className="taff-main">
         {title && !page && (
           <header className="taff-project">

@@ -30,7 +30,7 @@ export function VersionsDialog({ spacePath, doc, onRestored, onClose }: Versions
   return (
     <Dialog title={t.versionsTitle(stem(doc.name))} onClose={onClose}>
       <p>{t.versionsHint}</p>
-      <ul className="taff-versions">
+      <ul className="taff-cards taff-versions">
         {versions.map((version) => (
           <li key={version.atMs}>
             <span>{formatDate(version.atMs, language)}</span>

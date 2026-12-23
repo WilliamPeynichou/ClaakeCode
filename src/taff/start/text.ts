@@ -1,6 +1,12 @@
 /** The jobs with an example: the ids of their packs of methods (`examples.rs`). */
 export const JOBS = ["teaching", "coaching", "administration"] as const;
 export type Job = (typeof JOBS)[number];
+/** The character of each job. */
+export const JOB_FACE = {
+  teaching: { seed: "corail", tone: "rose" },
+  coaching: { seed: "plume", tone: "blue" },
+  administration: { seed: "olive", tone: "coral" },
+} as const satisfies Record<Job, unknown>;
 
 type Request = { title: string; result: string; text: string };
 

@@ -1,5 +1,8 @@
 import { useState, type FormEvent } from "react";
 import { Icon } from "@iconify/react";
+import { useTaffParty } from "../party/context";
+import { SendToParty } from "../party/PartyExtras";
+import { PARTY_TEXT } from "../party/text";
 import { Dialog } from "../ui/Dialog";
 import { useText } from "../useText";
 import { roomsApi, useRooms } from "./api";
@@ -11,7 +14,9 @@ import "./rooms.css";
 export function AnswerActions({ text, last }: { text: string; last: boolean }) {
   const t = useText(ROOMS_TEXT);
   const [copied, setCopied] = useState(false);
-  const [sending, setSending] = useState(false);
+  const [sending, setSending] = useState<"room" | "party" | null>(null);
+  const party = useText(PARTY_TEXT);
+  const inParty = useTaffParty().state?.active;
   const copy = () =>
     navigator.clipboard.writeText(text).then(() => {
       setCopied(true);
@@ -23,11 +28,18 @@ export function AnswerActions({ text, last }: { text: string; last: boolean }) {
         <Icon icon={copied ? "solar:check-circle-linear" : "solar:copy-linear"} width={15} height={15} />
         {copied ? t.copyDone : t.copy}
       </button>
-      <button type="button" onClick={() => setSending(true)}>
+      {inParty && (
+        <button type="button" onClick={() => setSending("party")}>
+          <Icon icon="solar:users-group-rounded-linear" width={15} height={15} />
+          {party.sendTo}
+        </button>
+      )}
+      <button type="button" onClick={() => setSending("room")}>
         <Icon icon="solar:user-speak-linear" width={15} height={15} />
         {t.share}
       </button>
-      {sending && <SendDialog text={text} onClose={() => setSending(false)} />}
+      {sending === "room" && <SendDialog text={text} onClose={() => setSending(null)} />}
+      {sending === "party" && <SendToParty text={text} onClose={() => setSending(null)} />}
     </div>
   );
 }

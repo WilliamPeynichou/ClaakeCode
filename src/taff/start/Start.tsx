@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
-import { Claaky } from "../../components/claaky/Claaky";
+import { BlobAvatar } from "../../components/BlobAvatar";
 import { SettingsPane } from "../../components/SettingsPane";
 import { useLanguage } from "../../lib/i18n";
 import { api } from "../../lib/ipc";
 import { SETTINGS_TEXT } from "../settings/text";
 import { spacesApi, type TaffProject } from "../spaces/api";
+import { Crew } from "../ui/Crew";
 import { useText } from "../useText";
-import { JOBS, START_TEXT, type Job } from "./text";
+import { JOB_FACE, JOBS, START_TEXT, type Job } from "./text";
 import "./start.css";
 
 const KEY = "claake.taff.started";
@@ -69,14 +70,17 @@ export function Start({ freePath, onExample, onSkip }: {
   };
   return (
     <main className="taff-start">
-      <Claaky state="idle" size={72} decorative />
+      {connected ? <Crew {...JOB_FACE[job]} /> : <Crew seed="galet" tone="leaf" />}
       <h1>{connected ? t.jobTitle : t.hello}</h1>
       <p>{connected ? t.jobHint : t.helloHint}</p>
       {connected ? (
         <>
           <div className="taff-start__jobs" role="tablist" aria-label={t.jobTitle}>
             {JOBS.map((id) => (
-              <button key={id} type="button" role="tab" className="taff-btn" aria-selected={job === id} onClick={() => setJob(id)}>{t.jobs[id]}</button>
+              <button key={id} type="button" role="tab" className="taff-btn" aria-selected={job === id} onClick={() => setJob(id)}>
+                <BlobAvatar {...JOB_FACE[id]} size={24} />
+                {t.jobs[id]}
+              </button>
             ))}
           </div>
           <div className="taff-start__cards">
