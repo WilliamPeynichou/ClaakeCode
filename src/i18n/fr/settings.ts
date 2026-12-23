@@ -120,7 +120,7 @@ export const settings: typeof en = {
   },
   rlmDetails: {
     label: "Détails RLM",
-    help: "Affiche dans les chats RLM les cellules Python, les tokens et le coût du tour, la liste complète des sous-agents et la note de confiance dépliée. Désactivé, le chat ne garde que l'essentiel ; une cellule en échec reste visible. Les mesures sont enregistrées dans les deux cas.",
+    help: "Affiche dans les chats RLM les cellules Python, les tokens et le coût du tour, et la note de confiance dépliée. Désactivé, le chat ne garde que l'essentiel ; une cellule en échec reste visible. Les mesures sont enregistrées dans les deux cas.",
   },
   gameLayer: {
     label: "Couche jeu",

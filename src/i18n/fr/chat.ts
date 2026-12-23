@@ -88,6 +88,7 @@ export const chat: typeof en = {
     running: "en cours",
     completed: "terminé",
     error: "échec",
+    runningCount: (n: number) => `${n} en cours`,
     completedCount: (n: number) => `${n} terminé${n > 1 ? "s" : ""}`,
     errorCount: (n: number) => `${n} échec${n > 1 ? "s" : ""}`,
     coop: "Même objectif",

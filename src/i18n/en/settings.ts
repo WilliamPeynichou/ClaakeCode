@@ -119,7 +119,7 @@ export const settings = {
   },
   rlmDetails: {
     label: "RLM details",
-    help: "Shows Python cells, turn tokens and cost, the full sub-agent list and the open trust notice in RLM chats. When off, the chat keeps only the essentials; a failed cell stays visible. Measurements are recorded either way.",
+    help: "Shows Python cells, turn tokens and cost, and the open trust notice in RLM chats. When off, the chat keeps only the essentials; a failed cell stays visible. Measurements are recorded either way.",
   },
   gameLayer: {
     label: "Game layer",

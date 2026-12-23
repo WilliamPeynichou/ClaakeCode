@@ -87,6 +87,7 @@ export const chat = {
     running: "running",
     completed: "done",
     error: "failed",
+    runningCount: (n: number) => `${n} running`,
     completedCount: (n: number) => `${n} done`,
     errorCount: (n: number) => `${n} failed`,
     coop: "Same goal",

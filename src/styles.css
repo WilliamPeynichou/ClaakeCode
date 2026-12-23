@@ -9127,6 +9127,14 @@ button.settings-pane__about-link:disabled {
   }
 }
 
+/* The sub-agents button takes the place of the arrows, not of the model name. */
+@container (max-width: 420px) {
+  .composer__actions:has(.rlm-agents) .composer__picker[data-kind="model"] .composer__picker-btn svg,
+  .composer__actions:has(.rlm-agents) .composer__picker[data-kind="thinking"] .composer__picker-btn svg {
+    display: none;
+  }
+}
+
 @container (max-width: 250px) {
   .composer__picker[data-kind="model"] .composer__picker-btn,
   .composer__picker[data-kind="thinking"] .composer__picker-btn {
@@ -10469,39 +10477,58 @@ details.rlm-banner {
 }
 
 .rlm-agents {
-  flex: 0 0 auto;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  /* Above the composer's fade. */
-  position: relative;
-  z-index: 2;
-  max-height: 132px;
+  display: inline-flex;
+  margin: 0 -4px;
+}
+/* Same width with or without a count: the composer does not move when a sub-agent ends. */
+.rlm-agents .composer__iconbtn {
+  justify-content: flex-start;
+  padding: 0 0 0 4px;
+}
+.rlm-agents .composer__iconbtn svg {
+  flex: none;
+}
+.rlm-agents__count {
+  align-self: flex-start;
+  margin-top: 4px;
+  color: var(--text-1);
+  font-family: var(--font-ui);
+  font-size: 9px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+.rlm-agents__popover {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(100% + 6px);
+  max-height: 240px;
   overflow-y: auto;
-  margin: 0 20px 10px;
-  padding: 6px 10px;
-  background: var(--bg-2);
+  padding: 7px 11px 9px;
   border-radius: var(--r-card);
+  background: var(--bg-2);
+  color: var(--text-1);
   font-family: var(--font-ui);
   font-size: var(--fs-xs);
-  color: var(--text-1);
+  line-height: 1.4;
+  z-index: 41;
+}
+.rlm-agents__head {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 6px;
+  color: var(--text-3);
+}
+.rlm-agents__title {
+  color: var(--text-0);
+  font-weight: 600;
 }
 .rlm-agents__list {
   display: flex;
   flex-direction: column;
-  gap: 2px;
-}
-.rlm-agents__finished {
-  align-self: flex-start;
-  padding: 0;
-  border: 0;
-  background: none;
-  font: inherit;
-  color: var(--text-2);
-  cursor: pointer;
-}
-.rlm-agents__finished:hover {
-  color: var(--text-0);
+  gap: 4px;
 }
 .rlm-agents__item {
   display: flex;

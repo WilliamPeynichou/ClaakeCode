@@ -328,20 +328,29 @@ test('RLM chat stays quiet by default: finished work folds, failures and progres
   await expect(screen.getByText('import missing_module', { exact: false })).toBeVisible();
   await expect(browser.locator('.turn-grade[data-grade="A"]').first()).toBeVisible();
 
+  // Sub-agents take no room in the chat: a button counts the running ones, the list opens on demand.
   const names = () => page.locator('.rlm-agents__name').allInnerTexts();
-  expect(await names()).toEqual(['audit-core']);
+  expect(await names()).toEqual([]);
+  const agents = page.getByRole('button', { name: 'Sous-agents · 1 en cours · 1 terminé' });
+  expect(await agents.locator('.rlm-agents__count').innerText()).toBe('1');
+  await agents.click();
+  expect(await names()).toEqual(['audit-core', 'audit-front']);
+  for (const theme of ['light', 'dark'] as const) {
+    await setTheme(page, theme);
+    await page.waitForTimeout(200);
+    await page.screenshot({ path: `.e2e/shots/rlm-agents-open-${theme}.png` });
+  }
+  await page.keyboard.press('Escape');
+  expect(await names()).toEqual([]);
+  await agents.click();
+  await page.locator('.chat-body').click({ position: { x: 5, y: 5 } });
+  expect(await names()).toEqual([]);
   for (const theme of ['light', 'dark'] as const) {
     await setTheme(page, theme);
     await page.waitForTimeout(200);
     await page.screenshot({ path: `.e2e/shots/rlm-quiet-${theme}.png` });
   }
   await setTheme(page, 'light');
-
-  // The finished sub-agents unfold on click, then fold again.
-  await screen.getByText('Sous-agents · 1 terminé').tap();
-  expect(await names()).toEqual(['audit-core', 'audit-front']);
-  await screen.getByText('Sous-agents · 1 terminé').tap();
-  expect(await names()).toEqual(['audit-core']);
 });
 
 test('RLM chat says when the engine could not compact the conversation', async ({ app, browser, screen }) => {
@@ -438,7 +447,7 @@ test('RLM chat: the Compact button keeps the messages, leaves a mark and wakes n
   await page.screenshot({ path: '.e2e/shots/rlm-compact-done-dark.png' });
 });
 
-test('Settings: RLM details brings cells, usage and finished sub-agents back, and survives a reload', async ({ app, browser, screen }) => {
+test('Settings: RLM details brings cells and usage back, and survives a reload', async ({ app, browser, screen }) => {
   await openApp(app);
   const page = surfaceOf(engine)!.page();
   await page.locator('[title="Réglages"]').first().click();
@@ -457,7 +466,6 @@ test('Settings: RLM details brings cells, usage and finished sub-agents back, an
   await expect(screen.getByText('RLM reply to', { exact: false })).toBeVisible();
   await page.locator('.rlm-usage').waitFor();
   await page.getByText("files = list(root.rglob('*.py'))").first().waitFor();
-  expect(await page.locator('.rlm-agents__name').allInnerTexts()).toEqual(['audit-core', 'audit-front']);
 });
 
 test('RLM chat shows Python cells, sub-agents and token usage', async ({ app, browser, screen }) => {
@@ -471,7 +479,8 @@ test('RLM chat shows Python cells, sub-agents and token usage', async ({ app, br
   await expect(screen.getByText('RLM reply to', { exact: false })).toBeVisible();
   const page = surfaceOf(engine)!.page();
   await page.screenshot({ path: '.e2e/shots/rlm-activity.png' });
-  // The sub-agent also visits Claaky's room (game layer): look in the strip.
+  // The sub-agent also visits Claaky's room (game layer): look in the list.
+  await page.getByRole('button', { name: /^Sous-agents/ }).click();
   await page.locator('.rlm-agents').getByText('audit-core', { exact: false }).waitFor();
   await page.getByText("files = list(root.rglob('*.py'))").first().click();
   await expect(screen.getByText('print(len(files))', { exact: false })).toBeVisible();
@@ -869,7 +878,8 @@ test('Game layer: sub-agents share one goal and the room celebrates only a verif
   await browser.locator('.rlm-empty__cta').tap();
   await composer.fill('count python files together');
   await composer.press('Enter');
-  await page.locator('.rlm-agents').getByText('2 terminés · 1 échec', { exact: false }).waitFor();
+  await page.getByRole('button', { name: 'Sous-agents · 2 terminés · 1 échec' }).waitFor();
+  expect(await page.locator('.rlm-agents__count').count()).toBe(0);
   await page.waitForTimeout(600);
   expect(await page.locator('.claaky-room__coop').count()).toBe(0);
 });

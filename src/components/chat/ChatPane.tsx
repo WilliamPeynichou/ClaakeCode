@@ -36,7 +36,7 @@ import { TodoStrip, type QueuedPromptStripItem } from "./TodoStrip";
 import { fileIcon } from "../../lib/fileIcon";
 import { api, getGoalVerifyCommand, setGoalVerifyCommand, type MeasuredModelStats } from "../../lib/ipc";
 import { takeComposerText, type ChatSurface } from "./ChatSurface";
-import { RlmAgentStrip } from "./RlmAgentStrip";
+import { RlmAgentsButton } from "./RlmAgentsButton";
 import { RlmUsageLine } from "./RlmUsageLine";
 import { isQuietPythonCell, useRlmDetails } from "../../lib/rlmDetails";
 import { extractSpoken, withoutSpokenTags } from "../../lib/spoken";
@@ -3644,7 +3644,6 @@ export function ChatPane({
           )}
         </div>
       </div>
-      {isRlm && !viewingSubAgent && <RlmAgentStrip agents={view.rlmAgents} />}
       <TodoStrip
         blocks={displayView.blocks}
         teamBlocks={teamTaskBlocks}
@@ -4264,6 +4263,7 @@ export function ChatPane({
                   {t.chat.composer.compaction}
                 </span>
               </button>
+              {isRlm && <RlmAgentsButton agents={view.rlmAgents} />}
               <ContextMeter state={visibleContextEstimate} rlm={isRlm} />
               {view.status === "streaming" ? (
                 <button
