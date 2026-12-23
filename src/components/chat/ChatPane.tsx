@@ -4192,7 +4192,7 @@ export function ChatPane({
               {supports1mContext && (
                 <button
                   type="button"
-                  className="composer__picker-btn"
+                  className="composer__picker-btn composer__1m"
                   data-open={use1mContext ? "true" : "false"}
                   data-locked={selectorLocked ? "true" : "false"}
                   disabled={selectorLocked}

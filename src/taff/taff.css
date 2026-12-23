@@ -100,5 +100,5 @@
 
 /* Shared chat in its simple form: one centred column, no developer control in the composer. */
 .chat-col[data-simple] { flex: 0 1 820px; max-width: 820px; background: transparent; border: 0; }
-.chat-col[data-simple] :is(.chat-head, .composer__compact, .composer__fast-btn, .composer__picker[data-kind="mode"], .composer__picker[data-kind="thinking"], .context-meter) { display: none; }
+.chat-col[data-simple] :is(.chat-head, .composer__compact, .composer__fast-btn, .composer__1m, .composer__picker[data-kind="mode"], .composer__picker[data-kind="thinking"], .context-meter) { display: none; }
 
