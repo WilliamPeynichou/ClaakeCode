@@ -276,8 +276,8 @@ jobs:
           #   - the updater plugin is configured (we set this)
           updaterJsonPreferNsis: false
 
-      # `signingIdentity: "-"` seals the app without an Apple account. Without a valid seal, a Mac with an Apple chip says
-      # that the app is damaged, and offers no way to open it.
+      # `signingIdentity: "-"` signs the app without an Apple account. Without it, the app keeps the signature of the
+      # linker, which is not valid for a bundle on Apple chips.
       - name: Check the seal of the macOS app
         if: runner.os == 'macOS'
         run: codesign --verify --deep --strict --all-architectures --verbose=2 target/universal-apple-darwin/release/bundle/macos/*.app
