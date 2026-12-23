@@ -178,7 +178,7 @@ pub(crate) fn profile_in(workspace_root: &Path, scope: &Scope) -> String {
         parents.sort();
         parents.dedup();
         format!(
-            "{}{}{}{}{CONFINED_ACTIONS}",
+            "{}{}{}{}{MKTEMP_FILES}{CONFINED_ACTIONS}",
             rule("deny file-read* file-write*", filters("subpath", &confined.hidden)),
             rule("allow file-read-metadata", filters("literal", &parents)),
             rule("allow file-read*", filters("subpath", &confined.readable)),
@@ -257,6 +257,12 @@ const CONFINED_ACTIONS: &str = r#"(deny network*)
     (global-name-regex #"^com\.apple\.metadata\.mds")
     (global-name "com.apple.windowserver.active")
     (global-name-regex #"^com\.apple\.screencapture"))
+"#;
+
+/// `mktemp` ignores `TMPDIR` on macOS. Its names are random and the folder cannot be listed, so the files
+/// of the other programs stay out of reach.
+#[cfg(target_os = "macos")]
+const MKTEMP_FILES: &str = r#"(allow file-read* file-write* (regex #"^/private/var/folders/[^/]+/[^/]+/T/tmp\.[A-Za-z0-9]+(/|$)"))
 "#;
 
 /// Where the user's files live, and what a sandboxed command may write beyond its workspace.
@@ -830,7 +836,6 @@ mod confined_tests {
             format!("test -n \"$(ls -A '{}')\"", other.display()),
             format!("cat '{}'", shared.display()),
             format!("python3 -c 'import socket; socket.create_connection((\"127.0.0.1\", {port}), 5)'"),
-            format!("kill -0 {}", program.id()),
         ] {
             let outside = std::process::Command::new("/bin/bash").args(["-c", &script]).current_dir(&space).output().unwrap();
             assert!(outside.status.success(), "not an escape: {script}");
@@ -839,6 +844,9 @@ mod confined_tests {
         assert_eq!(ok(&format!("echo x > '{0}/notes.txt' && test -s '{0}/notes.txt'", other.display())), Some(false));
         assert_eq!(std::fs::read_to_string(other.join("notes.txt")).unwrap(), "content");
         assert_eq!(ok("rm .claake.json || echo x > .claake.json || mv .claake.json x"), Some(false));
+        ok(&format!("kill {}", program.id()));
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        assert!(program.try_wait().unwrap().is_none(), "a program outside of the sandbox was stopped");
         program.kill().unwrap();
         program.wait().unwrap();
         std::fs::remove_file(&shared).unwrap();
