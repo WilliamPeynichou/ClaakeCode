@@ -36,6 +36,12 @@ pub(crate) async fn taff_create_project(
     spaces::create_kind(&root()?, kind, &name, &goal, now).map_err(error_to_string)
 }
 
+/// A first project with documents of this job (the id of its pack of methods).
+#[tauri::command]
+pub(crate) async fn taff_create_example(job: String, lang: String) -> std::result::Result<Project, String> {
+    claakecode_taff::examples::create(&root()?, &job, &lang, super::now_ms()).map_err(error_to_string)
+}
+
 #[tauri::command]
 pub(crate) async fn taff_rename_project(id: String, name: String) -> std::result::Result<Project, String> {
     spaces::rename(&root()?, &id, &name).map_err(error_to_string)

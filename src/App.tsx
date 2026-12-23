@@ -4,6 +4,7 @@ import { NewModelsPopup } from "./components/NewModelsPopup";
 import { TicketResolvedToast } from "./components/TicketResolvedToast";
 import { Welcome } from "./components/Welcome";
 import { Workspace } from "./components/Workspace";
+import { FirstChoice, isNewcomer } from "./taff/start/FirstChoice";
 import { TaffApp } from "./taff/TaffApp";
 import { useAppMode } from "./taff/appMode";
 import { UpdaterLockScreen } from "./components/UpdaterLockScreen";
@@ -56,6 +57,7 @@ export default function App() {
   const [bootError, setBootError] = useState<string | null>(null);
   const mode = useAppMode();
   const taff = mode !== "code";
+  const [newcomer, setNewcomer] = useState(isNewcomer);
   const [codeShown, setCodeShown] = useState(!taff);
   const codePath = state.kind === "workspace" ? state.bootstrap.workspace.path : null;
 
@@ -179,6 +181,8 @@ export default function App() {
       <UpdaterLockScreen info={state.info} autoInstall={state.autoInstall} />
     );
   }
+
+  if (newcomer) return <FirstChoice onDone={() => setNewcomer(false)} />;
 
   // Code stays mounted behind Taff: its terminals and unsaved files survive the switch.
   return (

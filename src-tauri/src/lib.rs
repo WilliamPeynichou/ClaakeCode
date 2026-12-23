@@ -465,6 +465,7 @@ pub fn run() {
             speech::speech_open_settings,
             taff::spaces::taff_home,
             taff::spaces::taff_create_project,
+            taff::spaces::taff_create_example,
             taff::spaces::taff_rename_project,
             taff::spaces::taff_archive_project,
             taff::apps::taff_apps_list,

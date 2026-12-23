@@ -163,11 +163,13 @@ export type SimpleSettings = {
   about: string;
   providers: Record<"title" | "subtitle" | "claude" | "chatgpt" | "gemini" | "others", string>;
   usage: ReactNode;
+  /** One section, without the list of the others. */
+  only?: Section;
 };
 
 export function SettingsPane({ workspacePath, simple }: Props) {
   const t = useT();
-  const [section, setSection] = useState<Section>(simple ? "providers" : "about");
+  const [section, setSection] = useState<Section>(simple ? simple.only ?? "providers" : "about");
   const [settings, setSettings] = useState<McpSettings>(EMPTY_SETTINGS);
   const [savedJson, setSavedJson] = useState("");
   const [jsonText, setJsonText] = useState("");
@@ -2073,8 +2075,8 @@ export function SettingsPane({ workspacePath, simple }: Props) {
     : all;
 
   return (
-    <div className="settings-pane">
-      <nav className="settings-pane__nav" aria-label={nav.sections}>
+    <div className="settings-pane" data-alone={simple?.only ? "" : undefined}>
+      {!simple?.only && <nav className="settings-pane__nav" aria-label={nav.sections}>
         {items.map(({ id, icon, label, count, title }) => (
           <button
             key={id}
@@ -2103,7 +2105,7 @@ export function SettingsPane({ workspacePath, simple }: Props) {
             <span className="settings-pane__nav-label">{nav.adminTickets}</span>
           </button>
         ) : null}
-      </nav>
+      </nav>}
 
       <section className="settings-pane__main">
         {section === "about" ? (

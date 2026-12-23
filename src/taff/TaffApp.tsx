@@ -15,10 +15,11 @@ import { RESEARCH_TEXT } from "./research/text";
 import { methodsApi } from "./methods/api";
 import { useSpaceChat } from "./chat/useSpaceChat";
 import { APP_PAGES, COMPANION_TABS, PROJECT_TABS } from "./slices";
-import { spacesApi, type TaffHome } from "./spaces/api";
+import { spacesApi, type TaffHome, type TaffProject } from "./spaces/api";
 import { Sidebar } from "./spaces/Sidebar";
 import { SPACES_TEXT } from "./spaces/text";
 import { useSpacesText } from "./spaces/useSpacesText";
+import { hasStarted, setStarted, Start } from "./start/Start";
 import { setAppMode, type AppMode } from "./appMode";
 import { usePresent } from "./usePresent";
 import { useText } from "./useText";
@@ -35,6 +36,10 @@ export function TaffApp({ mode }: { mode: SpacesMode }) {
   const [paths, setPaths] = useState<Partial<Record<SpacesMode, string>>>({});
   const [error, setError] = useState(false);
   const [pendingChat, setPendingChat] = useState<string | null>(null);
+  /** Text for the new conversation to come. */
+  const [request, setRequest] = useState<string | null>(null);
+  /** The first steps: for a newcomer, or because the user asked for an example. */
+  const [start, setStart] = useState<"first" | "asked" | null>(() => (hasStarted() ? null : "first"));
   const companion = useCompanion();
 
   const loadHome = useCallback(async () => {
@@ -64,6 +69,17 @@ export function TaffApp({ mode }: { mode: SpacesMode }) {
     setPaths((current) => ({ ...current, [target]: path }));
     setAppMode(target);
   };
+  const starting = mode === "taff" && home && (start === "asked" || (start === "first" && home.projects.length === 0));
+  const leaveStart = () => {
+    setStarted();
+    setStart(null);
+  };
+  const openExample = (project: TaffProject, text: string) => {
+    leaveStart();
+    setRequest(text);
+    void loadHome();
+    openChat(project.path, NEW_CHAT);
+  };
 
   return (
     <div className="taff">
@@ -82,16 +98,20 @@ export function TaffApp({ mode }: { mode: SpacesMode }) {
           <button type="button" className="taff-btn" onClick={() => void loadHome()}>{t.retry}</button>
         </div>
       )}
-      {home && spacePath && (
+      {starting && <Start freePath={home.freePath} onExample={openExample} onSkip={leaveStart} />}
+      {home && spacePath && !starting && (
         <Space key={spacePath} mode={mode} home={home} companion={companion} spacePath={spacePath} onOpenSpace={setSpacePath} reloadHome={loadHome}
-          pendingChat={pendingChat} onOpenChat={openChat}
-          onChatOpened={() => setPendingChat(null)} />
+          pendingChat={pendingChat} request={request} onOpenChat={openChat} onAskExample={() => setStart("asked")}
+          onChatOpened={() => {
+            setPendingChat(null);
+            setRequest(null);
+          }} />
       )}
     </div>
   );
 }
 
-function Space({ mode, home, companion, spacePath, onOpenSpace, reloadHome, pendingChat, onOpenChat, onChatOpened }: {
+function Space({ mode, home, companion, spacePath, onOpenSpace, reloadHome, pendingChat, request, onOpenChat, onAskExample, onChatOpened }: {
   mode: SpacesMode;
   home: TaffHome;
   companion: Companion | null;
@@ -100,7 +120,9 @@ function Space({ mode, home, companion, spacePath, onOpenSpace, reloadHome, pend
   reloadHome: () => Promise<void>;
   /** A conversation to show as soon as this space is loaded, or `NEW_CHAT`. */
   pendingChat: string | null;
+  request: string | null;
   onOpenChat: (spacePath: string, id: string) => void;
+  onAskExample: () => void;
   onChatOpened: () => void;
 }) {
   const t = useSpacesText();
@@ -130,7 +152,8 @@ function Space({ mode, home, companion, spacePath, onOpenSpace, reloadHome, pend
     showChat();
     // A new conversation never opens with Claaky.
     if (withClaaky) setAsked(pendingChat);
-    else (pendingChat === NEW_CHAT ? chat.create() : select(pendingChat)).catch(console.error);
+    else if (pendingChat === NEW_CHAT) chat.create().then((id) => id && request && queueComposerText(id, request)).catch(console.error);
+    else select(pendingChat).catch(console.error);
     onChatOpened();
   }, [pendingChat, ready, select, onChatOpened]);
 
@@ -205,6 +228,7 @@ function Space({ mode, home, companion, spacePath, onOpenSpace, reloadHome, pend
             await reloadHome();
             onOpenSpace(created.path);
           },
+          example: onAskExample,
           rename: async (id, name) => {
             await spacesApi.rename(id, name);
             await reloadHome();

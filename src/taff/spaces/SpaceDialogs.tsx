@@ -3,6 +3,8 @@ import { PackChoice } from "../methods/PackChoice";
 import { Dialog } from "../ui/Dialog";
 import { useSpacesText } from "./useSpacesText";
 import { useAppMode } from "../appMode";
+import { START_TEXT } from "../start/text";
+import { useText } from "../useText";
 
 function useSubmit(action: () => Promise<void>) {
   const [busy, setBusy] = useState(false);
@@ -21,11 +23,13 @@ function useSubmit(action: () => Promise<void>) {
   return { busy, error, submit };
 }
 
-export function NewProjectDialog({ onCreate, onClose }: {
+export function NewProjectDialog({ onCreate, onExample, onClose }: {
   onCreate: (name: string, goal: string, pack: string) => Promise<void>;
+  onExample: () => void;
   onClose: () => void;
 }) {
   const t = useSpacesText();
+  const { example } = useText(START_TEXT);
   const [name, setName] = useState("");
   const [goal, setGoal] = useState("");
   const [pack, setPack] = useState("");
@@ -46,6 +50,7 @@ export function NewProjectDialog({ onCreate, onClose }: {
         {everyday && <PackChoice value={pack} onChange={setPack} />}
         {error && <p role="alert">{error}</p>}
         <div className="taff-dialog__actions">
+          {everyday && <button type="button" className="taff-start__skip taff-dialog__aside" onClick={onExample}>{example}</button>}
           <button type="button" className="taff-btn" onClick={onClose}>{t.cancel}</button>
           <button type="submit" className="taff-btn taff-btn--main" disabled={busy || !name.trim()}>{t.create}</button>
         </div>

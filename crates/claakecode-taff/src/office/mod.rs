@@ -264,16 +264,7 @@ pub fn create_document(space: &Path, request: &CreateRequest) -> Result<Created>
     if request.title.is_none() && empty {
         bail!("There is nothing to write yet. Give a title and some content, or the sheets.");
     }
-    let (bytes, notes) = match extension.as_str() {
-        "docx" => (write::docx(request)?, Vec::new()),
-        "xlsx" => (write::xlsx(request)?, Vec::new()),
-        "csv" => (write::csv(request)?, Vec::new()),
-        "pdf" => pdf::pdf(request)?,
-        "pptx" => (slides::pptx(&space, request)?, Vec::new()),
-        _ => bail!(
-            "Only .docx, .xlsx, .pptx, .pdf and .csv files can be created. Pick one of these extensions."
-        ),
-    };
+    let (bytes, notes) = content(&space, request)?;
     if request.replace {
         let temporary = target.with_extension(format!("{extension}.part"));
         fs::write(&temporary, &bytes).context("The file cannot be written.")?;
@@ -291,6 +282,23 @@ pub fn create_document(space: &Path, request: &CreateRequest) -> Result<Created>
         path: relative,
         replaced: existed,
         notes,
+    })
+}
+
+/// The file itself, and the things that the request asked for but the file could not do.
+pub(crate) fn content(space: &Path, request: &CreateRequest) -> Result<(Vec<u8>, Vec<String>)> {
+    let extension = Path::new(&request.path)
+        .extension()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .to_lowercase();
+    Ok(match extension.as_str() {
+        "docx" => (write::docx(request)?, Vec::new()),
+        "xlsx" => (write::xlsx(request)?, Vec::new()),
+        "csv" => (write::csv(request)?, Vec::new()),
+        "pdf" => pdf::pdf(request)?,
+        "pptx" => (slides::pptx(space, request)?, Vec::new()),
+        _ => bail!("Only .docx, .xlsx, .pptx, .pdf and .csv files can be created. Pick one of these extensions."),
     })
 }
 

@@ -1,0 +1,28 @@
+.taff-start { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 24px 32px 40px; overflow-y: auto; text-align: center; }
+/* In the middle when there is room, from the top when there is not. */
+.taff-start::before, .taff-start::after { content: ""; flex: 1; }
+.taff-start > * { flex: none; }
+.taff-start h1 { margin: 10px 0 0; color: var(--text-0); font: 400 34px/1.15 var(--taff-serif); }
+.taff-start > p { margin: 0; max-width: 58ch; color: var(--text-2); font-size: 15px; line-height: 1.5; }
+.taff-start p[role="alert"] { color: var(--danger); }
+
+.taff-start__cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; width: min(760px, 100%); margin: 18px 0 8px; }
+.taff-start--first .taff-start__cards { width: min(620px, 100%); margin: 26px 0 16px; }
+.taff-start__card { display: grid; align-content: start; gap: 8px; min-height: 104px; padding: 18px 20px; border: 1px solid var(--line-strong); border-radius: 2px; background: var(--bg-float); color: var(--text-2); font-size: 14px; line-height: 1.45; text-align: left; transition: border-color 150ms ease, background 150ms ease; }
+.taff-start__card strong { color: var(--text-0); font: 400 20px/1.25 var(--taff-serif); }
+.taff-start__card:hover:not(:disabled) { border-color: var(--accent); background: var(--accent-soft); }
+.taff-start__card:disabled { opacity: 0.5; }
+
+.taff-start__jobs { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 14px; }
+.taff-start__jobs .taff-btn { height: 34px; border-radius: var(--r-pill); }
+.taff-start__jobs .taff-btn[aria-selected="true"], .taff-start__jobs .taff-btn[aria-selected="true"]:hover { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+
+.taff-start__account { width: min(720px, 100%); margin-top: 14px; border: 1px solid var(--line); text-align: left; }
+.settings-pane[data-alone] { display: block; height: auto; background: transparent; }
+.settings-pane[data-alone] .settings-pane__main { display: block; background: transparent; }
+.settings-pane[data-alone] .settings-pane__body { height: auto; overflow: visible; }
+.settings-pane[data-alone] .settings-pane__title { margin: 0 0 4px; font-size: 20px; }
+.settings-pane[data-alone] .settings-pane__actions > button { display: none; }
+.taff-start__skip { margin-top: 10px; color: var(--text-2); font-size: 14px; text-decoration: underline; text-underline-offset: 3px; }
+.taff-start__skip:hover { color: var(--text-0); }
+.taff-dialog__aside { margin: 0 auto 0 0; }

@@ -5,6 +5,8 @@ import { installTauriMock } from '../tauriMock';
 export type TaffMockOptions = {
   /** Mode of the window at start. Default: Taff. */
   mode?: 'taff' | 'research';
+  /** Someone who opens the app for the first time: nothing chosen, no subscription. Set `window.__taff.connect()` later. */
+  newcomer?: boolean;
   /** Projects on disk at start, newest first. */
   projects?: { id: string; name: string; kind?: 'research' }[];
   /** Free conversations at start, newest first. */
@@ -145,13 +147,25 @@ function installTaffMock(options: TaffMockOptions) {
       projects.unshift(project);
       return project;
     },
+    taff_create_example: ({ job }) => handlers.taff_create_project({ kind: 'everyday', name: `Exemple ${job}` }),
     taff_method_packs: () => [],
     taff_rename_project: ({ id, name }) => Object.assign(projects.find((p) => p.id === id)!, { name }),
     taff_list_documents: () => [],
     taff_archive_project: ({ id }) => void projects.splice(projects.findIndex((p) => p.id === id), 1),
   };
   /** `finish()` ends the running turn: a test can look at the chat while the agent works. `stop()` ends it with no answer. */
-  w.__taff = { handlers, calls: [], emit, claakySays, aside, away, finish: () => w.__taff.pending() };
+  let connected = !options.newcomer;
+  if (options.newcomer) {
+    handlers.list_configured_model_providers = () => (connected ? ['anthropic'] : []);
+    for (const provider of ['openai', 'anthropic', 'google', 'gemini_api', 'xai', 'kimi', 'mistral', 'open_router', 'openrouter']) {
+      handlers[`get_${provider}_provider_status`] = () => ({ connected: false, connectionState: 'disconnected', configured: false, error: null });
+    }
+  }
+  const connect = () => {
+    connected = true;
+    window.dispatchEvent(new Event('claakecode:providers-changed'));
+  };
+  w.__taff = { handlers, calls: [], emit, claakySays, aside, away, connect, finish: () => w.__taff.pending() };
 
   base.invoke = async (cmd: string, args: any) => {
     if (cmd === 'plugin:event|listen') listeners.set(args.event, [...(listeners.get(args.event) ?? []), args.handler]);
@@ -169,7 +183,10 @@ export async function openTaff(app: { open: (path: string) => Promise<unknown> }
   const page = surfaceOf(engine)!.page();
   await page.addInitScript({
     content: `var __name = (f) => f; (${installTauriMock.toString()})({}); (${installTaffMock.toString()})(${JSON.stringify(options)});
-      if (localStorage.getItem('claake.mode') === null) localStorage.setItem('claake.mode', '${options.mode ?? 'taff'}'); ${extra}`,
+      ${options.newcomer
+        ? "localStorage.removeItem('claakecode.lastWorkspace');"
+        : `if (localStorage.getItem('claake.mode') === null) localStorage.setItem('claake.mode', '${options.mode ?? 'taff'}');
+           localStorage.setItem('claake.taff.started', 'yes');`} ${extra}`,
   });
   await page.reload();
   await page.locator('.taff').waitFor();

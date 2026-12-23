@@ -6,6 +6,15 @@ export type AppMode = "code" | "taff" | "research";
 const KEY = "claake.mode";
 const listeners = new Set<() => void>();
 
+/** False until the user has chosen once. */
+export function hasChosenMode(): boolean {
+  try {
+    return localStorage.getItem(KEY) !== null;
+  } catch {
+    return true;
+  }
+}
+
 function read(): AppMode {
   try {
     const saved = localStorage.getItem(KEY);
