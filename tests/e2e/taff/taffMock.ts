@@ -42,7 +42,8 @@ function installTaffMock(options: TaffMockOptions) {
   let counter = 0;
   const projects: any[] = (options.projects ?? []).map((p, i) => ({ kind: 'everyday', ...p, path: `${ROOT}/Projets/${p.name}`, createdAtMs: 100 - i }));
   const spaces = new Map<string, any[]>();
-  const conversation = (path: string, title = 'Nouvelle conversation', minutesAgo = 0) => ({
+  // The backend names a new conversation in English.
+  const conversation = (path: string, title = 'New conversation', minutesAgo = 0) => ({
     id: `t-${++counter}`, workspaceId: path, title, updatedAtMs: Date.now() - minutesAgo * 60_000, model, modeModelSettings: modes, systemPrompt: '',
     planWorkflow: { status: 'idle' }, goalWorkflow: { status: 'idle' }, history: [] as any[],
   });

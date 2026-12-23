@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { Icon } from "@iconify/react";
 import type { ConversationSummary } from "../types";
 import { BlobAvatar, shortRelativeTime } from "./BlobAvatar";
+import { conversationTitle } from "../lib/conversationTitle";
 import { useT } from "../lib/i18n";
 
 type Props = {
@@ -59,7 +60,7 @@ export function ConversationList({
           const isEditing = editingId === conv.id;
           const isActive = activeId === conv.id;
           const isStreaming = streamingIds.has(conv.id);
-          const fullTitle = conv.title || t.chat.conversations.untitled;
+          const fullTitle = conversationTitle(conv.title, t);
           const parts = splitTitle(fullTitle);
           return (
             <div

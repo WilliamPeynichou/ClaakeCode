@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { Icon } from "@iconify/react";
 import { BlobAvatar, shortRelativeTime } from "../../components/BlobAvatar";
+import { conversationTitle } from "../../lib/conversationTitle";
 import { useT } from "../../lib/i18n";
 import type { ConversationSummary } from "../../types";
 import type { SpaceChat } from "../chat/useSpaceChat";
@@ -84,7 +85,7 @@ export function Sidebar({ home, spacePath, page, chat, companion, onOpenSpace, o
   };
 }) {
   const t = useSpacesText();
-  const shared = useT().chat.conversations;
+  const shared = useT();
   const [dialog, setDialog] = useState<OpenDialog | null>(null);
   const close = () => setDialog(null);
   const then = (action: Promise<void>) => action.then(close);
@@ -133,8 +134,8 @@ export function Sidebar({ home, spacePath, page, chat, companion, onOpenSpace, o
         {!withClaaky && chat.boot?.conversations.map((conversation) => {
           const busy = chat.running.has(conversation.id);
           return (
-            <Row key={conversation.id} avatar={<BlobAvatar seed={conversation.id} size={FACE} />} label={conversation.title}
-              kind={shared.conversation} time={busy ? t.working : shortRelativeTime(conversation.updatedAtMs)} busy={busy}
+            <Row key={conversation.id} avatar={<BlobAvatar seed={conversation.id} size={FACE} />} label={conversationTitle(conversation.title, shared)}
+              kind={shared.chat.conversations.conversation} time={busy ? t.working : shortRelativeTime(conversation.updatedAtMs)} busy={busy}
               active={!page && conversation.id === activeChat} onOpen={() => onOpenChat(conversation.id)}
               actions={[
                 { icon: "solar:pen-linear", label: t.rename, onClick: () => setDialog({ kind: "rename-chat", conversation }) },
