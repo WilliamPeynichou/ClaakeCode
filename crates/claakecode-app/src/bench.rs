@@ -669,6 +669,7 @@ mod tests {
     }
 
     /// `solution.py` only reads what the agent gets: a long task has one right answer, and the guard knows it.
+    #[cfg(unix)]
     #[tokio::test]
     async fn long_tasks_can_be_solved_from_their_files() {
         let corpus = BundledTasks::load().unwrap();

@@ -258,6 +258,13 @@ pub(super) async fn start_bench_duel(
     if input.repetitions == 0 || input.repetitions > MAX_REPETITIONS {
         return Err(format!("repetitions must be between 1 and {MAX_REPETITIONS}"));
     }
+    if cfg!(windows) {
+        return Err(crate::i18n::tr(
+            "le duel vérifie ses tâches avec des commandes qui ne tournent pas encore sous Windows",
+            "the duel checks its tasks with commands that do not run on Windows yet",
+        )
+        .into());
+    }
     let classic = input.arms.iter().any(|arm| arm.harness == BenchHarness::Classic);
     let provider = classic.then(|| provider_from_registry(&state, &input.provider_id)).transpose()?;
     let model = ModelRef::new(&input.provider_id, &input.model_id);
