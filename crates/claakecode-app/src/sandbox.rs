@@ -553,8 +553,9 @@ mod shield_tests {
         let layout = layout(&workspace, &[], &scope(&home, &data, true));
         assert!(layout.hidden.contains(&home.join(".ssh")));
         assert!(layout.hidden.contains(&data.join("prime/agent/auth.json")));
-        let daemon_dirs = daemon_socket_dirs();
-        assert!(layout.hidden.iter().all(|path| path.starts_with(&home) || path.starts_with(&data) || daemon_dirs.contains(path)));
+        // The sockets of the engines that run now, those of the other tests included.
+        let is_socket_dir = |path: &Path| path.file_name().is_some_and(|name| name.to_string_lossy().starts_with("ccp-"));
+        assert!(layout.hidden.iter().all(|path| path.starts_with(&home) || path.starts_with(&data) || is_socket_dir(path)));
         for writable in [&workspace, &data.join("prime"), &home.join(".cache")] {
             assert!(layout.writable.contains(writable), "{} is not writable", writable.display());
         }
