@@ -35,3 +35,9 @@
 .taff-docs-cards__card { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--line-strong); border-radius: 2px; background: var(--bg-1); }
 .taff-docs-cards__card > svg { flex: none; color: var(--accent); }
 .taff-docs-cards__card .taff-btn { height: 30px; padding: 0 12px; }
+
+.taff-versions { max-height: 40vh; margin: 14px 0; padding: 0; overflow-y: auto; list-style: none; border-top: 1px solid var(--line); }
+.taff-versions li { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--line); color: var(--text-0); font-size: 14px; }
+.taff-versions li > span { flex: 1; }
+.taff-versions .taff-btn { height: 30px; padding: 0 12px; }
+.taff-versions ~ .taff-dialog__actions { margin-top: 18px; }

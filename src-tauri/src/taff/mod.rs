@@ -16,6 +16,7 @@ pub(super) mod research;
 pub(super) mod rooms;
 pub(super) mod safety;
 pub(super) mod spaces;
+pub(super) mod versions;
 
 pub(super) fn root() -> std::result::Result<PathBuf, String> {
     home_dir()

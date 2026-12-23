@@ -142,7 +142,7 @@ pub(super) async fn run_tool(
         }
         create_image.run(input).await
     } else if crate::office::is_office_tool(canonical_name) {
-        if policy.is_none() || (mode == AgentMode::Plan && canonical_name == tool_names::CREATE_DOCUMENT) {
+        if policy.is_none() || (mode == AgentMode::Plan && canonical_name != tool_names::READ_DOCUMENT) {
             return ToolRunResult::err(format!("{canonical_name} is unavailable here"), Vec::new());
         }
         crate::office::run(read.workspace_root(), canonical_name, input).await

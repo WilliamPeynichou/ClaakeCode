@@ -11,8 +11,8 @@ use std::time::UNIX_EPOCH;
 use anyhow::{bail, Context, Result};
 use serde::Serialize;
 
-use crate::share;
 use crate::spaces::{self, CREATIONS_DIR, DOCUMENTS_DIR};
+use crate::{share, versions};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -36,6 +36,8 @@ pub struct Document {
     pub kind: Kind,
     pub size: u64,
     pub modified_ms: u64,
+    /// Number of earlier versions that are kept, for a creation.
+    pub earlier: usize,
     /// Absolute path, only for the preview.
     pub full_path: PathBuf,
 }
@@ -74,6 +76,9 @@ pub fn list(
                 );
             }
         }
+    }
+    for document in &mut found {
+        document.earlier = versions::count_before(root, &document.full_path, document.modified_ms);
     }
     found.sort_by(|a, b| {
         b.modified_ms
@@ -128,6 +133,7 @@ pub fn rename(root: &Path, space: &Path, path: &str, new_name: &str) -> Result<(
         bail!("a file with this name already exists");
     }
     fs::rename(&file, &target).context("unable to rename the file")?;
+    versions::moved(root, &file, &target)?;
     share::renamed(root, &file, &target)
 }
 
@@ -192,6 +198,7 @@ fn describe(space: &Path, path: PathBuf) -> Option<Document> {
         name,
         size: meta.len(),
         modified_ms,
+        earlier: 0,
         full_path: path,
     })
 }

@@ -9,6 +9,7 @@ import { useText } from "../useText";
 import { documentsApi, type Folder, type TaffDocument } from "./api";
 import { formatDate, KIND_ICON, stem, shownName } from "./format";
 import { Preview } from "./Preview";
+import { VersionsDialog } from "./VersionsDialog";
 import { PageViewer } from "../pages/PageViewer";
 import { ShareDialog } from "../pages/ShareDialog";
 import { PAGES_TEXT } from "../pages/text";
@@ -38,7 +39,7 @@ function useDesktopDrop(onDrop: (paths: string[]) => void): boolean {
   return over;
 }
 
-type Dialog = { kind: "rename" | "remove" | "share" | "page"; doc: TaffDocument };
+type Dialog = { kind: "rename" | "remove" | "share" | "page" | "versions"; doc: TaffDocument };
 
 function FolderView({ spacePath, folder }: { spacePath: string; folder: Folder }) {
   const t = useText(DOCUMENTS_TEXT);
@@ -117,6 +118,7 @@ function FolderView({ spacePath, folder }: { spacePath: string; folder: Folder }
               </button>
               <button type="button" className="taff-btn" onClick={() => openDoc(entry)}>{t.open}</button>
               {[
+                ...(entry.earlier > 0 ? [{ icon: "solar:history-linear", label: t.versions, run: () => setDialog({ kind: "versions", doc: entry }) }] : []),
                 ...(given ? [] : [{ icon: "solar:share-linear", label: pages.share, run: () => setDialog({ kind: "share", doc: entry }) }]),
                 { icon: "solar:folder-open-linear", label: t.reveal, run: () => void attempt(documentsApi.reveal(spacePath, entry.path), t.revealFailed) },
                 { icon: "solar:pen-linear", label: t.rename, run: () => setDialog({ kind: "rename", doc: entry }) },
@@ -151,6 +153,9 @@ function FolderView({ spacePath, folder }: { spacePath: string; folder: Folder }
             await load();
             setDialog(null);
           }} />
+      )}
+      {dialog?.kind === "versions" && (
+        <VersionsDialog spacePath={spacePath} doc={dialog.doc} onRestored={() => void load()} onClose={() => setDialog(null)} />
       )}
       {dialog?.kind === "share" && <ShareDialog spacePath={spacePath} doc={dialog.doc} onClose={() => setDialog(null)} />}
       {dialog?.kind === "page" && (

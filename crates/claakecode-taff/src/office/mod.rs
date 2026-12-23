@@ -23,7 +23,7 @@ use crate::spaces::{real_path, CREATIONS_DIR};
 /// Line of the Taff system prompt about these tools.
 pub const PROMPT: &str = "For Word, Excel, PowerPoint, PDF and CSV files, use `read_document` to read them and `create_document` \
 to make .docx, .xlsx, .pptx, .pdf and .csv files: prefer them to code. A creation is replaced only when the user asked to \
-change it (`replace`); otherwise pick a new name.";
+change it (`replace`); otherwise pick a new name. Its earlier versions are kept: `restore_document` goes back to one.";
 
 const MAX_FILE_BYTES: u64 = 50 * 1024 * 1024;
 /// Everything a zip file may unpack to. Protects against zip bombs.

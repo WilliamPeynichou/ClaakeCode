@@ -18,3 +18,4 @@ pub mod research;
 pub mod rooms;
 pub mod share;
 pub mod spaces;
+pub mod versions;

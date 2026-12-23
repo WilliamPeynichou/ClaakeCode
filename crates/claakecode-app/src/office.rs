@@ -1,10 +1,13 @@
-//! Agent tools `read_document` and `create_document`, offered in Taff spaces only.
-//! The work is done by `claakecode_taff::office`; this file only describes and calls it.
+//! Agent tools `read_document`, `create_document` and `restore_document`, offered in Taff spaces only.
+//! The work is done by `claakecode_taff`; this file only describes and calls it.
 
 use std::path::Path;
 
+use anyhow::Context;
 use claakecode_core::ToolDescriptor;
 use claakecode_taff::office::{create_document, read_document, CreateRequest, ReadRequest};
+use claakecode_taff::{spaces, versions};
+use serde::Deserialize;
 use serde_json::{json, Value};
 
 use crate::{
@@ -13,7 +16,7 @@ use crate::{
 };
 
 pub fn descriptors() -> Vec<ToolDescriptor> {
-    vec![read_descriptor(), create_descriptor()]
+    vec![read_descriptor(), create_descriptor(), restore_descriptor()]
 }
 
 fn read_descriptor() -> ToolDescriptor {
@@ -123,11 +126,53 @@ to replace a file the user asked to change, set `replace` to true."
     }
 }
 
+fn restore_descriptor() -> ToolDescriptor {
+    ToolDescriptor {
+        name: tool_names::RESTORE_DOCUMENT.into(),
+        description: "Go back to an earlier version of a file of Creations/, when the user asks for it. Without `version`, \
+lists them. The content that the file has now is kept too."
+            .into(),
+        input_schema: json!({
+            "type": "object",
+            "properties": {
+                "path": { "type": "string", "description": "File in Creations/." },
+                "version": { "type": "integer", "minimum": 1, "description": "1 is the version just before the present one." }
+            },
+            "required": ["path"],
+            "additionalProperties": false
+        }),
+    }
+}
+
 pub fn is_office_tool(name: &str) -> bool {
     matches!(
         name,
-        tool_names::READ_DOCUMENT | tool_names::CREATE_DOCUMENT
+        tool_names::READ_DOCUMENT | tool_names::CREATE_DOCUMENT | tool_names::RESTORE_DOCUMENT
     )
+}
+
+#[derive(Deserialize)]
+struct RestoreRequest {
+    path: String,
+    version: Option<usize>,
+}
+
+fn restore(workspace: &Path, request: &RestoreRequest) -> anyhow::Result<String> {
+    let home = crate::sensitive::real_home().context("home folder not found")?;
+    let root = spaces::root_in(&home);
+    let earlier = versions::list(&root, workspace, &request.path)?;
+    let when = |version: &versions::Version| {
+        let at = chrono::DateTime::from_timestamp_millis(version.at_ms as i64).unwrap_or_default();
+        at.with_timezone(&chrono::Local).format("%Y-%m-%d %H:%M").to_string()
+    };
+    let Some(number) = request.version else {
+        let lines = earlier.iter().enumerate().map(|(index, version)| format!("\n{}. {}", index + 1, when(version)));
+        return Ok(format!("Earlier versions of {}:{}", request.path, lines.collect::<String>()));
+    };
+    let chosen = number.checked_sub(1).and_then(|index| earlier.get(index));
+    let chosen = chosen.with_context(|| format!("{} has {} earlier versions.", request.path, earlier.len()))?;
+    versions::restore(&root, workspace, &request.path, chosen.at_ms)?;
+    Ok(format!("{} is back to its version of {}.", request.path, when(chosen)))
 }
 
 pub async fn run(workspace: &Path, name: &str, input: Value) -> ToolRunResult {
@@ -143,6 +188,14 @@ fn run_blocking(workspace: &Path, name: &str, input: Value) -> ToolRunResult {
     if name == tool_names::READ_DOCUMENT {
         return match serde_json::from_value::<ReadRequest>(input) {
             Ok(request) => read_document(workspace, &request)
+                .map(|text| ToolRunResult::ok(text, Vec::new()))
+                .unwrap_or_else(failed),
+            Err(error) => failed(error.into()),
+        };
+    }
+    if name == tool_names::RESTORE_DOCUMENT {
+        return match serde_json::from_value::<RestoreRequest>(input) {
+            Ok(request) => restore(workspace, &request)
                 .map(|text| ToolRunResult::ok(text, Vec::new()))
                 .unwrap_or_else(failed),
             Err(error) => failed(error.into()),

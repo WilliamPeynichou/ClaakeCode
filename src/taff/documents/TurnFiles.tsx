@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Icon } from "@iconify/react";
 import { PageFrame } from "../pages/PageFrame";
 import { PageViewer } from "../pages/PageViewer";
@@ -8,6 +8,7 @@ import { useText } from "../useText";
 import { documentsApi, type TaffDocument } from "./api";
 import { KIND_ICON, stem } from "./format";
 import { DOCUMENTS_TEXT } from "./text";
+import { VersionsDialog } from "./VersionsDialog";
 import "./documents.css";
 
 /** After a turn: the files Claaky created or changed in `Creations/` since the turn started. */
@@ -16,10 +17,12 @@ export function TurnFiles({ spacePath, startedAtMs }: { spacePath: string; start
   const pages = useText(PAGES_TEXT);
   const [docs, setDocs] = useState<TaffDocument[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
-  const [opened, setOpened] = useState<{ kind: "page" | "share"; doc: TaffDocument } | null>(null);
-  useEffect(() => {
-    documentsApi.list(spacePath, "Creations", startedAtMs).then(setDocs).catch(console.error);
-  }, [spacePath, startedAtMs]);
+  const [opened, setOpened] = useState<{ kind: "page" | "share" | "versions"; doc: TaffDocument } | null>(null);
+  const load = useCallback(
+    () => documentsApi.list(spacePath, "Creations", startedAtMs).then(setDocs).catch(console.error),
+    [spacePath, startedAtMs],
+  );
+  useEffect(() => void load(), [load]);
   if (docs.length === 0) return null;
   const attempt = (action: Promise<unknown>, sentence: string) =>
     action.then(() => setNotice(null), (err) => {
@@ -30,6 +33,9 @@ export function TurnFiles({ spacePath, startedAtMs }: { spacePath: string; start
   const share = (doc: TaffDocument) => (
     <button type="button" className="taff-btn" onClick={() => setOpened({ kind: "share", doc })}>{pages.share}</button>
   );
+  const versions = (doc: TaffDocument) => doc.earlier > 0 && (
+    <button type="button" className="taff-btn" onClick={() => setOpened({ kind: "versions", doc })}>{t.versions}</button>
+  );
   return (
     <div className="taff-docs-cards">
       <p>{t.madeForYou}</p>
@@ -39,6 +45,7 @@ export function TurnFiles({ spacePath, startedAtMs }: { spacePath: string; start
           <div className="taff-page-card__bar">
             <span className="taff-docs__name" title={doc.name}>{stem(doc.name)}</span>
             <button type="button" className="taff-btn taff-btn--main" onClick={() => setOpened({ kind: "page", doc })}>{t.open}</button>
+            {versions(doc)}
             {share(doc)}
           </div>
         </div>
@@ -47,6 +54,7 @@ export function TurnFiles({ spacePath, startedAtMs }: { spacePath: string; start
           <Icon icon={KIND_ICON[doc.kind]} width={22} height={22} />
           <span className="taff-docs__name" title={doc.name}>{doc.name}</span>
           <button type="button" className="taff-btn taff-btn--main" onClick={() => openOutside(doc)}>{t.open}</button>
+          {versions(doc)}
           {share(doc)}
           <button type="button" className="taff-btn" onClick={() => void attempt(documentsApi.reveal(spacePath, doc.path), t.revealFailed)}>
             {t.reveal}
@@ -56,6 +64,9 @@ export function TurnFiles({ spacePath, startedAtMs }: { spacePath: string; start
       {notice && <p role="alert" className="taff-docs__notice">{notice}</p>}
       {opened?.kind === "page" && (
         <PageViewer spacePath={spacePath} doc={opened.doc} onBrowser={() => openOutside(opened.doc)} onClose={() => setOpened(null)} />
+      )}
+      {opened?.kind === "versions" && (
+        <VersionsDialog spacePath={spacePath} doc={opened.doc} onRestored={() => void load()} onClose={() => setOpened(null)} />
       )}
       {opened?.kind === "share" && <ShareDialog spacePath={spacePath} doc={opened.doc} onClose={() => setOpened(null)} />}
     </div>

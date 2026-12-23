@@ -14,7 +14,7 @@ use crate::spaces;
 /// Tools of a Taff space, besides the connected applications. Any other tool, now or later, stays in
 /// Claake Code: databases, agent teams and Party are for developers, and `skill` opens files for the
 /// agent without the limits below.
-const TOOLS: [&str; 20] = [
+const TOOLS: [&str; 21] = [
     "bash",
     "bash_input",
     "python",
@@ -25,6 +25,7 @@ const TOOLS: [&str; 20] = [
     "write_file",
     "read_document",
     "create_document",
+    "restore_document",
     "create_image",
     "web_search",
     "web_fetch",

@@ -9,9 +9,14 @@ export type TaffDocument = {
   kind: DocumentKind;
   size: number;
   modifiedMs: number;
+  /** Number of earlier versions that are kept, for a creation. */
+  earlier: number;
   /** Absolute path, only for the preview. */
   fullPath: string;
 };
+
+/** `atMs`: when the file got this content. */
+export type Version = { atMs: number; size: number };
 
 export const documentsApi = {
   list: (space: string, folder: Folder, sinceMs: number | null = null) =>
@@ -21,4 +26,7 @@ export const documentsApi = {
   trash: (space: string, path: string) => invoke<void>("taff_trash_document", { space, path }),
   open: (space: string, path: string) => invoke<void>("taff_open_document", { space, path }),
   reveal: (space: string, path: string) => invoke<void>("taff_reveal_document", { space, path }),
+  versions: (space: string, path: string) => invoke<Version[]>("taff_versions", { space, path }),
+  openVersion: (space: string, path: string, atMs: number) => invoke<void>("taff_open_version", { space, path, atMs }),
+  restoreVersion: (space: string, path: string, atMs: number) => invoke<void>("taff_restore_version", { space, path, atMs }),
 };

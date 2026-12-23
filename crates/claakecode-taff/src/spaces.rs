@@ -18,7 +18,7 @@ use std::path::{Path, PathBuf};
 use anyhow::{bail, Context, Result};
 use serde::{Deserialize, Serialize};
 
-use crate::files;
+use crate::{files, versions};
 
 pub const MEMORY_FILE: &str = "AGENTS.md";
 pub const DOCUMENTS_DIR: &str = "Documents";
@@ -217,6 +217,7 @@ pub fn archive(root: &Path, id: &str) -> Result<()> {
         .and_then(|name| name.to_str())
         .unwrap_or("Projet");
     let target = claim_folder(&archives, folder)?;
+    versions::moved(root, &real_path(&project.path), &real_path(&target))?;
     // `rename` replaces an empty folder on Unix but not on Windows.
     fs::remove_dir(&target)?;
     fs::rename(&project.path, &target).context("unable to archive the project")

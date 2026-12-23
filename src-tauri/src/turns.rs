@@ -120,6 +120,7 @@ pub(super) async fn send_message(
     }
 
     crate::taff::safety::adopt_attachments(&workspace_root, &mut input.attachments)?;
+    crate::taff::versions::keep(&workspace_root).await;
     let policy = plan_turn_policy(&conversation.plan_workflow, requested_mode, plan_control)?;
     let turn_plan_reminder = plan_implementation_turn_reminder(
         &workspace_root,
@@ -332,7 +333,9 @@ pub(super) async fn send_message(
 
     tauri::async_runtime::spawn(async move {
         let mut engine = Box::pin(tauri::async_runtime::spawn(async move {
-            run_turn(context).await
+            let result = run_turn(context).await;
+            crate::taff::versions::keep(&workspace_root).await;
+            result
         }));
         let mut engine_done = false;
         let mut events_done = false;

@@ -122,3 +122,44 @@ test('Taff documents: the free conversations have the cards too, without tabs', 
   await expect(screen.getByText('Menu.pdf', { exact: true }).first()).toBeVisible();
   expect(await page.locator('.taff-project [role="tab"]').count()).toBe(0);
 });
+
+test('Taff documents: look at an earlier version of a creation and go back to it', async ({ app, screen }) => {
+  const page = await openTaff(app, { projects: [{ id: 'p1', name: 'Classe' }] }, `${MOCK}
+    files.Creations.push(
+      { path: 'Creations/Bilan.docx', name: 'Bilan.docx', kind: 'document', size: 18000, modifiedMs: 9000, earlier: 2 },
+      { path: 'Creations/Nouveau.pptx', name: 'Nouveau.pptx', kind: 'slides', size: 30000, modifiedMs: 8000, earlier: 0 },
+    );
+    let locked = true;
+    Object.assign(window.__taff.handlers, {
+      taff_versions: () => [{ atMs: 1766500000000, size: 17000 }, { atMs: 1766400000000, size: 16000 }],
+      taff_open_version: () => null,
+      taff_restore_version: () => { if (locked) { locked = false; throw 'unable to change this file'; } },
+    });
+  `);
+  await screen.getByText('Classe', { exact: true }).first().tap();
+  await screen.getByText('Créations', { exact: true }).tap();
+  await expect(screen.getByText('Nouveau.pptx', { exact: true }).first()).toBeVisible();
+  expect(await page.locator('[aria-label^="Versions :"]').count()).toBe(1);
+  await page.locator('[aria-label="Versions : Bilan.docx"]').click();
+
+  const rows = page.locator('.taff-versions li');
+  await rows.nth(1).waitFor();
+  expect(await rows.count()).toBe(2);
+  await rows.first().getByText('Voir', { exact: true }).click();
+  const version = { space: '/home/e2e/Claake Taff/Projets/Classe', path: 'Creations/Bilan.docx', atMs: 1766500000000 };
+  expect(await calls(page, 'taff_open_version')).toEqual([version]);
+
+  // The first time, Word still holds the file.
+  await rows.nth(1).getByText('Revenir à celle-ci').click();
+  await expect(screen.getByText('Si le document est ouvert, ferme-le', { exact: false })).toBeVisible();
+  await rows.nth(1).getByText('Revenir à celle-ci').click();
+  await expect(screen.getByText("C'est fait : ton document est revenu", { exact: false })).toBeVisible();
+  expect((await calls(page, 'taff_restore_version')).at(-1)).toEqual({ ...version, atMs: 1766400000000 });
+  for (const theme of ['light', 'dark']) {
+    await page.evaluate(`document.documentElement.setAttribute('data-theme', '${theme}')`);
+    await page.waitForTimeout(250);
+    await page.screenshot({ path: `.e2e/shots/taff-versions-${theme}.png` });
+  }
+  await page.locator('.taff-dialog__actions .taff-btn').click();
+  expect(await page.locator('.taff-dialog').count()).toBe(0);
+});
