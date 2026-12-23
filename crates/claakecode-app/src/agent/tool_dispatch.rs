@@ -81,16 +81,9 @@ pub(super) async fn run_tool(
     if cancel.is_unattended() && !reads_only_here(canonical_name) && !mcp.reads_only(name).await {
         return ToolRunResult::err(format!("{canonical_name} is unavailable while the user is away"), Vec::new());
     }
-    let needs_approval = tool_settings.requires_approval(canonical_name)
-        || match policy {
-            Some(policy) => policy.needs_approval(
-                canonical_name,
-                &input,
-                mcp.may_change_things(name).await,
-                crate::sandbox::is_available(),
-            ),
-            None => false,
-        };
+    let changes_an_app = policy.is_some() && mcp.may_change_things(name).await;
+    let needs_approval =
+        needs_approval(tool_settings, policy, canonical_name, &input, changes_an_app, crate::sandbox::is_available());
     if canonical_name == crate::DATABASE_EXECUTE_QUERY_TOOL {
         return database.run_execute_query(input, mode, needs_approval, |detail| async move {
             question.is_some() && request_approval(
@@ -210,6 +203,25 @@ pub(super) async fn run_tool(
     }
 }
 
+/// Whether the user must accept this call first.
+fn needs_approval(
+    settings: &ToolSettings,
+    policy: Option<&SpacePolicy>,
+    name: &str,
+    input: &Value,
+    changes_an_app: bool,
+    sandboxed: bool,
+) -> bool {
+    let asked = settings.requires_approval(name);
+    let Some(policy) = policy else {
+        return asked;
+    };
+    // A new installation asks before the commands of Claake Code. Those of Taff are isolated from the rest of the
+    // computer: asking each time would only teach people to accept without reading.
+    let isolated = sandboxed && matches!(name, tool_names::BASH | tool_names::PYTHON);
+    (asked && !isolated) || policy.needs_approval(name, input, changes_an_app, sandboxed)
+}
+
 /// Lecture seule, sans état partagé : peut tourner en même temps que ses voisines.
 pub(super) fn is_parallel_safe(name: &str) -> bool {
     matches!(
@@ -273,8 +285,28 @@ fn ask_mode_tool_allowed(name: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{ask_mode_tool_allowed, is_parallel_safe};
-    use crate::tool_names;
+    use serde_json::json;
+
+    use super::{ask_mode_tool_allowed, is_parallel_safe, needs_approval};
+    use crate::{tool_names, ToolSettings};
+
+    #[test]
+    fn an_isolated_command_of_taff_runs_without_asking_even_on_a_new_installation() {
+        let base = std::env::temp_dir().join(format!("claakecode-approval-{}", uuid::Uuid::new_v4()));
+        let taff = claakecode_taff::spaces::root_in(&base);
+        let space = claakecode_taff::spaces::free_space(&taff).unwrap();
+        let policy = claakecode_taff::policy::policy(&taff, &space).unwrap();
+        let asked = ["bash", "python", "write_file"].map(|name| json!({ "name": name, "requireApproval": true }));
+        let new_user: ToolSettings = serde_json::from_value(json!({ "tools": asked })).unwrap();
+        let asks = |policy, name, sandboxed| needs_approval(&new_user, policy, name, &json!({}), false, sandboxed);
+        for command in ["bash", "python"] {
+            assert!(!asks(Some(&policy), command, true), "{command}");
+            // Nothing isolates it, as on Windows, or it belongs to Claake Code.
+            assert!(asks(Some(&policy), command, false) && asks(None, command, true), "{command}");
+        }
+        assert!(asks(Some(&policy), "write_file", true) && asks(Some(&policy), "plan_request", true));
+        std::fs::remove_dir_all(&base).unwrap();
+    }
 
     #[test]
     fn is_parallel_safe_only_for_read_only_tools() {
