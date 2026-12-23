@@ -1273,3 +1273,17 @@ main,
 .guide-page th, .guide-page td { overflow-wrap: break-word; text-align: left; vertical-align: top; padding: .55rem .7rem; border-bottom: 1px solid var(--line-strong); }
 .guide-page th { color: var(--muted); font-weight: 600; }
 .guide-page a, #rlm .act-sub a { color: var(--accent-hi); text-decoration: underline; text-underline-offset: .16em; }
+
+/* First opening of an app without a paid signature: what to click. */
+.first-open { width: min(960px, 100%); margin: 18px auto 0; text-align: left; }
+.first-open__steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 20px; margin-top: 16px; }
+.first-open figure { margin: 0; }
+.first-open__window { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 8px; min-height: 148px; padding: 16px; border: 1px solid rgba(127, 127, 127, 0.35); border-radius: 12px; background: #f4f4f5; color: #1c1c1e; font-size: 13px; line-height: 1.4; }
+.first-open__window > strong, .first-open__window > span { flex: 0 0 100%; }
+.first-open__window > strong { font-size: 14px; }
+.first-open__window > i { align-self: flex-end; margin-top: auto; padding: 5px 12px; border-radius: 6px; background: #dcdce0; font-style: normal; font-weight: 600; }
+.first-open__window > i[data-click] { outline: 3px solid #2f9e6e; outline-offset: 2px; background: #ffffff; }
+.first-open__window > i[data-trap] { background: #0a7aff; color: #ffffff; }
+.first-open__window:has([data-trap]) > i { flex: 0 0 100%; box-sizing: border-box; margin-top: 0; text-align: center; }
+.first-open figcaption { margin-top: 10px; font-size: 14px; line-height: 1.5; }
+.first-open figcaption span { display: block; margin-top: 4px; opacity: 0.75; }
