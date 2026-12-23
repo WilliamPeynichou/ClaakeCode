@@ -5,6 +5,7 @@
 
 mod pdf;
 mod read;
+mod slides;
 mod write;
 
 pub use read::pdf_texts;
@@ -21,7 +22,7 @@ use crate::spaces::{real_path, CREATIONS_DIR};
 
 /// Line of the Taff system prompt about these tools.
 pub const PROMPT: &str = "For Word, Excel, PowerPoint, PDF and CSV files, use `read_document` to read them and `create_document` \
-to make .docx, .xlsx, .pdf and .csv files: prefer them to code. A creation is replaced only when the user asked to \
+to make .docx, .xlsx, .pptx, .pdf and .csv files: prefer them to code. A creation is replaced only when the user asked to \
 change it (`replace`); otherwise pick a new name.";
 
 const MAX_FILE_BYTES: u64 = 50 * 1024 * 1024;
@@ -45,7 +46,7 @@ pub struct ReadRequest {
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CreateRequest {
-    /// File name in `Creations/` with its extension: .docx, .xlsx, .pdf or .csv.
+    /// File name in `Creations/` with its extension: .docx, .xlsx, .pptx, .pdf or .csv.
     pub path: String,
     #[serde(default)]
     pub replace: bool,
@@ -56,6 +57,28 @@ pub struct CreateRequest {
     /// Content of an Excel workbook or CSV file (CSV keeps the first sheet).
     #[serde(default)]
     pub sheets: Vec<Sheet>,
+    /// Content of a presentation. `title` and `subtitle` make its first slide.
+    #[serde(default)]
+    pub slides: Vec<Slide>,
+    pub subtitle: Option<String>,
+    /// Main colour of a presentation, such as `2F5D50`.
+    pub color: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Slide {
+    pub title: String,
+    /// Under the title. A slide with only a title opens a part.
+    #[serde(default)]
+    pub blocks: Vec<Block>,
+    /// Second column.
+    #[serde(default)]
+    pub right: Vec<Block>,
+    /// Picture of the project, next to the text or alone.
+    pub image: Option<String>,
+    /// What the speaker says.
+    pub notes: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -239,7 +262,8 @@ pub fn create_document(space: &Path, request: &CreateRequest) -> Result<Created>
             "{relative} already exists. Choose another name, or ask the user before replacing it (replace: true)."
         );
     }
-    if request.title.is_none() && request.blocks.is_empty() && request.sheets.is_empty() {
+    let empty = request.blocks.is_empty() && request.sheets.is_empty() && request.slides.is_empty();
+    if request.title.is_none() && empty {
         bail!("There is nothing to write yet. Give a title and some content, or the sheets.");
     }
     let (bytes, notes) = match extension.as_str() {
@@ -247,8 +271,9 @@ pub fn create_document(space: &Path, request: &CreateRequest) -> Result<Created>
         "xlsx" => (write::xlsx(request)?, Vec::new()),
         "csv" => (write::csv(request)?, Vec::new()),
         "pdf" => pdf::pdf(request)?,
+        "pptx" => (slides::pptx(&space, request)?, Vec::new()),
         _ => bail!(
-            "Only .docx, .xlsx, .pdf and .csv files can be created. Pick one of these extensions."
+            "Only .docx, .xlsx, .pptx, .pdf and .csv files can be created. Pick one of these extensions."
         ),
     };
     if request.replace {

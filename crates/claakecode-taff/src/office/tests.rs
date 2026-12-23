@@ -395,3 +395,135 @@ fn a_formula_typed_as_text_calculates_unless_it_contacts_an_address() {
     let refused = create(space.path(), sheet(json!({"formula": leak}))).unwrap_err();
     assert!(refused.to_string().contains("Internet"), "{refused}");
 }
+
+fn presentation() -> Value {
+    json!({
+        "path": "Cours.pptx",
+        "title": "La Révolution française",
+        "subtitle": "Classe de 4e",
+        "slides": [
+            {"title": "Les causes"},
+            {"title": "Trois ordres", "blocks": [
+                {"type": "bullets", "items": ["Le clergé & la noblesse", [{"text": "Le "}, {"text": "tiers état", "bold": true}]]},
+                {"type": "table", "header": ["Date", "Événement"], "rows": [["14 juillet 1789", "Prise de la Bastille"]]}
+            ], "notes": "Laisser deux minutes.\nRelire la page 42."},
+            {"title": "Avant et après", "blocks": [{"type": "paragraph", "text": "Des sujets"}], "right": [{"type": "numbered", "items": ["Des citoyens"]}]}
+        ]
+    })
+}
+
+#[test]
+fn a_presentation_reads_back_with_its_notes() {
+    let space = space();
+    let path = create(space.path(), presentation()).unwrap();
+    let text = read(space.path(), &path).unwrap();
+    let mut rest = text.as_str();
+    for expected in [
+        "La Révolution française",
+        "Classe de 4e",
+        "Les causes",
+        "Le clergé & la noblesse",
+        "Le tiers état",
+        "14 juillet 1789",
+        "Prise de la Bastille",
+        "[Notes] Laisser deux minutes.",
+        "[Notes] Relire la page 42.",
+        "Des sujets",
+        "Des citoyens",
+    ] {
+        let found = rest.find(expected);
+        rest = &rest[found.unwrap_or_else(|| panic!("{expected} is missing in {text}"))..];
+    }
+}
+
+#[test]
+fn slides_moved_by_the_user_are_read_in_their_new_order() {
+    let space = space();
+    let path = create(space.path(), presentation()).unwrap();
+    let order = part(space.path(), &path, "ppt/presentation.xml");
+    let moved = order.replace(r#"id="256" r:id="rId2""#, "FIRST").replace(r#"id="259" r:id="rId5""#, r#"id="256" r:id="rId2""#);
+    let file = fs::read(space.path().join(&path)).unwrap();
+    let mut old = zip::ZipArchive::new(Cursor::new(file)).unwrap();
+    let mut entries = Vec::new();
+    for index in 0..old.len() {
+        let mut entry = old.by_index(index).unwrap();
+        let mut bytes = Vec::new();
+        std::io::Read::read_to_end(&mut entry, &mut bytes).unwrap();
+        entries.push((entry.name().unwrap().to_string(), bytes));
+    }
+    for (name, bytes) in &mut entries {
+        if name == "ppt/presentation.xml" {
+            *bytes = moved.replace("FIRST", r#"id="259" r:id="rId5""#).into_bytes();
+        }
+    }
+    let entries: Vec<(&str, &[u8])> = entries.iter().map(|(name, bytes)| (name.as_str(), bytes.as_slice())).collect();
+    fs::write(space.path().join("Documents/moved.pptx"), zip_of(&entries)).unwrap();
+    let text = read(space.path(), "Documents/moved.pptx").unwrap();
+    assert!(text.find("Avant et après").unwrap() < text.find("Les causes").unwrap(), "{text}");
+    assert!(text.find("Les causes").unwrap() < text.find("La Révolution française").unwrap(), "{text}");
+}
+
+/// A photo of 40 x 30, with the way a phone says how to turn it.
+fn photo(orientation: u8) -> Vec<u8> {
+    let mut bytes = vec![0xFF, 0xD8, 0xFF, 0xE1, 0, 34];
+    bytes.extend(b"Exif\0\0MM\0*\0\0\0\x08\0\x01\x01\x12\0\x03\0\0\0\x01\0");
+    bytes.extend([orientation, 0, 0, 0, 0, 0, 0]);
+    bytes.extend([0xFF, 0xC0, 0, 17, 8, 0, 30, 0, 40, 3, 1, 0x22, 0, 2, 0x11, 1, 3, 0x11, 1, 0xFF, 0xD9]);
+    bytes
+}
+
+#[test]
+fn a_phone_photo_stands_upright_on_its_slide() {
+    let space = space();
+    fs::write(space.path().join("Documents/photo.jpg"), photo(6)).unwrap();
+    let slide = json!({"title": "Sortie", "image": "Documents/photo.jpg"});
+    let path = create(space.path(), json!({"path": "a.pptx", "slides": [slide]})).unwrap();
+    let xml = part(space.path(), &path, "ppt/slides/slide1.xml");
+    // Turned by a quarter, the photo is as high as the slide allows: its width in the file is 364 points.
+    assert!(xml.contains(r#"<a:xfrm rot="5400000">"#), "{xml}");
+    assert!(xml.contains(r#"cx="4622800" cy="3467100""#), "{xml}");
+
+    fs::write(space.path().join("Documents/notes.txt"), "not a picture").unwrap();
+    let outside = space.path().parent().unwrap().join(format!("claake-{}.jpg", uuid::Uuid::new_v4()));
+    fs::write(&outside, photo(1)).unwrap();
+    for (image, reason) in [("Documents/notes.txt", "not PNG"), (outside.to_str().unwrap(), "outside the project")] {
+        let slide = json!({"title": "Sortie", "image": image});
+        let error = create(space.path(), json!({"path": "b.pptx", "slides": [slide]})).unwrap_err();
+        assert!(format!("{error:#}").contains(reason), "{error:#}");
+    }
+    fs::remove_file(outside).unwrap();
+}
+
+#[test]
+fn a_slide_adapts_its_text_and_refuses_what_a_room_cannot_read() {
+    let space = space();
+    let deck = |path: &str, bullets: usize| {
+        let items = vec!["Une idée importante que tout le monde doit pouvoir lire depuis le fond de la salle, sans effort"; bullets];
+        json!({"path": path, "slides": [{"title": "Résumé", "blocks": [{"type": "bullets", "items": items}]}]})
+    };
+    let size = |path: &str| {
+        let xml = part(space.path(), path, "ppt/slides/slide1.xml");
+        xml.split(r#"sz=""#).nth(1).unwrap()[..4].parse::<u32>().unwrap()
+    };
+    let short = size(&create(space.path(), deck("short.pptx", 2)).unwrap());
+    let long = size(&create(space.path(), deck("long.pptx", 7)).unwrap());
+    assert!(short > long && long >= 1400, "{short} {long}");
+    let error = format!("{:#}", create(space.path(), deck("full.pptx", 20)).unwrap_err());
+    assert!(error.contains("The slide \"Résumé\"") && error.contains("another slide"), "{error}");
+}
+
+#[test]
+fn white_text_stays_readable_on_the_colour_asked_for() {
+    let space = space();
+    let main_color = |color: &str| {
+        let mut deck = presentation();
+        deck["color"] = json!(color);
+        deck["replace"] = json!(true);
+        let theme = part(space.path(), &create(space.path(), deck)?, "ppt/theme/theme1.xml");
+        Ok::<_, anyhow::Error>(theme.split(r#"<a:accent1><a:srgbClr val=""#).nth(1).unwrap()[..6].to_string())
+    };
+    assert_eq!(main_color("#1F4E79").unwrap(), "1F4E79");
+    let yellow = main_color("FFD500").unwrap();
+    assert!(yellow.as_str() < "FFD500", "{yellow}");
+    assert!(format!("{:#}", main_color("yellow").unwrap_err()).contains("Write it like"));
+}

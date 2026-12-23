@@ -424,6 +424,34 @@ pub(super) fn column_widths(header: &[String], rows: &[Vec<String>], total: f32)
     widths.iter().map(|width| width * scale).collect()
 }
 
+/// Lines that a text takes in a column.
+pub(super) fn line_count(text: &str, bold: bool, size: f32, width: f32) -> usize {
+    let font = Font::of(bold, false);
+    let measure = |text: &str| {
+        let widths = text.chars().map(|c| winansi(c).map_or(600.0, |byte| font.width(byte)));
+        widths.sum::<f32>() * size / 1000.0
+    };
+    let space = measure(" ");
+    let count = |line: &str| {
+        let (mut lines, mut used) = (1, 0.0);
+        for word in line.split(' ').map(measure) {
+            if used > 0.0 && used + space + word > width {
+                lines += 1;
+                used = 0.0;
+            }
+            if used > 0.0 {
+                used += space + word;
+            } else {
+                // A word wider than the column is cut.
+                lines += (word / width) as usize;
+                used = word % width;
+            }
+        }
+        lines
+    };
+    text.split('\n').map(count).sum()
+}
+
 fn push(lines: &mut [Vec<Segment>], font: Font, bytes: Vec<u8>) {
     let line = lines.last_mut().expect("one line");
     match line.last_mut() {

@@ -50,10 +50,11 @@ fn create_descriptor() -> ToolDescriptor {
             "required": ["text"]
         }
     });
+    let block = json!({ "type": "object", "properties": { "type": { "type": "string" } }, "required": ["type"] });
     ToolDescriptor {
         name: tool_names::CREATE_DOCUMENT.into(),
-        description: "Create a Word (.docx), Excel (.xlsx), PDF or CSV file in Creations/. Prefer it over Python for these formats. \
-Word and PDF take `title` and `blocks`; Excel and CSV take `sheets`. It never overwrites: \
+        description: "Create a Word (.docx), Excel (.xlsx), PowerPoint (.pptx), PDF or CSV file in Creations/. Prefer it over Python for \
+these formats. Word and PDF take `title` and `blocks`; Excel and CSV take `sheets`; PowerPoint takes `title`, `subtitle` and `slides`. It never overwrites: \
 to replace a file the user asked to change, set `replace` to true."
             .into(),
         input_schema: json!({
@@ -61,7 +62,7 @@ to replace a file the user asked to change, set `replace` to true."
             "properties": {
                 "path": { "type": "string", "description": "File name with its extension, for example Rapport.docx. It is saved in Creations/." },
                 "replace": { "type": "boolean", "description": "Replace the file if it exists. Default false." },
-                "title": { "type": "string", "description": "Title at the top of a Word or PDF document, also the document title." },
+                "title": { "type": "string", "description": "Title at the top of a Word or PDF document, or on the first slide." },
                 "blocks": {
                     "type": "array",
                     "description": "Word and PDF content, in order.",
@@ -97,7 +98,24 @@ to replace a file the user asked to change, set `replace` to true."
                         },
                         "required": ["name"]
                     }
-                }
+                },
+                "subtitle": { "type": "string", "description": "On the first slide, for example the class, the author or the date." },
+                "slides": {
+                    "type": "array",
+                    "description": "PowerPoint slides, after the first one. One idea per slide, 3 to 5 short bullets: the details go in `notes`.",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "title": { "type": "string", "description": "Short. A slide with only a title opens a new part." },
+                            "blocks": { "type": "array", "items": block.clone(), "description": "The same blocks as for Word, except page_break." },
+                            "right": { "type": "array", "items": block, "description": "Second column, to compare." },
+                            "image": { "type": "string", "description": "PNG, JPEG or GIF of the project, such as Creations/graphique.png: beside the text, or alone." },
+                            "notes": { "type": "string", "description": "What the speaker says. Not on the slide." }
+                        },
+                        "required": ["title"]
+                    }
+                },
+                "color": { "type": "string", "description": "Main colour of the slides, such as 2F5D50. Only when the user cares." }
             },
             "required": ["path"],
             "additionalProperties": false
