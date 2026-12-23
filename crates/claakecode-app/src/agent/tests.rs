@@ -700,6 +700,8 @@ mod run_loop {
             assert_eq!(refused, limited);
             let tools = provider.tools.lock().unwrap().clone();
             assert!(["read", "write_file", "bash", "python"].iter().all(|name| tools.iter().any(|tool| tool == name)));
+            let of_taff = ["read_document", "create_document", "edit_document", "restore_document", "plan_request"];
+            assert!(of_taff.iter().all(|name| tools.iter().any(|tool| tool == name) == limited), "{tools:?}");
         }
         std::fs::remove_dir_all(&base).unwrap();
     }

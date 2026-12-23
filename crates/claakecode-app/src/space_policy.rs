@@ -2,12 +2,29 @@
 
 use std::path::Path;
 
+use claakecode_core::ToolDescriptor;
 pub use claakecode_taff::policy::SpacePolicy;
+
+use crate::{tool_names, AgentMode};
 
 /// Every tool asks with its own workspace, so an entry point cannot forget to pass the limits.
 pub fn space_policy(workspace: &Path) -> Option<SpacePolicy> {
     let root = claakecode_taff::spaces::root_in(&crate::sensitive::real_home()?);
     claakecode_taff::policy::policy(&root, workspace)
+}
+
+/// The tools that only a Taff space offers to the model.
+pub fn space_descriptors(workspace: &Path, mode: AgentMode) -> Vec<ToolDescriptor> {
+    let can_write = !matches!(mode, AgentMode::Plan | AgentMode::Ask);
+    let mut tools = crate::office::descriptors();
+    tools.retain(|tool| can_write || tool.name == tool_names::READ_DOCUMENT);
+    if can_write {
+        tools.push(crate::planning::descriptor());
+    }
+    if crate::research::is_research_space(workspace) {
+        tools.extend(crate::research::descriptors());
+    }
+    tools
 }
 
 #[cfg(test)]

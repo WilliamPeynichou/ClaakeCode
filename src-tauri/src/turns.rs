@@ -1744,18 +1744,7 @@ pub(super) fn tool_descriptors_for_workspace(
         tools.push(CreateImageTool::new(workspace_root).descriptor());
     }
     if claakecode_app::space_policy::space_policy(workspace_root).is_some() {
-        let can_write = !matches!(mode, AgentMode::Plan | AgentMode::Ask);
-        tools.extend(
-            claakecode_app::office::descriptors()
-                .into_iter()
-                .filter(|tool| can_write || tool.name == claakecode_app::tool_names::READ_DOCUMENT),
-        );
-        if can_write {
-            tools.push(claakecode_app::planning::descriptor());
-        }
-    }
-    if claakecode_app::research::is_research_space(workspace_root) {
-        tools.extend(claakecode_app::research::descriptors());
+        tools.extend(claakecode_app::space_policy::space_descriptors(workspace_root, mode));
     }
     tools
 }

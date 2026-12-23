@@ -202,6 +202,7 @@ pub async fn run_turn(ctx: TurnContext) -> TurnOutput {
             }
         }
         if let Some(policy) = &policy {
+            tool_descriptors.extend(crate::space_policy::space_descriptors(read.workspace_root(), mode));
             tool_descriptors.retain(|descriptor| policy.allows_tool(&descriptor.name));
         }
         let tool_descriptors = tool_settings.apply_to_descriptors(tool_descriptors);
