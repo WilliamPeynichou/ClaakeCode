@@ -69,3 +69,23 @@ test('Taff: a failure is told in plain words, with the way out', async ({ app, b
   await page.locator('.taff-trouble button').click();
   await expect(browser.locator('.taff-side__page[aria-current="true"]')).toContainText('Réglages');
 });
+
+test('A display that breaks says so and offers to reload, instead of an empty window', async ({ app, screen }) => {
+  const page = await openTaff(app);
+  const composer = page.locator('.taff textarea').first();
+  await composer.fill('Bonjour');
+  await composer.press('Enter');
+  await page.waitForFunction("window.__taff.calls.some((c) => c.cmd === 'send_message')");
+  await page.evaluate(`(() => {
+    const { workspacePath, conversationId } = window.__taff.calls.find((c) => c.cmd === 'send_message').args.input;
+    const send = (event) => window.__taff.emit('agent-event', { workspaceId: workspacePath, conversationId, event });
+    send({ type: 'tool_started', id: 'x', name: 'read_document' });
+    send({ type: 'tool_ready', id: 'x', summary: '', args_pretty: '{}' });
+    // An incomplete event, which the backend never sends.
+    send({ type: 'tool_finished', id: 'x', output: 'ok', is_error: false });
+  })()`);
+  await expect(screen.getByText("L'affichage s'est interrompu")).toBeVisible();
+  await page.screenshot({ path: '.e2e/shots/crash-light.png' });
+  await page.locator('.crash-screen button').click();
+  await page.locator('.taff').waitFor();
+});

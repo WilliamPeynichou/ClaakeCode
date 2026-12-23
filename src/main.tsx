@@ -2,6 +2,7 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App";
 import { CompanionDesk } from "./components/companion/CompanionDesk";
+import { CrashScreen } from "./components/CrashScreen";
 import "./styles.css";
 import "./styles/soft-ui.css";
 import "./styles/chat-motion.css";
@@ -94,7 +95,7 @@ void startModelCatalogSync(
 void bootstrapLanguage().finally(() => {
   ReactDOM.createRoot(document.getElementById("root")!).render(
     <React.StrictMode>
-      {isCompanion ? <CompanionDesk /> : <App />}
+      <CrashScreen>{isCompanion ? <CompanionDesk /> : <App />}</CrashScreen>
     </React.StrictMode>,
   );
 });

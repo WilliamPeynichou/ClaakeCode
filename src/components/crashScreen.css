@@ -1,0 +1,4 @@
+.crash-screen { display: grid; place-content: center; justify-items: center; gap: 12px; height: 100vh; padding: 24px; background: var(--bg-0); color: var(--text-0); text-align: center; }
+.crash-screen h1 { margin: 0; font-size: 22px; font-weight: 600; }
+.crash-screen p { max-width: 46ch; margin: 0; color: var(--text-2); font-size: 14px; line-height: 1.5; }
+.crash-screen button { margin-top: 8px; padding: 8px 16px; border: 1px solid var(--line-strong); border-radius: 2px; background: var(--accent-deep); color: var(--accent-ink); font: inherit; font-size: 14px; }
