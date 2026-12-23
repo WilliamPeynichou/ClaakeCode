@@ -1634,7 +1634,7 @@ mod tests {
         assert_eq!(get("PRIME_AGENT_TELEMETRY"), Some("0"));
         assert_eq!(get("DO_NOT_TRACK"), Some("1"));
         assert_eq!(get("HOME"), Some("/data"));
-        assert!(get("PATH").unwrap().starts_with("/opt/uv:"));
+        assert_eq!(std::env::split_paths(get("PATH").unwrap()).next(), Some("/opt/uv".into()));
         assert_eq!(get("ANTHROPIC_API_KEY"), Some("k"));
         assert!(get("SSH_AUTH_SOCK").is_none());
         assert!(get("PI_PACKAGE_DIR").is_none());
