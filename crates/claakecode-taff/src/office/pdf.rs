@@ -428,7 +428,9 @@ pub(super) fn column_widths(header: &[String], rows: &[Vec<String>], total: f32)
 pub(super) fn line_count(text: &str, bold: bool, size: f32, width: f32) -> usize {
     let font = Font::of(bold, false);
     let measure = |text: &str| {
-        let widths = text.chars().map(|c| winansi(c).map_or(600.0, |byte| font.width(byte)));
+        let widths = text
+            .chars()
+            .map(|c| winansi(c).map_or(600.0, |byte| font.width(byte)));
         widths.sum::<f32>() * size / 1000.0
     };
     let space = measure(" ");

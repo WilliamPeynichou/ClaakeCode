@@ -41,7 +41,9 @@ fn keep_file(root: &Path, file: &Path) -> Result<()> {
     let folder = folder_of(root, file)?;
     let copy = folder.join(documents::modified_ms(file)?.to_string());
     let kept = times(&folder);
-    let same_as_last = kept.first().is_some_and(|last| same_content(&folder.join(last.to_string()), file));
+    let same_as_last = kept
+        .first()
+        .is_some_and(|last| same_content(&folder.join(last.to_string()), file));
     if copy.exists() || same_as_last {
         return Ok(());
     }
@@ -56,7 +58,10 @@ fn keep_file(root: &Path, file: &Path) -> Result<()> {
 /// How many versions a list can offer, without reading them.
 pub(crate) fn count_before(root: &Path, file: &Path, modified_ms: u64) -> usize {
     let folder = folder_of(root, file).unwrap_or_default();
-    times(&folder).iter().filter(|at_ms| **at_ms != modified_ms).count()
+    times(&folder)
+        .iter()
+        .filter(|at_ms| **at_ms != modified_ms)
+        .count()
 }
 
 /// Newest first, without the content that the file has now.
@@ -68,7 +73,10 @@ pub fn list(root: &Path, space: &Path, path: &str) -> Result<Vec<Version>> {
     for at_ms in times(&folder) {
         let copy = folder.join(at_ms.to_string());
         if !seen.iter().any(|other| same_content(other, &copy)) {
-            versions.push(Version { at_ms, size: fs::metadata(&copy)?.len() });
+            versions.push(Version {
+                at_ms,
+                size: fs::metadata(&copy)?.len(),
+            });
             seen.push(copy);
         }
     }
@@ -84,7 +92,13 @@ pub fn restore(root: &Path, space: &Path, path: &str, at_ms: u64) -> Result<()> 
 }
 
 /// A copy to look at, named after its file: changing it changes nothing in the project.
-pub fn copy_to(root: &Path, space: &Path, path: &str, at_ms: u64, folder: &Path) -> Result<PathBuf> {
+pub fn copy_to(
+    root: &Path,
+    space: &Path,
+    path: &str,
+    at_ms: u64,
+    folder: &Path,
+) -> Result<PathBuf> {
     let file = documents::locate(root, space, path)?;
     let version = version(root, &file, at_ms)?;
     let folder = folder.join(at_ms.to_string());
@@ -126,14 +140,22 @@ fn version(root: &Path, file: &Path, at_ms: u64) -> Result<PathBuf> {
 
 fn folder_of(root: &Path, file: &Path) -> Result<PathBuf> {
     let root = real_path(root);
-    let inside = file.strip_prefix(&root).context("this file is not in a project")?;
+    let inside = file
+        .strip_prefix(&root)
+        .context("this file is not in a project")?;
     Ok(root.join(VERSIONS_DIR).join(inside))
 }
 
 /// Newest first.
 fn times(folder: &Path) -> Vec<u64> {
-    let names = fs::read_dir(folder).into_iter().flatten().flatten().map(|entry| entry.file_name());
-    let mut times: Vec<u64> = names.filter_map(|name| name.to_str()?.parse().ok()).collect();
+    let names = fs::read_dir(folder)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|entry| entry.file_name());
+    let mut times: Vec<u64> = names
+        .filter_map(|name| name.to_str()?.parse().ok())
+        .collect();
     times.sort_unstable_by(|a, b| b.cmp(a));
     times
 }
@@ -168,7 +190,8 @@ mod tests {
             let file = self.project.path.join(FILE);
             fs::write(&file, content).unwrap();
             let file = fs::File::options().write(true).open(file).unwrap();
-            file.set_modified(UNIX_EPOCH + Duration::from_millis(at_ms)).unwrap();
+            file.set_modified(UNIX_EPOCH + Duration::from_millis(at_ms))
+                .unwrap();
             keep(self.root.path(), &self.project.path).unwrap();
         }
 
@@ -189,7 +212,8 @@ mod tests {
         assert!(taff.earlier(FILE).is_empty());
         taff.change("second", 2000);
         assert_eq!(taff.earlier(FILE), [1000]);
-        let listed = documents::list(taff.root.path(), &taff.project.path, CREATIONS_DIR, None).unwrap();
+        let listed =
+            documents::list(taff.root.path(), &taff.project.path, CREATIONS_DIR, None).unwrap();
         assert_eq!(listed[0].earlier, 1);
 
         // Changed in Word, with no answer since.
@@ -232,7 +256,10 @@ mod tests {
         taff.change("fourth", 4000);
         spaces::archive(root, &taff.project.id).unwrap();
         // A new project takes the same folder.
-        let taff = Taff { project: spaces::create(root, "Classe", "", 1).unwrap(), root: taff.root };
+        let taff = Taff {
+            project: spaces::create(root, "Classe", "", 1).unwrap(),
+            root: taff.root,
+        };
         fs::write(taff.project.path.join(FILE), "new").unwrap();
         assert!(taff.earlier(FILE).is_empty());
     }

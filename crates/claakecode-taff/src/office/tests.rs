@@ -441,7 +441,9 @@ fn slides_moved_by_the_user_are_read_in_their_new_order() {
     let space = space();
     let path = create(space.path(), presentation()).unwrap();
     let order = part(space.path(), &path, "ppt/presentation.xml");
-    let moved = order.replace(r#"id="256" r:id="rId2""#, "FIRST").replace(r#"id="259" r:id="rId5""#, r#"id="256" r:id="rId2""#);
+    let moved = order
+        .replace(r#"id="256" r:id="rId2""#, "FIRST")
+        .replace(r#"id="259" r:id="rId5""#, r#"id="256" r:id="rId2""#);
     let file = fs::read(space.path().join(&path)).unwrap();
     let mut old = zip::ZipArchive::new(Cursor::new(file)).unwrap();
     let mut entries = Vec::new();
@@ -453,14 +455,25 @@ fn slides_moved_by_the_user_are_read_in_their_new_order() {
     }
     for (name, bytes) in &mut entries {
         if name == "ppt/presentation.xml" {
-            *bytes = moved.replace("FIRST", r#"id="259" r:id="rId5""#).into_bytes();
+            *bytes = moved
+                .replace("FIRST", r#"id="259" r:id="rId5""#)
+                .into_bytes();
         }
     }
-    let entries: Vec<(&str, &[u8])> = entries.iter().map(|(name, bytes)| (name.as_str(), bytes.as_slice())).collect();
+    let entries: Vec<(&str, &[u8])> = entries
+        .iter()
+        .map(|(name, bytes)| (name.as_str(), bytes.as_slice()))
+        .collect();
     fs::write(space.path().join("Documents/moved.pptx"), zip_of(&entries)).unwrap();
     let text = read(space.path(), "Documents/moved.pptx").unwrap();
-    assert!(text.find("Avant et après").unwrap() < text.find("Les causes").unwrap(), "{text}");
-    assert!(text.find("Les causes").unwrap() < text.find("La Révolution française").unwrap(), "{text}");
+    assert!(
+        text.find("Avant et après").unwrap() < text.find("Les causes").unwrap(),
+        "{text}"
+    );
+    assert!(
+        text.find("Les causes").unwrap() < text.find("La Révolution française").unwrap(),
+        "{text}"
+    );
 }
 
 /// A photo of 40 x 30, with the way a phone says how to turn it.
@@ -468,7 +481,9 @@ fn photo(orientation: u8) -> Vec<u8> {
     let mut bytes = vec![0xFF, 0xD8, 0xFF, 0xE1, 0, 34];
     bytes.extend(b"Exif\0\0MM\0*\0\0\0\x08\0\x01\x01\x12\0\x03\0\0\0\x01\0");
     bytes.extend([orientation, 0, 0, 0, 0, 0, 0]);
-    bytes.extend([0xFF, 0xC0, 0, 17, 8, 0, 30, 0, 40, 3, 1, 0x22, 0, 2, 0x11, 1, 3, 0x11, 1, 0xFF, 0xD9]);
+    bytes.extend([
+        0xFF, 0xC0, 0, 17, 8, 0, 30, 0, 40, 3, 1, 0x22, 0, 2, 0x11, 1, 3, 0x11, 1, 0xFF, 0xD9,
+    ]);
     bytes
 }
 
@@ -484,9 +499,16 @@ fn a_phone_photo_stands_upright_on_its_slide() {
     assert!(xml.contains(r#"cx="4622800" cy="3467100""#), "{xml}");
 
     fs::write(space.path().join("Documents/notes.txt"), "not a picture").unwrap();
-    let outside = space.path().parent().unwrap().join(format!("claake-{}.jpg", uuid::Uuid::new_v4()));
+    let outside = space
+        .path()
+        .parent()
+        .unwrap()
+        .join(format!("claake-{}.jpg", uuid::Uuid::new_v4()));
     fs::write(&outside, photo(1)).unwrap();
-    for (image, reason) in [("Documents/notes.txt", "not PNG"), (outside.to_str().unwrap(), "outside the project")] {
+    for (image, reason) in [
+        ("Documents/notes.txt", "not PNG"),
+        (outside.to_str().unwrap(), "outside the project"),
+    ] {
         let slide = json!({"title": "Sortie", "image": image});
         let error = create(space.path(), json!({"path": "b.pptx", "slides": [slide]})).unwrap_err();
         assert!(format!("{error:#}").contains(reason), "{error:#}");
@@ -503,13 +525,21 @@ fn a_slide_adapts_its_text_and_refuses_what_a_room_cannot_read() {
     };
     let size = |path: &str| {
         let xml = part(space.path(), path, "ppt/slides/slide1.xml");
-        xml.split(r#"sz=""#).nth(1).unwrap()[..4].parse::<u32>().unwrap()
+        xml.split(r#"sz=""#).nth(1).unwrap()[..4]
+            .parse::<u32>()
+            .unwrap()
     };
     let short = size(&create(space.path(), deck("short.pptx", 2)).unwrap());
     let long = size(&create(space.path(), deck("long.pptx", 7)).unwrap());
     assert!(short > long && long >= 1400, "{short} {long}");
-    let error = format!("{:#}", create(space.path(), deck("full.pptx", 20)).unwrap_err());
-    assert!(error.contains("The slide \"Résumé\"") && error.contains("another slide"), "{error}");
+    let error = format!(
+        "{:#}",
+        create(space.path(), deck("full.pptx", 20)).unwrap_err()
+    );
+    assert!(
+        error.contains("The slide \"Résumé\"") && error.contains("another slide"),
+        "{error}"
+    );
 }
 
 #[test]
@@ -519,8 +549,18 @@ fn white_text_stays_readable_on_the_colour_asked_for() {
         let mut deck = presentation();
         deck["color"] = json!(color);
         deck["replace"] = json!(true);
-        let theme = part(space.path(), &create(space.path(), deck)?, "ppt/theme/theme1.xml");
-        Ok::<_, anyhow::Error>(theme.split(r#"<a:accent1><a:srgbClr val=""#).nth(1).unwrap()[..6].to_string())
+        let theme = part(
+            space.path(),
+            &create(space.path(), deck)?,
+            "ppt/theme/theme1.xml",
+        );
+        Ok::<_, anyhow::Error>(
+            theme
+                .split(r#"<a:accent1><a:srgbClr val=""#)
+                .nth(1)
+                .unwrap()[..6]
+                .to_string(),
+        )
     };
     assert_eq!(main_color("#1F4E79").unwrap(), "1F4E79");
     let yellow = main_color("FFD500").unwrap();

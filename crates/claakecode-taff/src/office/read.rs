@@ -264,9 +264,17 @@ fn pptx_slides(archive: &mut ZipArchive<Cursor<&[u8]>>) -> Result<Vec<Unit>> {
     loop {
         match reader.read_event().context(DAMAGED)? {
             Event::Start(e) | Event::Empty(e) if e.local_name().as_ref() == "sldId" => {
-                let id = e.attributes().flatten().find(|a| a.key.local_name().as_ref() == "id" && a.key.prefix().is_some());
+                let id = e
+                    .attributes()
+                    .flatten()
+                    .find(|a| a.key.local_name().as_ref() == "id" && a.key.prefix().is_some());
                 let id = id.map(|a| a.value.to_string());
-                paths.extend(relations.iter().filter(|r| Some(&r.id) == id.as_ref()).map(|r| r.path.clone()));
+                paths.extend(
+                    relations
+                        .iter()
+                        .filter(|r| Some(&r.id) == id.as_ref())
+                        .map(|r| r.path.clone()),
+                );
             }
             Event::Eof => break,
             _ => {}
@@ -309,7 +317,10 @@ fn pptx_relations(archive: &mut ZipArchive<Cursor<&[u8]>>, part: &str) -> Result
     let mut reader = Reader::from_reader(xml.as_slice());
     let mut relations = Vec::new();
     loop {
-        match reader.read_event().context("This PowerPoint file is damaged.")? {
+        match reader
+            .read_event()
+            .context("This PowerPoint file is damaged.")?
+        {
             Event::Start(e) | Event::Empty(e) if e.local_name().as_ref() == "Relationship" => {
                 let value = |key: &str| {
                     let found = e.attributes().flatten().find(|a| a.key.as_ref() == key);
@@ -317,7 +328,11 @@ fn pptx_relations(archive: &mut ZipArchive<Cursor<&[u8]>>, part: &str) -> Result
                 };
                 let target = value("Target");
                 // Targets start from the folder of the part, or from the top of the file with a `/`.
-                let mut path: Vec<&str> = if target.starts_with('/') { Vec::new() } else { folder.split('/').collect() };
+                let mut path: Vec<&str> = if target.starts_with('/') {
+                    Vec::new()
+                } else {
+                    folder.split('/').collect()
+                };
                 for step in target.split('/').filter(|step| !step.is_empty()) {
                     if step == ".." {
                         path.pop();
@@ -325,7 +340,11 @@ fn pptx_relations(archive: &mut ZipArchive<Cursor<&[u8]>>, part: &str) -> Result
                         path.push(step);
                     }
                 }
-                relations.push(Relation { id: value("Id"), kind: value("Type"), path: path.join("/") });
+                relations.push(Relation {
+                    id: value("Id"),
+                    kind: value("Type"),
+                    path: path.join("/"),
+                });
             }
             Event::Eof => return Ok(relations),
             _ => {}

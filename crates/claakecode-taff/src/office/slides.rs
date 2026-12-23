@@ -29,7 +29,8 @@ const DEFAULT_COLOR: &str = "2F5D50";
 
 const NAMESPACES: &str = r#"xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main""#;
 const RELATIONS: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
-const GROUP: &str = r#"<p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>"#;
+const GROUP: &str =
+    r#"<p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>"#;
 const SAME_COLORS: &str = "<p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr>";
 
 /// Position in the master of the layouts that `layouts` writes.
@@ -50,13 +51,44 @@ struct Area {
     height: f32,
 }
 
-const OPENING: Area = Area { x: MARGIN, y: 130.0, width: TEXT_WIDTH, height: 170.0 };
-const SUBTITLE: Area = Area { x: MARGIN, y: 334.0, width: TEXT_WIDTH, height: 90.0 };
-const SECTION: Area = Area { x: MARGIN, y: 150.0, width: TEXT_WIDTH, height: 150.0 };
-const TITLE: Area = Area { x: MARGIN, y: 30.0, width: TEXT_WIDTH, height: 76.0 };
-const CONTENT: Area = Area { x: MARGIN, y: CONTENT_TOP, width: TEXT_WIDTH, height: CONTENT_HEIGHT };
-const LEFT: Area = Area { width: COLUMN_WIDTH, ..CONTENT };
-const RIGHT: Area = Area { x: MARGIN + COLUMN_WIDTH + COLUMN_GAP, ..LEFT };
+const OPENING: Area = Area {
+    x: MARGIN,
+    y: 130.0,
+    width: TEXT_WIDTH,
+    height: 170.0,
+};
+const SUBTITLE: Area = Area {
+    x: MARGIN,
+    y: 334.0,
+    width: TEXT_WIDTH,
+    height: 90.0,
+};
+const SECTION: Area = Area {
+    x: MARGIN,
+    y: 150.0,
+    width: TEXT_WIDTH,
+    height: 150.0,
+};
+const TITLE: Area = Area {
+    x: MARGIN,
+    y: 30.0,
+    width: TEXT_WIDTH,
+    height: 76.0,
+};
+const CONTENT: Area = Area {
+    x: MARGIN,
+    y: CONTENT_TOP,
+    width: TEXT_WIDTH,
+    height: CONTENT_HEIGHT,
+};
+const LEFT: Area = Area {
+    width: COLUMN_WIDTH,
+    ..CONTENT
+};
+const RIGHT: Area = Area {
+    x: MARGIN + COLUMN_WIDTH + COLUMN_GAP,
+    ..LEFT
+};
 
 #[derive(Clone, Copy, PartialEq)]
 enum Mark {
@@ -75,7 +107,10 @@ struct Line {
 /// What is stacked in a column: the texts between two tables share one text box.
 enum Part<'a> {
     Lines(Vec<Line>),
-    Table { header: &'a [String], rows: &'a [Vec<String>] },
+    Table {
+        header: &'a [String],
+        rows: &'a [Vec<String>],
+    },
 }
 
 pub fn pptx(space: &Path, request: &CreateRequest) -> Result<Vec<u8>> {
@@ -90,7 +125,10 @@ pub fn pptx(space: &Path, request: &CreateRequest) -> Result<Vec<u8>> {
         deck.slide(space, slide)
             .with_context(|| format!("The slide \"{}\"", slide.title))?;
     }
-    deck.finish(request.title.as_deref(), &main_color(request.color.as_deref())?)
+    deck.finish(
+        request.title.as_deref(),
+        &main_color(request.color.as_deref())?,
+    )
 }
 
 #[derive(Default)]
@@ -114,7 +152,12 @@ struct Shapes {
 impl Deck {
     fn opening(&mut self, title: &str, subtitle: Option<&str>) -> Result<()> {
         let mut shapes = Shapes::new();
-        shapes.placeholder("Title", r#"type="ctrTitle""#, None, &[title_text(title, OPENING_SIZES, OPENING)?]);
+        shapes.placeholder(
+            "Title",
+            r#"type="ctrTitle""#,
+            None,
+            &[title_text(title, OPENING_SIZES, OPENING)?],
+        );
         if let Some(subtitle) = subtitle {
             let text = format!("<a:p>{}</a:p>", run(subtitle, None, "", ""));
             shapes.placeholder("Subtitle", r#"type="subTitle" idx="1""#, None, &[text]);
@@ -148,8 +191,14 @@ impl Deck {
         let first = if halves { LEFT } else { CONTENT };
         let size = TEXT_SIZES
             .into_iter()
-            .find(|size| [&left, &right].iter().all(|parts| height(parts, *size, first.width) <= CONTENT_HEIGHT))
-            .ok_or_else(|| anyhow!("holds too much to be read by a room: move a part of it to another slide."))?;
+            .find(|size| {
+                [&left, &right]
+                    .iter()
+                    .all(|parts| height(parts, *size, first.width) <= CONTENT_HEIGHT)
+            })
+            .ok_or_else(|| {
+                anyhow!("holds too much to be read by a room: move a part of it to another slide.")
+            })?;
         for (area, parts, index) in [(first, &left, 1), (RIGHT, &right, 2)] {
             shapes.column(parts, area, size, index);
         }
@@ -169,12 +218,27 @@ impl Deck {
         Ok(())
     }
 
-    fn push(&mut self, shapes: Shapes, layout: Layout, notes: Option<&str>, mut relations: Vec<Relation>) {
-        relations.insert(0, ("slideLayout", format!("../slideLayouts/slideLayout{}.xml", layout as u8)));
+    fn push(
+        &mut self,
+        shapes: Shapes,
+        layout: Layout,
+        notes: Option<&str>,
+        mut relations: Vec<Relation>,
+    ) {
+        relations.insert(
+            0,
+            (
+                "slideLayout",
+                format!("../slideLayouts/slideLayout{}.xml", layout as u8),
+            ),
+        );
         let number = self.slides.len() + 1;
         if let Some(notes) = notes.filter(|notes| !notes.trim().is_empty()) {
             self.notes.push((number, notes.to_string()));
-            relations.push(("notesSlide", format!("../notesSlides/notesSlide{number}.xml")));
+            relations.push((
+                "notesSlide",
+                format!("../notesSlides/notesSlide{number}.xml"),
+            ));
         }
         let xml = format!(
             "<p:sld {NAMESPACES}><p:cSld><p:spTree>{GROUP}{}</p:spTree></p:cSld>{SAME_COLORS}</p:sld>",
@@ -187,7 +251,8 @@ impl Deck {
         let mut file = Package::new();
         let slides = self.slides.len();
         let has_notes = !self.notes.is_empty();
-        let mut relations: Vec<Relation> = vec![("slideMaster", "slideMasters/slideMaster1.xml".into())];
+        let mut relations: Vec<Relation> =
+            vec![("slideMaster", "slideMasters/slideMaster1.xml".into())];
         relations.extend((1..=slides).map(|number| ("slide", format!("slides/slide{number}.xml"))));
         let mut notes_master = String::new();
         if has_notes {
@@ -204,35 +269,76 @@ impl Deck {
             r#"<p:presentation {NAMESPACES}><p:sldMasterIdLst><p:sldMasterId id="2147483648" r:id="rId1"/></p:sldMasterIdLst>{notes_master}<p:sldIdLst>{ids}</p:sldIdLst><p:sldSz cx="12192000" cy="6858000"/><p:notesSz cx="6858000" cy="9144000"/><p:defaultTextStyle>{}</p:defaultTextStyle></p:presentation>"#,
             other_text()
         );
-        file.part("ppt/presentation.xml", "presentation.main", &presentation, &relations)?;
+        file.part(
+            "ppt/presentation.xml",
+            "presentation.main",
+            &presentation,
+            &relations,
+        )?;
 
         let layouts = layouts();
         let mut relations: Vec<Relation> = (1..=layouts.len())
-            .map(|number| ("slideLayout", format!("../slideLayouts/slideLayout{number}.xml")))
+            .map(|number| {
+                (
+                    "slideLayout",
+                    format!("../slideLayouts/slideLayout{number}.xml"),
+                )
+            })
             .collect();
         relations.push(("theme", "../theme/theme1.xml".into()));
-        file.part("ppt/slideMasters/slideMaster1.xml", "slideMaster", &master(layouts.len()), &relations)?;
+        file.part(
+            "ppt/slideMasters/slideMaster1.xml",
+            "slideMaster",
+            &master(layouts.len()),
+            &relations,
+        )?;
         for (index, layout) in layouts.iter().enumerate() {
-            let master = [("slideMaster", "../slideMasters/slideMaster1.xml".to_string())];
-            file.part(&format!("ppt/slideLayouts/slideLayout{}.xml", index + 1), "slideLayout", layout, &master)?;
+            let master = [(
+                "slideMaster",
+                "../slideMasters/slideMaster1.xml".to_string(),
+            )];
+            file.part(
+                &format!("ppt/slideLayouts/slideLayout{}.xml", index + 1),
+                "slideLayout",
+                layout,
+                &master,
+            )?;
         }
         file.theme(1, color)?;
 
         for (index, (xml, relations)) in self.slides.iter().enumerate() {
-            file.part(&format!("ppt/slides/slide{}.xml", index + 1), "slide", xml, relations)?;
+            file.part(
+                &format!("ppt/slides/slide{}.xml", index + 1),
+                "slide",
+                xml,
+                relations,
+            )?;
         }
         if has_notes {
             let theme = [("theme", "../theme/theme2.xml".to_string())];
-            file.part("ppt/notesMasters/notesMaster1.xml", "notesMaster", &notes_page("notesMaster", None), &theme)?;
+            file.part(
+                "ppt/notesMasters/notesMaster1.xml",
+                "notesMaster",
+                &notes_page("notesMaster", None),
+                &theme,
+            )?;
             file.theme(2, color)?;
         }
         for (number, text) in &self.notes {
             let relations = [
-                ("notesMaster", "../notesMasters/notesMaster1.xml".to_string()),
+                (
+                    "notesMaster",
+                    "../notesMasters/notesMaster1.xml".to_string(),
+                ),
                 ("slide", format!("../slides/slide{number}.xml")),
             ];
             let page = notes_page("notes", Some(text));
-            file.part(&format!("ppt/notesSlides/notesSlide{number}.xml"), "notesSlide", &page, &relations)?;
+            file.part(
+                &format!("ppt/notesSlides/notesSlide{number}.xml"),
+                "notesSlide",
+                &page,
+                &relations,
+            )?;
         }
         for (name, bytes) in &self.pictures {
             file.add(&format!("ppt/media/{name}"), bytes)?;
@@ -243,13 +349,19 @@ impl Deck {
 
 impl Shapes {
     fn new() -> Shapes {
-        Shapes { xml: String::new(), count: 1 }
+        Shapes {
+            xml: String::new(),
+            count: 1,
+        }
     }
 
     /// Identity of a new shape.
     fn identity(&mut self, name: &str, description: &str) -> String {
         self.count += 1;
-        format!(r#"<p:cNvPr id="{0}" name="{name} {0}"{description}/>"#, self.count)
+        format!(
+            r#"<p:cNvPr id="{0}" name="{name} {0}"{description}/>"#,
+            self.count
+        )
     }
 
     /// A text in the place that the layout gives, or in another `area`.
@@ -257,7 +369,10 @@ impl Shapes {
         let identity = self.identity(name, "");
         self.xml += &format!(
             r#"<p:sp><p:nvSpPr>{identity}<p:cNvSpPr><a:spLocks noGrp="1"/></p:cNvSpPr><p:nvPr><p:ph {kind}/></p:nvPr></p:nvSpPr><p:spPr>{}</p:spPr><p:txBody><a:bodyPr/><a:lstStyle/>{}</p:txBody></p:sp>"#,
-            area.map_or_else(String::new, |area| format!("<a:xfrm>{}</a:xfrm>", frame(area))),
+            area.map_or_else(String::new, |area| format!(
+                "<a:xfrm>{}</a:xfrm>",
+                frame(area)
+            )),
             paragraphs.concat()
         );
     }
@@ -279,13 +394,19 @@ impl Shapes {
             let place = Area { y, height, ..area };
             match part {
                 Part::Lines(lines) => {
-                    let paragraphs: Vec<String> = lines.iter().map(|line| paragraph(line, size)).collect();
+                    let paragraphs: Vec<String> =
+                        lines.iter().map(|line| paragraph(line, size)).collect();
                     // The first text takes the place of the layout: PowerPoint shows it in its outline.
                     if placed {
                         self.text_box(place, &paragraphs);
                     } else {
                         let place = (parts.len() > 1).then_some(place);
-                        self.placeholder("Content", &format!(r#"idx="{index}""#), place, &paragraphs);
+                        self.placeholder(
+                            "Content",
+                            &format!(r#"idx="{index}""#),
+                            place,
+                            &paragraphs,
+                        );
                     }
                     placed = true;
                 }
@@ -298,14 +419,24 @@ impl Shapes {
     fn table(&mut self, header: &[String], rows: &[Vec<String>], area: Area, size: f32) {
         let widths = column_widths(header, rows, area.width);
         let size = table_size(header, rows, &widths, size);
-        let grid: String = widths.iter().map(|width| format!(r#"<a:gridCol w="{}"/>"#, units(*width))).collect();
+        let grid: String = widths
+            .iter()
+            .map(|width| format!(r#"<a:gridCol w="{}"/>"#, units(*width)))
+            .collect();
         let row = |texts: &[String], head: bool| {
             let cells: String = (0..widths.len())
                 .map(|column| cell(texts.get(column).map_or("", String::as_str), head, size))
                 .collect();
-            format!(r#"<a:tr h="{}">{cells}</a:tr>"#, units(row_height(texts, head, size, &widths)))
+            format!(
+                r#"<a:tr h="{}">{cells}</a:tr>"#,
+                units(row_height(texts, head, size, &widths))
+            )
         };
-        let head = if header.is_empty() { String::new() } else { row(header, true) };
+        let head = if header.is_empty() {
+            String::new()
+        } else {
+            row(header, true)
+        };
         let lines: String = rows.iter().map(|texts| row(texts, false)).collect();
         let identity = self.identity("Table", "");
         self.xml += &format!(
@@ -331,7 +462,10 @@ impl Shapes {
             width,
             height,
         };
-        let name = Path::new(path).file_stem().unwrap_or_default().to_string_lossy();
+        let name = Path::new(path)
+            .file_stem()
+            .unwrap_or_default()
+            .to_string_lossy();
         let identity = self.identity("Picture", &format!(r#" descr="{}""#, escape(&name)));
         self.xml += &format!(
             r#"<p:pic><p:nvPicPr>{identity}<p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="rId{relation}"/><a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr><a:xfrm rot="{}">{}</a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>"#,
@@ -341,27 +475,43 @@ impl Shapes {
     }
 
     fn number(&mut self, number: usize) {
-        self.placeholder("Number", SLIDE_NUMBER, None, &[number_field(&number.to_string())]);
+        self.placeholder(
+            "Number",
+            SLIDE_NUMBER,
+            None,
+            &[number_field(&number.to_string())],
+        );
     }
 }
 
 const SLIDE_NUMBER: &str = r#"type="sldNum" sz="quarter" idx="12""#;
 
 fn number_field(shown: &str) -> String {
-    format!(r#"<a:p><a:fld id="{{5C1F0D1E-7A44-4A51-9C0B-2F6D3B8A9E10}}" type="slidenum"><a:rPr/><a:t>{shown}</a:t></a:fld></a:p>"#)
+    format!(
+        r#"<a:p><a:fld id="{{5C1F0D1E-7A44-4A51-9C0B-2F6D3B8A9E10}}" type="slidenum"><a:rPr/><a:t>{shown}</a:t></a:fld></a:p>"#
+    )
 }
 
 fn parts(blocks: &[Block]) -> Result<Vec<Part<'_>>> {
     let mut parts: Vec<Part> = Vec::new();
     for block in blocks {
-        let line = |text: &Text, mark| Line { runs: text.runs(), mark, heading: false };
+        let line = |text: &Text, mark| Line {
+            runs: text.runs(),
+            mark,
+            heading: false,
+        };
         let mut lines = match block {
             Block::Heading { text, .. } => {
-                vec![Line { heading: true, ..line(&Text::Plain(text.clone()), Mark::None) }]
+                vec![Line {
+                    heading: true,
+                    ..line(&Text::Plain(text.clone()), Mark::None)
+                }]
             }
             Block::Paragraph { text } => vec![line(text, Mark::None)],
             Block::Bullets { items } => items.iter().map(|item| line(item, Mark::Bullet)).collect(),
-            Block::Numbered { items } => items.iter().map(|item| line(item, Mark::Number)).collect(),
+            Block::Numbered { items } => {
+                items.iter().map(|item| line(item, Mark::Number)).collect()
+            }
             Block::Table { header, rows } => {
                 if !header.is_empty() || rows.iter().any(|row| !row.is_empty()) {
                     parts.push(Part::Table { header, rows });
@@ -380,7 +530,11 @@ fn parts(blocks: &[Block]) -> Result<Vec<Part<'_>>> {
 }
 
 fn height(parts: &[Part], size: f32, width: f32) -> f32 {
-    parts.iter().map(|part| part_height(part, size, width) + BLOCK_GAP).sum::<f32>() - BLOCK_GAP
+    parts
+        .iter()
+        .map(|part| part_height(part, size, width) + BLOCK_GAP)
+        .sum::<f32>()
+        - BLOCK_GAP
 }
 
 fn part_height(part: &Part, size: f32, width: f32) -> f32 {
@@ -396,8 +550,15 @@ fn part_height(part: &Part, size: f32, width: f32) -> f32 {
         Part::Table { header, rows } => {
             let widths = column_widths(header, rows, width);
             let size = table_size(header, rows, &widths, size);
-            let head = if header.is_empty() { 0.0 } else { row_height(header, true, size, &widths) };
-            head + rows.iter().map(|row| row_height(row, false, size, &widths)).sum::<f32>()
+            let head = if header.is_empty() {
+                0.0
+            } else {
+                row_height(header, true, size, &widths)
+            };
+            head + rows
+                .iter()
+                .map(|row| row_height(row, false, size, &widths))
+                .sum::<f32>()
         }
     }
 }
@@ -407,14 +568,22 @@ fn table_size(header: &[String], rows: &[Vec<String>], widths: &[f32], size: f32
     let largest = (size - 4.0).clamp(11.0, 20.0);
     let on_one_line = |size: &f32| {
         let one = row_height(&[], false, *size, widths);
-        row_height(header, true, *size, widths) == one && rows.iter().all(|row| row_height(row, false, *size, widths) == one)
+        row_height(header, true, *size, widths) == one
+            && rows
+                .iter()
+                .all(|row| row_height(row, false, *size, widths) == one)
     };
-    let smaller = (0..6).map(|less| largest - less as f32).filter(|size| *size >= 14.0);
+    let smaller = (0..6)
+        .map(|less| largest - less as f32)
+        .filter(|size| *size >= 14.0);
     smaller.into_iter().find(on_one_line).unwrap_or(largest)
 }
 
 fn row_height(texts: &[String], head: bool, size: f32, widths: &[f32]) -> f32 {
-    let cells = widths.iter().zip(texts).map(|(width, text)| text_height(text, head, size, width - 2.0 * CELL_PADDING.0));
+    let cells = widths
+        .iter()
+        .zip(texts)
+        .map(|(width, text)| text_height(text, head, size, width - 2.0 * CELL_PADDING.0));
     cells.fold(text_height("", head, size, 1.0), f32::max) + 2.0 * CELL_PADDING.1
 }
 
@@ -456,11 +625,22 @@ fn fill(color: &str) -> String {
 
 /// `size` only when it differs from the layout.
 fn run(text: &str, size: Option<f32>, style: &str, color: &str) -> String {
-    let size = size.map_or_else(String::new, |size| format!(r#" sz="{}""#, (size * 100.0) as u32));
-    let color = if color.is_empty() { String::new() } else { fill(color) };
+    let size = size.map_or_else(String::new, |size| {
+        format!(r#" sz="{}""#, (size * 100.0) as u32)
+    });
+    let color = if color.is_empty() {
+        String::new()
+    } else {
+        fill(color)
+    };
     let lines: Vec<String> = tie_signs(text)
         .split('\n')
-        .map(|line| format!("<a:r><a:rPr{size}{style}>{color}</a:rPr><a:t>{}</a:t></a:r>", escape(line)))
+        .map(|line| {
+            format!(
+                "<a:r><a:rPr{size}{style}>{color}</a:rPr><a:t>{}</a:t></a:r>",
+                escape(line)
+            )
+        })
         .collect();
     lines.join("<a:br/>")
 }
@@ -470,7 +650,10 @@ fn title_text(text: &str, sizes: [f32; 3], area: Area) -> Result<String> {
         .into_iter()
         .find(|size| text_height(text, true, *size, area.width) <= area.height)
         .ok_or_else(|| anyhow!("has a title that is too long: two lines at most."))?;
-    Ok(format!("<a:p>{}</a:p>", run(text, (size < sizes[0]).then_some(size), "", "")))
+    Ok(format!(
+        "<a:p>{}</a:p>",
+        run(text, (size < sizes[0]).then_some(size), "", "")
+    ))
 }
 
 fn paragraph(line: &Line, size: f32) -> String {
@@ -488,7 +671,11 @@ fn paragraph(line: &Line, size: f32) -> String {
         .runs
         .iter()
         .map(|piece| {
-            let bold = if piece.bold || line.heading { r#" b="1""# } else { "" };
+            let bold = if piece.bold || line.heading {
+                r#" b="1""#
+            } else {
+                ""
+            };
             let italic = if piece.italic { r#" i="1""# } else { "" };
             run(&piece.text, Some(size), &format!("{bold}{italic}"), color)
         })
@@ -502,9 +689,16 @@ fn paragraph(line: &Line, size: f32) -> String {
 }
 
 fn cell(text: &str, head: bool, size: f32) -> String {
-    let (style, color, back) = if head { (r#" b="1""#, "bg1", fill("accent1")) } else { ("", "", "<a:noFill/>".into()) };
+    let (style, color, back) = if head {
+        (r#" b="1""#, "bg1", fill("accent1"))
+    } else {
+        ("", "", "<a:noFill/>".into())
+    };
     let text = run(text, Some(size), style, color);
-    let sides: String = ["lnL", "lnR", "lnT"].iter().map(|side| format!(r#"<a:{side} w="0"><a:noFill/></a:{side}>"#)).collect();
+    let sides: String = ["lnL", "lnR", "lnT"]
+        .iter()
+        .map(|side| format!(r#"<a:{side} w="0"><a:noFill/></a:{side}>"#))
+        .collect();
     let (x, y) = (units(CELL_PADDING.0), units(CELL_PADDING.1));
     format!(
         r#"<a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p>{text}</a:p></a:txBody><a:tcPr marL="{x}" marR="{x}" marT="{y}" marB="{y}" anchor="ctr">{sides}<a:lnB w="9525"><a:solidFill><a:srgbClr val="D9D9D9"/></a:solidFill></a:lnB>{back}</a:tcPr></a:tc>"#
@@ -534,14 +728,26 @@ fn picture(space: &Path, path: &str) -> Result<(&'static str, Vec<u8>, Picture)>
     let orientation = exif::Reader::new()
         .read_from_container(&mut Cursor::new(&bytes))
         .ok()
-        .and_then(|exif| exif.get_field(exif::Tag::Orientation, exif::In::PRIMARY)?.value.get_uint(0));
+        .and_then(|exif| {
+            exif.get_field(exif::Tag::Orientation, exif::In::PRIMARY)?
+                .value
+                .get_uint(0)
+        });
     let turn = match orientation {
         Some(3) => 180,
         Some(6) => 90,
         Some(8) => 270,
         _ => 0,
     };
-    Ok((extension, bytes, Picture { width: size.width as f32, height: size.height as f32, turn }))
+    Ok((
+        extension,
+        bytes,
+        Picture {
+            width: size.width as f32,
+            height: size.height as f32,
+            turn,
+        },
+    ))
 }
 
 /// The colour asked for, dark enough for white text.
@@ -559,24 +765,38 @@ fn main_color(asked: Option<&str>) -> Result<String> {
 }
 
 fn hex(parts: [f32; 3]) -> String {
-    parts.iter().map(|part| format!("{:02X}", (part * 255.0).round() as u8)).collect()
+    parts
+        .iter()
+        .map(|part| format!("{:02X}", (part * 255.0).round() as u8))
+        .collect()
 }
 
 fn contrast_with_white(parts: [f32; 3]) -> f32 {
-    let [red, green, blue] =
-        parts.map(|part| if part <= 0.040_45 { part / 12.92 } else { ((part + 0.055) / 1.055).powf(2.4) });
+    let [red, green, blue] = parts.map(|part| {
+        if part <= 0.040_45 {
+            part / 12.92
+        } else {
+            ((part + 0.055) / 1.055).powf(2.4)
+        }
+    });
     1.05 / (0.2126 * red + 0.7152 * green + 0.0722 * blue + 0.05)
 }
 
 /// The same colour, almost white.
 fn tint(color: &str) -> String {
     let value = u32::from_str_radix(color, 16).unwrap_or_default();
-    hex([value >> 16, value >> 8, value].map(|part| 1.0 - (1.0 - (part & 0xFF) as f32 / 255.0) * 0.1))
+    hex([value >> 16, value >> 8, value]
+        .map(|part| 1.0 - (1.0 - (part & 0xFF) as f32 / 255.0) * 0.1))
 }
 
 /// A short line in the main colour, near the title.
 fn accent_line(y: f32, color: &str) -> String {
-    let place = Area { x: MARGIN, y, width: 48.0, height: 4.0 };
+    let place = Area {
+        x: MARGIN,
+        y,
+        width: 48.0,
+        height: 4.0,
+    };
     format!(
         r#"<p:sp><p:nvSpPr><p:cNvPr id="20" name="Line"/><p:cNvSpPr/><p:nvPr userDrawn="1"/></p:nvSpPr><p:spPr><a:xfrm>{}</a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom>{}<a:ln><a:noFill/></a:ln></p:spPr><p:txBody><a:bodyPr/><a:lstStyle/><a:p/></p:txBody></p:sp>"#,
         frame(place),
@@ -585,7 +805,15 @@ fn accent_line(y: f32, color: &str) -> String {
 }
 
 /// A place for a text in the master or a layout.
-fn place(id: u8, name: &str, kind: &str, area: Area, body: &str, style: &str, text: &str) -> String {
+fn place(
+    id: u8,
+    name: &str,
+    kind: &str,
+    area: Area,
+    body: &str,
+    style: &str,
+    text: &str,
+) -> String {
     format!(
         r#"<p:sp><p:nvSpPr><p:cNvPr id="{id}" name="{name}"/><p:cNvSpPr><a:spLocks noGrp="1"/></p:cNvSpPr><p:nvPr><p:ph {kind}/></p:nvPr></p:nvSpPr><p:spPr><a:xfrm>{}</a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr><p:txBody><a:bodyPr lIns="0" tIns="0" rIns="0" bIns="0"{body}/><a:lstStyle>{style}</a:lstStyle>{text}</p:txBody></p:sp>"#,
         frame(area)
@@ -595,16 +823,50 @@ fn place(id: u8, name: &str, kind: &str, area: Area, body: &str, style: &str, te
 const SAMPLE: &str = "<a:p><a:r><a:rPr/><a:t>…</a:t></a:r></a:p>";
 
 fn number_place() -> String {
-    let area = Area { x: MARGIN + TEXT_WIDTH - 60.0, y: 508.0, width: 60.0, height: 16.0 };
+    let area = Area {
+        x: MARGIN + TEXT_WIDTH - 60.0,
+        y: 508.0,
+        width: 60.0,
+        height: 16.0,
+    };
     let style = r#"<a:lvl1pPr algn="r"><a:defRPr sz="1100"><a:solidFill><a:srgbClr val="8A8A8A"/></a:solidFill></a:defRPr></a:lvl1pPr>"#;
-    place(4, "Number", SLIDE_NUMBER, area, "", style, &number_field("‹#›"))
+    place(
+        4,
+        "Number",
+        SLIDE_NUMBER,
+        area,
+        "",
+        style,
+        &number_field("‹#›"),
+    )
 }
 
 fn master(layouts: usize) -> String {
-    let title = place(2, "Title", r#"type="title""#, TITLE, r#" anchor="b""#, "", SAMPLE);
-    let body = place(3, "Content", r#"type="body" idx="1""#, CONTENT, "", "", SAMPLE);
+    let title = place(
+        2,
+        "Title",
+        r#"type="title""#,
+        TITLE,
+        r#" anchor="b""#,
+        "",
+        SAMPLE,
+    );
+    let body = place(
+        3,
+        "Content",
+        r#"type="body" idx="1""#,
+        CONTENT,
+        "",
+        "",
+        SAMPLE,
+    );
     let ids: String = (1..=layouts)
-        .map(|number| format!(r#"<p:sldLayoutId id="{}" r:id="rId{number}"/>"#, 2_147_483_648_u32 + number as u32))
+        .map(|number| {
+            format!(
+                r#"<p:sldLayoutId id="{}" r:id="rId{number}"/>"#,
+                2_147_483_648_u32 + number as u32
+            )
+        })
         .collect();
     let levels: String = (1..=5)
         .map(|level| {
@@ -642,14 +904,43 @@ const COLORS: &str = r#"<p:clrMap bg1="lt1" tx1="dk1" bg2="lt2" tx2="dk2" accent
 fn layouts() -> Vec<String> {
     let big = |size: f32, color: &str| {
         let size = (size * 100.0) as u32;
-        format!(r#"<a:lvl1pPr marL="0" indent="0" algn="l"><a:buNone/><a:defRPr sz="{size}">{}</a:defRPr></a:lvl1pPr>"#, fill(color))
+        format!(
+            r#"<a:lvl1pPr marL="0" indent="0" algn="l"><a:buNone/><a:defRPr sz="{size}">{}</a:defRPr></a:lvl1pPr>"#,
+            fill(color)
+        )
     };
-    let title = |area, size, color| place(2, "Title", r#"type="title""#, area, r#" anchor="b""#, &big(size, color), SAMPLE);
-    let content = |id: u8, area| place(id + 10, "Content", &format!(r#"idx="{id}""#), area, "", "", SAMPLE);
+    let title = |area, size, color| {
+        place(
+            2,
+            "Title",
+            r#"type="title""#,
+            area,
+            r#" anchor="b""#,
+            &big(size, color),
+            SAMPLE,
+        )
+    };
+    let content = |id: u8, area| {
+        place(
+            id + 10,
+            "Content",
+            &format!(r#"idx="{id}""#),
+            area,
+            "",
+            "",
+            SAMPLE,
+        )
+    };
     let plain_title = || title(TITLE, TITLE_SIZES[0], "tx1");
     let layout = |name: &str, kind: &str, color: Option<&str>, shapes: String| {
         let (own, back) = color.map_or(("", String::new()), |color| {
-            (r#" showMasterSp="0""#, format!("<p:bg><p:bgPr>{}<a:effectLst/></p:bgPr></p:bg>", fill(color)))
+            (
+                r#" showMasterSp="0""#,
+                format!(
+                    "<p:bg><p:bgPr>{}<a:effectLst/></p:bgPr></p:bg>",
+                    fill(color)
+                ),
+            )
         });
         format!(
             r#"<p:sldLayout {NAMESPACES}{own} type="{kind}" preserve="1"><p:cSld name="{name}">{back}<p:spTree>{GROUP}{shapes}</p:spTree></p:cSld>{SAME_COLORS}</p:sldLayout>"#
@@ -657,23 +948,73 @@ fn layouts() -> Vec<String> {
     };
     let opening = [
         accent_line(314.0, "bg2"),
-        place(2, "Title", r#"type="ctrTitle""#, OPENING, r#" anchor="b""#, &big(OPENING_SIZES[0], "bg1"), SAMPLE),
-        place(3, "Subtitle", r#"type="subTitle" idx="1""#, SUBTITLE, "", &big(22.0, "bg2"), SAMPLE),
+        place(
+            2,
+            "Title",
+            r#"type="ctrTitle""#,
+            OPENING,
+            r#" anchor="b""#,
+            &big(OPENING_SIZES[0], "bg1"),
+            SAMPLE,
+        ),
+        place(
+            3,
+            "Subtitle",
+            r#"type="subTitle" idx="1""#,
+            SUBTITLE,
+            "",
+            &big(22.0, "bg2"),
+            SAMPLE,
+        ),
     ];
-    let section = [accent_line(314.0, "accent1"), title(SECTION, SECTION_SIZES[0], "accent1")];
+    let section = [
+        accent_line(314.0, "accent1"),
+        title(SECTION, SECTION_SIZES[0], "accent1"),
+    ];
     vec![
         layout("Title Slide", "title", Some("accent1"), opening.concat()),
         layout("Section", "titleOnly", Some("bg2"), section.concat()),
-        layout("Title and Content", "obj", None, [plain_title(), content(1, CONTENT), number_place()].concat()),
-        layout("Two Content", "twoObj", None, [plain_title(), content(1, LEFT), content(2, RIGHT), number_place()].concat()),
-        layout("Title Only", "titleOnly", None, [plain_title(), number_place()].concat()),
+        layout(
+            "Title and Content",
+            "obj",
+            None,
+            [plain_title(), content(1, CONTENT), number_place()].concat(),
+        ),
+        layout(
+            "Two Content",
+            "twoObj",
+            None,
+            [
+                plain_title(),
+                content(1, LEFT),
+                content(2, RIGHT),
+                number_place(),
+            ]
+            .concat(),
+        ),
+        layout(
+            "Title Only",
+            "titleOnly",
+            None,
+            [plain_title(), number_place()].concat(),
+        ),
     ]
 }
 
 /// The page that holds what the speaker says, under a small view of the slide. Without `text`, its master.
 fn notes_page(kind: &str, text: Option<&str>) -> String {
-    let view = Area { x: 90.0, y: 54.0, width: 360.0, height: 202.5 };
-    let body = Area { x: 54.0, y: 288.0, width: 432.0, height: 378.0 };
+    let view = Area {
+        x: 90.0,
+        y: 54.0,
+        width: 360.0,
+        height: 202.5,
+    };
+    let body = Area {
+        x: 54.0,
+        y: 288.0,
+        width: 432.0,
+        height: 378.0,
+    };
     let paragraphs: String = text
         .unwrap_or("…")
         .split('\n')
@@ -683,7 +1024,15 @@ fn notes_page(kind: &str, text: Option<&str>) -> String {
     format!(
         r#"<p:{kind} {NAMESPACES}><p:cSld><p:spTree>{GROUP}<p:sp><p:nvSpPr><p:cNvPr id="2" name="Slide"/><p:cNvSpPr><a:spLocks noGrp="1" noRot="1" noChangeAspect="1"/></p:cNvSpPr><p:nvPr><p:ph type="sldImg"/></p:nvPr></p:nvSpPr><p:spPr><a:xfrm>{}</a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:sp>{}</p:spTree></p:cSld>{end}</p:{kind}>"#,
         frame(view),
-        place(3, "Notes", r#"type="body" idx="1""#, body, "", "", &paragraphs)
+        place(
+            3,
+            "Notes",
+            r#"type="body" idx="1""#,
+            body,
+            "",
+            "",
+            &paragraphs
+        )
     )
 }
 
@@ -695,7 +1044,10 @@ struct Package {
 
 impl Package {
     fn new() -> Package {
-        Package { zip: ZipWriter::new(Cursor::new(Vec::new())), types: String::new() }
+        Package {
+            zip: ZipWriter::new(Cursor::new(Vec::new())),
+            types: String::new(),
+        }
     }
 
     fn add(&mut self, path: &str, bytes: &[u8]) -> Result<()> {
@@ -705,7 +1057,11 @@ impl Package {
     }
 
     fn xml(&mut self, path: &str, xml: &str) -> Result<()> {
-        self.add(path, format!("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n{xml}").as_bytes())
+        self.add(
+            path,
+            format!("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n{xml}")
+                .as_bytes(),
+        )
     }
 
     /// A part of the presentation and its relations, `rId1` first.
@@ -723,7 +1079,10 @@ impl Package {
             .iter()
             .enumerate()
             .map(|(index, (kind, target))| {
-                format!(r#"<Relationship Id="rId{}" Type="{RELATIONS}/{kind}" Target="{target}"/>"#, index + 1)
+                format!(
+                    r#"<Relationship Id="rId{}" Type="{RELATIONS}/{kind}" Target="{target}"/>"#,
+                    index + 1
+                )
             })
             .collect();
         self.xml(
@@ -739,9 +1098,18 @@ impl Package {
         );
         let light = tint(color);
         let colors: String = [
-            ("dk1", "262626"), ("lt1", "FFFFFF"), ("dk2", color), ("lt2", light.as_str()), ("accent1", color),
-            ("accent2", "D98E4A"), ("accent3", "5B8DB8"), ("accent4", "C1554E"), ("accent5", "8A7BB5"),
-            ("accent6", "7F8C8D"), ("hlink", color), ("folHlink", "7F8C8D"),
+            ("dk1", "262626"),
+            ("lt1", "FFFFFF"),
+            ("dk2", color),
+            ("lt2", light.as_str()),
+            ("accent1", color),
+            ("accent2", "D98E4A"),
+            ("accent3", "5B8DB8"),
+            ("accent4", "C1554E"),
+            ("accent5", "8A7BB5"),
+            ("accent6", "7F8C8D"),
+            ("hlink", color),
+            ("folHlink", "7F8C8D"),
         ]
         .iter()
         .map(|(name, value)| format!(r#"<a:{name}><a:srgbClr val="{value}"/></a:{name}>"#))
