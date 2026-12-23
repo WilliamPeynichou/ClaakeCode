@@ -19,6 +19,19 @@ fn result(provider: &'static str, fetched: claakecode_core::Result<Option<Subscr
     }
 }
 
+/// Used share of the five-hour window of this subscription. `None` without one, for example with an API key.
+pub(super) async fn five_hour_percent(provider: &str) -> Result<Option<f64>, String> {
+    let results = get_subscription_quotas().await?;
+    let Some(result) = results.into_iter().find(|result| result.provider == provider) else {
+        return Ok(None);
+    };
+    if let Some(error) = result.error {
+        return Err(error);
+    }
+    let windows = result.quota.map(|quota| quota.windows).unwrap_or_default();
+    Ok(windows.iter().find(|window| window.id == "5h").map(|window| window.used_percent))
+}
+
 #[tauri::command]
 pub(super) async fn get_subscription_quotas() -> Result<Vec<QuotaResult>, String> {
     let http = reqwest::Client::builder()

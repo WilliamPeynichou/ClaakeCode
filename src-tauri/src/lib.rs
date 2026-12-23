@@ -718,7 +718,7 @@ pub fn run() {
             rlm::delete_rlm_memory,
             stats::get_model_stats,
             stats::get_model_usage_series,
-            bench_runs::start_bench_run,
+            bench_runs::start_bench_duel,
             bench_runs::stop_bench_run,
             bench_runs::get_bench_runs,
             bench_runs::compare_bench_runs,

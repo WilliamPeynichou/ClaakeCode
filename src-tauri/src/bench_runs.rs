@@ -3,7 +3,9 @@
 use crate::*;
 use claakecode_app::bench::{self, BenchHarness, BenchTask, BundledTasks, TaskOutcome};
 use claakecode_app::lessons::{Lesson, NewLesson};
+use claakecode_app::model_turns::{turn_cost, ModelTurn};
 use claakecode_app::prime::CompactionProfile;
+use claakecode_app::token_tally::UsageCoverage;
 use serde::{Deserialize, Serialize};
 use std::sync::Mutex;
 
@@ -48,17 +50,29 @@ fn stopped() -> bool {
         .unwrap_or(true)
 }
 
-#[derive(Debug, Clone, Deserialize)]
+/// One side of a duel.
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub(super) struct StartBenchRunInput {
-    provider_id: String,
-    model_id: String,
-    tags: Vec<String>,
-    repetitions: u32,
+pub(super) struct BenchArm {
     harness: BenchHarness,
     /// RLM only; the default keeps today's compaction.
     #[serde(default)]
     engine: CompactionProfile,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct StartBenchDuelInput {
+    provider_id: String,
+    model_id: String,
+    tags: Vec<String>,
+    repetitions: u32,
+    /// Baseline first.
+    arms: [BenchArm; 2],
+    /// No new pair starts once this share of the five-hour window is used, in percent.
+    stop_at_percent: Option<f64>,
+    /// `started_at_ms` of the baseline report of an unfinished duel to go on with.
+    resume: Option<i64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -72,18 +86,76 @@ pub(super) struct BenchRunReport {
     engine: CompactionProfile,
     tags: Vec<String>,
     started_at_ms: i64,
+    /// Runs that this side needs for a whole duel, and how many of them for one task. 0 in old reports.
+    #[serde(default)]
+    planned: usize,
+    #[serde(default)]
+    repetitions: u32,
+    /// Used share of the five-hour window that ended the duel before its last pair, in percent.
+    #[serde(default)]
+    paused_at_percent: Option<f64>,
     outcomes: Vec<TaskOutcome>,
     stopped: bool,
-    /// Tokens × API list price (your price, else the catalog). Upper bound: the corpus
-    /// reports no cache split, so cached input is billed at the full input rate.
+    /// Tokens at API list price (your price, else the catalog). `None` when a run was not measured.
     #[serde(default)]
     api_cost_usd: Option<f64>,
 }
 
-fn api_cost(state: &DesktopState, provider: &str, model: &str, outcomes: &[TaskOutcome]) -> Option<f64> {
+/// The main RLM session keeps its Claude cache for one hour: writing it costs twice the input price.
+fn api_cost(state: &DesktopState, report: &BenchRunReport) -> Option<f64> {
     let prices = state.store.model_prices().ok()?;
-    let rates = claakecode_app::model_turns::effective_pricing(&prices, provider, model)?.0.rates;
-    Some(outcomes.iter().map(|o| (o.input_tokens as f64 * rates.input + o.output_tokens as f64 * rates.output) / 1_000_000.0).sum())
+    let pricing = claakecode_app::model_turns::effective_pricing(&prices, &report.provider, &report.model)?.0;
+    let one_hour = report.harness == BenchHarness::Rlm && report.provider == "anthropic";
+    let cost = |outcome: &TaskOutcome| {
+        let turn = ModelTurn {
+            prompt_tokens: (outcome.usage == UsageCoverage::Complete).then_some(outcome.prompt_tokens),
+            output_tokens: Some(outcome.output_tokens),
+            cache_read_tokens: Some(outcome.cache_read_tokens),
+            cache_creation_tokens: Some(outcome.cache_creation_tokens),
+            responses: outcome.tool_rounds + 1,
+            ..Default::default()
+        };
+        let long_writes = if one_hour { outcome.main_cache_creation_tokens as f64 } else { 0.0 };
+        let extra = long_writes * (2.0 * pricing.rates.input - pricing.rates.cache_write) / 1_000_000.0;
+        Some(turn_cost(&turn, &pricing)? + extra)
+    };
+    report.outcomes.iter().map(cost).sum()
+}
+
+/// One run of one task. `None` when the user has stopped the bench.
+async fn run_one(
+    state: &DesktopState,
+    provider: Option<&Arc<dyn Provider>>,
+    model: &ModelRef,
+    arm: BenchArm,
+    corpus: &BundledTasks,
+    task: &BenchTask,
+    extra_system: Option<&str>,
+) -> Option<TaskOutcome> {
+    if stopped() {
+        return None;
+    }
+    let (cmd_tx, cmd_rx) = tokio::sync::mpsc::unbounded_channel();
+    let cancel = ACTIVE.lock().ok().and_then(|active| active.clone())?;
+    cancel.register(cmd_tx);
+    let task_dir = corpus.task_dir(task);
+    Some(match arm.harness {
+        BenchHarness::Classic => {
+            let provider = provider.expect("classic provider resolved before starting").clone();
+            let store = state.store.clone();
+            let cmd = Some((cancel, cmd_rx));
+            bench::run_task(provider, model.clone(), task, &task_dir, store, BASE_SYSTEM, extra_system, cmd).await
+        }
+        BenchHarness::Rlm => {
+            let start = |data_root: PathBuf, workspace: PathBuf, prompt: String| async move {
+                let (provider, name) = (&model.provider, &model.name);
+                crate::rlm::create_bench_rlm_session(state, &data_root, &workspace, provider, name, &prompt, arm.engine)
+                    .await
+                    .map_err(anyhow::Error::msg)
+            };
+            bench::run_rlm_task(task, &task_dir, BASE_SYSTEM, extra_system, cancel, cmd_rx, start).await
+        }
+    })
 }
 
 /// Runs `tasks` x `repetitions` in sequence; stops between tasks (and inside one) on cancel.
@@ -92,8 +164,7 @@ async fn run_series(
     state: &DesktopState,
     provider: Option<&Arc<dyn Provider>>,
     model: &ModelRef,
-    harness: BenchHarness,
-    engine: CompactionProfile,
+    arm: BenchArm,
     corpus: &BundledTasks,
     tasks: &[&BenchTask],
     repetitions: u32,
@@ -104,62 +175,14 @@ async fn run_series(
     let mut outcomes = Vec::new();
     for task in tasks {
         for _ in 0..repetitions {
-            if stopped() {
+            let Some(outcome) = run_one(state, provider, model, arm, corpus, task, extra_system).await else {
                 return outcomes;
-            }
-            let (cmd_tx, cmd_rx) = tokio::sync::mpsc::unbounded_channel();
-            let cancel = match ACTIVE.lock().ok().and_then(|active| active.clone()) {
-                Some(cancel) => cancel,
-                None => return outcomes,
-            };
-            cancel.register(cmd_tx);
-            let task_dir = corpus.task_dir(task);
-            let outcome = match harness {
-                BenchHarness::Classic => {
-                    bench::run_task(
-                        provider
-                            .expect("classic provider resolved before starting")
-                            .clone(),
-                        model.clone(),
-                        task,
-                        &task_dir,
-                        state.store.clone(),
-                        BASE_SYSTEM,
-                        extra_system,
-                        Some((cancel, cmd_rx)),
-                    )
-                    .await
-                }
-                BenchHarness::Rlm => {
-                    bench::run_rlm_task(
-                        task,
-                        &task_dir,
-                        BASE_SYSTEM,
-                        extra_system,
-                        cancel,
-                        cmd_rx,
-                        |data_root, workspace, prompt| async move {
-                            crate::rlm::create_bench_rlm_session(
-                                state,
-                                &data_root,
-                                &workspace,
-                                &model.provider,
-                                &model.name,
-                                &prompt,
-                                engine,
-                            )
-                            .await
-                            .map_err(anyhow::Error::msg)
-                        },
-                    )
-                    .await
-                }
             };
             let failed_to_run = outcome.error.is_some();
             outcomes.push(outcome.clone());
             let _ = app.emit(
                 "bench-run-progress",
-                json!({ "harness": harness, "label": label, "completed": outcomes.len(), "total": total, "outcome": outcome }),
+                json!({ "harness": arm.harness, "label": label, "completed": outcomes.len(), "total": total, "outcome": outcome }),
             );
             if failed_to_run {
                 return outcomes;
@@ -181,12 +204,50 @@ pub(super) fn count_bench_tasks(tags: Vec<String>) -> Result<usize, String> {
     Ok(tasks_with_any_tag(&corpus, &tags).len())
 }
 
+/// Every task once, then every task again: a duel that ends early has seen as many tasks as possible.
+fn pairs<'a>(tasks: &[&'a BenchTask], repetitions: u32) -> Vec<&'a BenchTask> {
+    (0..repetitions).flat_map(|_| tasks.iter().copied()).collect()
+}
+
+/// The side that plays first changes with each pair, so that neither always finds the machine warm.
+fn playing_order(pair: usize) -> [usize; 2] {
+    if pair % 2 == 0 { [0, 1] } else { [1, 0] }
+}
+
+/// A pair counts only when both sides have run: what comes after the last whole pair is played again.
+fn keep_whole_pairs(reports: &mut [BenchRunReport; 2]) {
+    let ran = |report: &BenchRunReport| report.outcomes.iter().take_while(|outcome| outcome.error.is_none()).count();
+    let whole = ran(&reports[0]).min(ran(&reports[1]));
+    for report in reports {
+        report.outcomes.truncate(whole);
+        report.stopped = false;
+        report.paused_at_percent = None;
+    }
+}
+
+fn saved_runs(state: &DesktopState) -> Vec<BenchRunReport> {
+    state.store.load_json_setting("bench_runs").ok().flatten().unwrap_or_default()
+}
+
+/// Saved after each pair: closing the app loses at most one.
+fn save_duel(state: &DesktopState, reports: &mut [BenchRunReport; 2]) -> Result<(), String> {
+    let mut history = saved_runs(state);
+    history.retain(|run| reports.iter().all(|report| report.started_at_ms != run.started_at_ms));
+    for report in reports.iter_mut() {
+        report.api_cost_usd = api_cost(state, report);
+    }
+    history.extend(reports.iter().cloned());
+    let keep = history.len().saturating_sub(20);
+    state.store.save_json_setting("bench_runs", &history[keep..].to_vec()).map_err(error_to_string)
+}
+
+/// Both sides play each task one after the other, so a duel that ends early still compares whole pairs.
 #[tauri::command]
-pub(super) async fn start_bench_run(
+pub(super) async fn start_bench_duel(
     app: AppHandle,
     state: State<'_, DesktopState>,
-    input: StartBenchRunInput,
-) -> Result<BenchRunReport, String> {
+    input: StartBenchDuelInput,
+) -> Result<[BenchRunReport; 2], String> {
     if input.tags.is_empty() {
         return Err(crate::i18n::tr(
             "au moins un tag est requis : chaque tâche consomme du quota du modèle",
@@ -195,18 +256,14 @@ pub(super) async fn start_bench_run(
         .into());
     }
     if input.repetitions == 0 || input.repetitions > MAX_REPETITIONS {
-        return Err(format!(
-            "repetitions must be between 1 and {MAX_REPETITIONS}"
-        ));
+        return Err(format!("repetitions must be between 1 and {MAX_REPETITIONS}"));
     }
-    let provider = match input.harness {
-        BenchHarness::Classic => Some(provider_from_registry(&state, &input.provider_id)?),
-        BenchHarness::Rlm => None,
-    };
+    let classic = input.arms.iter().any(|arm| arm.harness == BenchHarness::Classic);
+    let provider = classic.then(|| provider_from_registry(&state, &input.provider_id)).transpose()?;
     let model = ModelRef::new(&input.provider_id, &input.model_id);
     let corpus = BundledTasks::load().map_err(error_to_string)?;
-    let selected = tasks_with_any_tag(&corpus, &input.tags);
-    if selected.is_empty() {
+    let pairs = pairs(&tasks_with_any_tag(&corpus, &input.tags), input.repetitions);
+    if pairs.is_empty() {
         return Err(crate::i18n::tr(
             "aucune tâche de bench n'a l'un de ces tags",
             "no bench task has one of these tags",
@@ -214,46 +271,65 @@ pub(super) async fn start_bench_run(
         .into());
     }
     let _active = begin()?;
-    let started_at_ms = chrono_now_ms();
-    let outcomes = run_series(
-        &app,
-        &state,
-        provider.as_ref(),
-        &model,
-        input.harness,
-        input.engine,
-        &corpus,
-        &selected,
-        input.repetitions,
-        None,
-        "bench",
-    )
-    .await;
-    let api_cost_usd = api_cost(&state, &input.provider_id, &input.model_id, &outcomes);
-    let report = BenchRunReport {
-        api_cost_usd,
-        provider: input.provider_id,
-        model: input.model_id,
-        harness: input.harness,
-        engine: input.engine,
-        tags: input.tags,
-        started_at_ms,
-        stopped: stopped(),
-        outcomes,
-    };
-    let mut history: Vec<BenchRunReport> = state
-        .store
-        .load_json_setting("bench_runs")
-        .ok()
-        .flatten()
-        .unwrap_or_default();
-    history.push(report.clone());
-    let keep = history.len().saturating_sub(20);
-    state
-        .store
-        .save_json_setting("bench_runs", &history[keep..].to_vec())
-        .map_err(error_to_string)?;
-    Ok(report)
+    let now = chrono_now_ms();
+    let mut index = 0;
+    let mut reports = input.arms.map(|arm| {
+        index += 1;
+        BenchRunReport {
+            provider: input.provider_id.clone(),
+            model: input.model_id.clone(),
+            harness: arm.harness,
+            engine: arm.engine,
+            tags: input.tags.clone(),
+            // Two reports of the same duel, baseline first.
+            started_at_ms: input.resume.unwrap_or(now) + index - 1,
+            planned: pairs.len(),
+            repetitions: input.repetitions,
+            paused_at_percent: None,
+            outcomes: Vec::new(),
+            stopped: false,
+            api_cost_usd: None,
+        }
+    });
+    if input.resume.is_some() {
+        let saved = saved_runs(&state);
+        for report in &mut reports {
+            let same = |run: &&BenchRunReport| {
+                run.started_at_ms == report.started_at_ms && run.model == report.model && run.tags == report.tags
+                    && (run.planned, run.repetitions) == (report.planned, report.repetitions)
+                    && (run.harness, run.engine) == (report.harness, report.engine)
+            };
+            let run = saved.iter().find(same).ok_or("this duel cannot be continued")?;
+            report.outcomes = run.outcomes.clone();
+        }
+        keep_whole_pairs(&mut reports);
+    }
+    for pair in reports[0].outcomes.len()..pairs.len() {
+        if let Some(limit) = input.stop_at_percent {
+            let used = crate::quotas::five_hour_percent(&input.provider_id).await?;
+            if used.is_some_and(|used| used >= limit) {
+                reports.iter_mut().for_each(|report| report.paused_at_percent = used);
+                break;
+            }
+        }
+        for side in playing_order(pair) {
+            let task = pairs[pair];
+            let ran = run_one(&state, provider.as_ref(), &model, input.arms[side], &corpus, task, None).await;
+            if let Some(outcome) = ran {
+                reports[side].outcomes.push(outcome.clone());
+                let progress = json!({ "side": side, "total": pairs.len(), "outcome": outcome });
+                let _ = app.emit("bench-duel-progress", progress);
+            }
+        }
+        let failed = reports.iter().any(|report| report.outcomes.last().is_some_and(|outcome| outcome.error.is_some()));
+        if stopped() || failed {
+            reports.iter_mut().for_each(|report| report.stopped = true);
+            break;
+        }
+        save_duel(&state, &mut reports)?;
+    }
+    save_duel(&state, &mut reports)?;
+    Ok(reports)
 }
 
 #[tauri::command]
@@ -271,11 +347,7 @@ pub(super) fn stop_bench_run() -> Result<(), String> {
 pub(super) fn get_bench_runs(
     state: State<'_, DesktopState>,
 ) -> Result<Vec<BenchRunReport>, String> {
-    state
-        .store
-        .load_json_setting("bench_runs")
-        .map_err(error_to_string)
-        .map(|runs| runs.unwrap_or_default())
+    Ok(saved_runs(&state))
 }
 
 /// Verdict for two saved runs of the same tasks: `second` against the baseline `first`.
@@ -298,9 +370,9 @@ async fn validation_series(
     extra_system: Option<&str>,
     label: &str,
 ) -> Result<Vec<bool>, String> {
+    let arm = BenchArm { harness, engine: CompactionProfile::Standard };
     let outcomes = run_series(
-        app, state, provider, model, harness, CompactionProfile::Standard, corpus, tasks, repetitions,
-        extra_system, label,
+        app, state, provider, model, arm, corpus, tasks, repetitions, extra_system, label,
     )
     .await;
     if let Some(error) = outcomes.iter().find_map(|outcome| outcome.error.as_ref()) {
@@ -485,9 +557,25 @@ mod tests {
         let new: BenchRunReport = serde_json::from_value(document).unwrap();
         assert_eq!(new.engine, CompactionProfile::EarlyDropReasoning);
         assert_eq!(new.outcomes[0].compactions, Some(2));
-        let input: StartBenchRunInput = serde_json::from_value(json!({"providerId": "p", "modelId": "m",
-            "tags": ["bug"], "repetitions": 1, "harness": "rlm"})).unwrap();
-        assert_eq!(input.engine, CompactionProfile::Standard);
+        let input: StartBenchDuelInput = serde_json::from_value(json!({"providerId": "p", "modelId": "m", "tags": ["bug"],
+            "repetitions": 1, "arms": [{"harness": "classic"}, {"harness": "rlm"}]})).unwrap();
+        assert_eq!(input.arms[1].engine, CompactionProfile::Standard);
+        assert_eq!((input.stop_at_percent, input.resume), (None, None));
+    }
+
+    #[test]
+    fn a_duel_goes_on_after_its_last_whole_pair() {
+        let mut document = old_report();
+        let outcome = document["outcomes"][0].clone();
+        document["outcomes"] = json!([outcome, outcome, outcome]);
+        let first: BenchRunReport = serde_json::from_value(document.clone()).unwrap();
+        document["outcomes"][1]["error"] = json!("the engine stopped");
+        document["outcomes"].as_array_mut().unwrap().pop();
+        document["stopped"] = json!(true);
+        let mut reports = [first, serde_json::from_value(document).unwrap()];
+        keep_whole_pairs(&mut reports);
+        assert!(reports.iter().all(|report| report.outcomes.len() == 1 && !report.stopped));
+        assert_eq!((playing_order(0), playing_order(1)), ([0, 1], [1, 0]));
     }
 
     #[test]

@@ -199,7 +199,29 @@ test('Benchmark: compares keeping and dropping reasoning', async ({ app, browser
   await duel.scrollIntoViewIfNeeded();
   await page.waitForTimeout(400);
   await page.screenshot({ path: '.e2e/shots/duel-compaction.png' });
-  expect(await calls(browser, 'start_bench_run')).toHaveLength(0);
+  expect(await calls(browser, 'start_bench_duel')).toHaveLength(0);
+});
+
+test('Benchmark: a duel paused by the five-hour gauge shows its whole comparisons and goes on later', async ({ app, browser, screen }) => {
+  await openApp(app, { pausedDuel: true });
+  await browser.locator('[title="Réglages"]').first().tap();
+  await screen.getByRole('button', 'Performance', { exact: false }).tap();
+  const page = surfaceOf(engine)!.page();
+  await showsText(page, '.duel-live', 'votre jauge de 5 h est à 52 %. 3 comparaisons complètes sur 8.');
+  expect(await page.locator('.duel-task').count()).toBe(3);
+  await page.locator('.duel-form select').nth(1).selectOption('70');
+  await page.setViewportSize({ width: 1500, height: 1400 });
+  await page.locator('.duel').first().scrollIntoViewIfNeeded();
+  await page.waitForTimeout(1300);
+  await page.screenshot({ path: '.e2e/shots/duel-paused.png' });
+  await page.getByRole('button', { name: 'Reprendre le duel' }).click();
+  await page.waitForFunction(() => document.querySelector('.duel-live')?.textContent?.includes('Reprendre'));
+  expect(await calls(browser, 'start_bench_duel')).toEqual([{
+    input: {
+      providerId: 'anthropic', modelId: 'claude-sonnet-5-5', tags: ['long'], repetitions: 1, stopAtPercent: 70, resume: 1797000000000,
+      arms: [{ harness: 'classic', engine: 'standard' }, { harness: 'rlm', engine: 'standard' }],
+    },
+  }]);
 });
 
 const showsText = (page: any, selector: string, text: string) =>
