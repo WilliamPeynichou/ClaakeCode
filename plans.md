@@ -46,10 +46,20 @@ sur le compte Cloudflare de la version téléphone et avec son autorisation.
 Fiabilité seulement, pas de grande nouveauté : isolement des commandes de Taff, résumés RLM qui voient les résultats et gardent
 les mots de l'utilisateur, cache d'une heure pour la session principale, mémoire visible, connexions des applications,
 rappels, discussions, voix, réglages courts dans Taff, écran de secours. Détail dans `.github/release-notes/v0.7.6.md`.
-Moteur : branche `claake/hour-cache` du fork. **Publier seulement avec l'accord de William.**
+Moteur : branche `claake/hour-cache` du fork. Publiée le 23 décembre 2026 avec son accord.
 
 Reste à essayer pour de vrai : cache d'une heure sur l'abonnement (lire `cacheRead` après une pause de six minutes), fichiers
 ouverts dans Word et Excel, connexion d'une application, automatisation à l'heure prévue.
+
+## Version 0.8.0 (plan approuvé par William, 23 décembre 2026)
+
+Taff utilisable par quelqu'un qui ne code pas : premier lancement guidé, exemples par métier, PowerPoint, modification des fichiers
+existants sans casser la mise en page, retour à une version d'avant, Python livré avec l'app. Et la mesure RLM contre classique :
+huit longues tâches, comparaison par paires, arrêt sur la jauge de cinq heures. Détail dans `.github/release-notes/v0.8.0.md`.
+
+Reportés après la 0.8.0 (choix de William) : la mesure elle-même, les corrections qu'elle montrera et sa page publique, puis les
+cinq essais avec des personnes qui ne codent pas (`docs/essai-taff.md`). Reportés jusqu'à son Mac M5 : signature Apple et Windows,
+Google sans clé, Microsoft.
 
 ## Demande de William du 22 décembre 2026 (une tâche à la fois, sans sous-agent)
 
