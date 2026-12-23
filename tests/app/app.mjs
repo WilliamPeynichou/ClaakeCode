@@ -1,0 +1,64 @@
+// Opens the real app through tauri-driver and uses it like a person: by what is on the screen.
+import { spawn } from "node:child_process";
+import fs from "node:fs";
+
+const DRIVER = "http://127.0.0.1:4444";
+const ELEMENT = "element-6066-11e4-a52e-4f735466cecf";
+const ENTER = "\uE007";
+export const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+export async function openApp(application, shots) {
+  fs.mkdirSync(shots, { recursive: true });
+  const driver = spawn("tauri-driver", [], { stdio: "ignore" });
+  await wait(2500);
+  const call = async (method, path, body) => {
+    const response = await fetch(DRIVER + path, { method, body: body && JSON.stringify(body) });
+    const { value } = await response.json();
+    if (value?.error) throw new Error(`${value.error}: ${value.message}`);
+    return value;
+  };
+  const { sessionId } = await call("POST", "/session", { capabilities: { alwaysMatch: { "tauri:options": { application } } } });
+  const session = (method, path, body) => call(method, `/session/${sessionId}${path}`, body);
+
+  const run = (script, ...args) => session("POST", "/execute/sync", { script, args });
+  const shot = async (name) => fs.writeFileSync(`${shots}/${name}.png`, Buffer.from(await session("GET", "/screenshot"), "base64"));
+  const text = () => run("return document.body.innerText");
+  const fail = async (message) => {
+    await shot("failure");
+    throw new Error(`${message}\n${(await text()).slice(0, 2000)}`);
+  };
+  /** The last one that shows: a dialog comes after what it covers. */
+  const visible = async (using, value) => {
+    const found = [];
+    for (const element of await session("POST", "/elements", { using, value })) {
+      if (await session("GET", `/element/${element[ELEMENT]}/displayed`)) found.push(element[ELEMENT]);
+    }
+    return found.at(-1);
+  };
+  const until = async (what, test, ms = 30_000) => {
+    for (const end = Date.now() + ms; Date.now() < end; await wait(400)) {
+      if (await test()) return;
+    }
+    await fail(`never came: ${what}`);
+  };
+  return {
+    shot, text, until,
+    sees: (words, ms) => until(words, async () => (await text()).includes(words), ms),
+    tap: async (xpath) => {
+      const element = await visible("xpath", xpath);
+      if (!element) await fail(`nothing to press: ${xpath}`);
+      await session("POST", `/element/${element}/click`, {});
+      await wait(500);
+    },
+    /** Sends a message. Without `words`, the one that is already written. */
+    say: async (words = "") => {
+      const box = await visible("css selector", ".taff textarea");
+      await session("POST", `/element/${box}/value`, { text: words + ENTER });
+    },
+    written: () => run("return [...document.querySelectorAll('textarea')].map((box) => box.value).join('\\n')"),
+    close: async () => {
+      await session("DELETE", "").catch(() => {});
+      driver.kill();
+    },
+  };
+}
