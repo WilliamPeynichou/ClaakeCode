@@ -246,7 +246,8 @@ const CONFINED_ACTIONS: &str = r#"(deny network*)
 (deny appleevent-send)
 (deny job-creation)
 (deny user-preference-read)
-(deny signal (target others))
+(deny signal)
+(allow signal (target same-sandbox))
 (deny mach-lookup
     (global-name "com.apple.SecurityServer")
     (global-name "com.apple.securityd")
@@ -815,6 +816,7 @@ mod confined_tests {
             "cat mine.txt && echo new > new.txt && cat new.txt".to_string(),
             "python3 -c 'import os; os.path.realpath(\"mine.txt\"); open(\"py.txt\", \"w\").write(\"x\")'".to_string(),
             "file=$(mktemp) && echo x > \"$file\" && cat \"$file\"".to_string(),
+            "sleep 60 & kill $!".to_string(),
             "python3 -c 'import tempfile; tempfile.NamedTemporaryFile().write(b\"x\")'".to_string(),
             format!("cat '{}'", home.join(".pyenv/bin/tool").display()),
         ] {
