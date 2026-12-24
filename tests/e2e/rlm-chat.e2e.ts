@@ -469,6 +469,56 @@ test('RLM chat: the Compact button keeps the messages, leaves a mark and wakes n
   await page.screenshot({ path: '.e2e/shots/rlm-compact-done-dark.png' });
 });
 
+test('RLM chat at rest: a compaction that nobody asked for leaves a mark, and nothing if it failed', async ({ app, browser, screen }) => {
+  await openApp(app);
+  const page = surfaceOf(engine)!.page();
+  await openRlmTab(browser);
+  await browser.locator('.rlm-empty__cta').tap();
+  const composer = browser.locator('textarea').first();
+  await composer.fill('bonjour prime');
+  await composer.press('Enter');
+  await expect(screen.getByText('RLM reply to', { exact: false })).toBeVisible();
+  await page.locator('.composer__send').waitFor();
+  // What the backend sends two minutes after an answer.
+  const atRest = (events: object[]) => page.evaluate((list: any) => {
+    const mock = (window as any).__mock;
+    const { conversationId } = mock.calls.filter((c: any) => c.cmd === 'send_rlm_message').at(-1).args.input;
+    for (const event of list) mock.agentEvent(conversationId, event);
+  }, events as any);
+  const start = [{ type: 'turn_started' }, { type: 'tool_started', id: 'context-compaction-1', name: 'context_compaction' }];
+  const end = { type: 'turn_finished', duration_ms: 0 };
+  const running = page.getByText('Compactage du contexte…');
+  const turns = await page.locator('.turn-duration').count();
+
+  await atRest(start);
+  await running.waitFor();
+  await page.screenshot({ path: '.e2e/shots/rlm-rest-running.png' });
+  await atRest([end]);
+  await running.waitFor({ state: 'detached' });
+  expect(await page.locator('.compaction-marker').count()).toBe(0);
+
+  await atRest(start);
+  await running.waitFor();
+  await atRest([{ type: 'context_compacted' }, end]);
+  await page.locator('.compaction-marker').waitFor();
+  expect(await running.count()).toBe(0);
+  expect(await page.locator('.turn-duration').count()).toBe(turns);
+  await page.screenshot({ path: '.e2e/shots/rlm-rest-done.png' });
+  expect(await calls(browser, 'compact_conversation')).toHaveLength(0);
+});
+
+test('Settings: the compaction during breaks can be turned off', async ({ app, browser }) => {
+  await openApp(app);
+  const page = surfaceOf(engine)!.page();
+  await page.locator('[title="Réglages"]').first().click();
+  await page.locator('nav[aria-label="Sections des réglages"] button', { hasText: /^\s*Outils/ }).first().click();
+  const toggle = page.getByLabel('Compacter pendant les pauses');
+  expect(await toggle.isChecked()).toBe(true);
+  await toggle.click();
+  await page.screenshot({ path: '.e2e/shots/rlm-rest-setting.png' });
+  expect(await calls(browser, 'set_compacts_at_rest')).toEqual([{ enabled: false }]);
+});
+
 test('Settings: RLM details brings cells and usage back, and survives a reload', async ({ app, browser, screen }) => {
   await openApp(app);
   const page = surfaceOf(engine)!.page();
@@ -513,7 +563,7 @@ test('RLM chat shows Python cells, sub-agents and token usage', async ({ app, br
     'aria-label',
     /0\.8x ta médiane/,
   );
-  // Prime owns the RLM context: the app never compacts it by itself.
+  // The window never asks for a compaction by itself: the engine and the backend decide.
   expect(await calls(browser, 'compact_conversation')).toHaveLength(0);
 });
 

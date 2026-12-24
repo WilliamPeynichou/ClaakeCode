@@ -66,6 +66,12 @@ Reportés après la 0.8.0 (choix de William) : la mesure elle-même, les correct
 cinq essais avec des personnes qui ne codent pas (`docs/essai-taff.md`). Reportés jusqu'à son Mac M5 : signature Apple et Windows,
 Google sans clé, Microsoft.
 
+## Version 0.8.1 (demande de William, 24 décembre 2026)
+
+Compaction pendant les pauses : un chat RLM de plus de 300 000 tokens, calme depuis deux minutes après une réponse, est résumé tout
+seul. Seuil calculé sur ses propres conversations (90 compactions) : à 300 000, de 5 à 12 % de quota de plus que le minimum ; à
+500 000, un tiers de plus ; à 900 000, environ le double. En plein travail, le moteur attend toujours 900 000. Réglage dans Outils.
+
 ## Demande de William du 22 décembre 2026 (une tâche à la fois, sans sous-agent)
 
 | # | Demande | État |

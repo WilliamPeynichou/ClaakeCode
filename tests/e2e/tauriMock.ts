@@ -144,6 +144,7 @@ export function installTauriMock(options: MockOptions) {
   const ticketMessages: Record<string, any[]> = {};
   let statsCleared = false;
   let compactionReasoning = "default";
+  let compactsAtRest = true;
   let factoryRuns: unknown[] = [];
   let prices: any[] = [];
   let claakyOn = true;
@@ -556,6 +557,8 @@ export function installTauriMock(options: MockOptions) {
         outputTokens: 1800, cacheReadTokens: 0, cacheCreationTokens: 0, promptTokens: run.input, usage: "complete", durationMs: 42000, error: null })),
     })) : []),
     compare_bench_runs: () => ({ verdict: options.benchVerdict ?? "noConclusion", firstCompactions: 8, secondCompactions: 8 }),
+    get_compacts_at_rest: () => compactsAtRest,
+    set_compacts_at_rest: ({ enabled }) => { compactsAtRest = enabled; return null; },
     get_compaction_reasoning: () => compactionReasoning,
     set_compaction_reasoning: (input: { choice: string }) => { compactionReasoning = input.choice; return null; },
     count_bench_tasks: () => 3,
@@ -675,7 +678,7 @@ export function installTauriMock(options: MockOptions) {
 
   // Tests change server-side tickets, then push the desktop `tickets-changed` hint.
   (window as any).__mock = {
-    calls, tickets, ticketMessages, emit,
+    calls, tickets, ticketMessages, emit, agentEvent,
     // Party hub data: tests change it, then push the matching event.
     party: { get invites() { return partyInvites; }, set invites(v) { partyInvites = v; }, get friends() { return partyFriends; }, set friends(v) { partyFriends = v; } },
   };

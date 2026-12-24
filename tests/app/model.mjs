@@ -6,17 +6,19 @@ const usage = { input_tokens: 1200, cache_creation_input_tokens: 0, cache_read_i
 
 /**
  * `plans`: `{ when, steps }`. The steps answer the last message of the user that contains `when`, one after the other. A step
- * is `{ tool, input }` or `{ text }`. `offered` collects the names of the tools that the app gives to the model.
+ * is `{ tool, input }` or `{ text }`; `context` is the size of the conversation that the service then declares, in tokens.
+ * `offered` collects the names of the tools that the app gives to the model, `sizes` the length of the requests that have some.
  */
 export function startModel(port, plans) {
   const offered = new Set();
+  const sizes = [];
   const log = [];
 
   const answerTo = (body) => {
     const tools = (body.tools ?? []).map((tool) => tool.name);
     tools.forEach((name) => offered.add(name));
     // A title or a summary: any text will do.
-    if (!tools.includes("read_document")) return { text: "Courrier" };
+    if (tools.length === 0) return { text: "Courrier" };
 
     const last = JSON.stringify(body.messages.at(-1).content);
     const session = /process still running: bash session (\d+)/.exec(last)?.[1];
@@ -42,13 +44,14 @@ export function startModel(port, plans) {
       for (const part of partsOf(body.messages.at(-1))) {
         if (part.type === "tool_result") log.push(`   result${part.is_error ? " (error)" : ""}: ${JSON.stringify(part.content).slice(0, 400)}`);
       }
+      if (body.tools?.length) sizes.push(raw.length);
       const answer = answerTo(body);
       log.push(`${body.model}, ${body.tools?.length ?? 0} tools -> ${answer.tool ?? "text"}`);
       const block = answer.tool
         ? { type: "tool_use", id: `toolu_${Date.now()}`, name: answer.tool, input: answer.input }
         : { type: "text", text: answer.text };
       const stop_reason = answer.tool ? "tool_use" : "end_turn";
-      const message = { id: "msg", type: "message", role: "assistant", model: body.model, usage };
+      const message = { id: "msg", type: "message", role: "assistant", model: body.model, usage: { ...usage, input_tokens: answer.context ?? usage.input_tokens } };
       if (!body.stream) return json(200, { ...message, content: [block], stop_reason });
 
       response.writeHead(200, { "content-type": "text/event-stream" });
@@ -66,5 +69,5 @@ export function startModel(port, plans) {
     });
   });
   server.listen(port);
-  return { offered, log, stop: () => server.close() };
+  return { offered, sizes, log, stop: () => server.close() };
 }

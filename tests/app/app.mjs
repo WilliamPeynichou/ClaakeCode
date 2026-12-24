@@ -43,6 +43,13 @@ export async function openApp(application, shots) {
   };
   return {
     shot, text, until,
+    /** Starts again with these values in the memory of the window. */
+    startWith: async (values) => {
+      await run("for (const [key, value] of Object.entries(arguments[0])) localStorage.setItem(key, value)", values);
+      await session("POST", "/refresh", {});
+      await wait(1500);
+    },
+    count: (css) => run("return document.querySelectorAll(arguments[0]).length", css),
     sees: (words, ms) => until(words, async () => (await text()).includes(words), ms),
     tap: async (xpath) => {
       const element = await visible("xpath", xpath);
@@ -52,7 +59,7 @@ export async function openApp(application, shots) {
     },
     /** Sends a message. Without `words`, the one that is already written. */
     say: async (words = "") => {
-      const box = await visible("css selector", ".taff textarea");
+      const box = await visible("css selector", ".chat-col textarea");
       await session("POST", `/element/${box}/value`, { text: words + ENTER });
     },
     written: () => run("return [...document.querySelectorAll('textarea')].map((box) => box.value).join('\\n')"),
