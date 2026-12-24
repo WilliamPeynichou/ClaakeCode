@@ -121,6 +121,10 @@ export const settings = {
     label: "RLM details",
     help: "Shows Python cells, turn tokens and cost, and the open trust notice in RLM chats. When off, the chat keeps only the essentials; a failed cell stays visible. Measurements are recorded either way.",
   },
+  restCompaction: {
+    label: "Compact during breaks",
+    help: "When an RLM chat goes over 300,000 tokens and stays quiet for two minutes after an answer, Claake summarizes it. A longer history uses more quota at each step and makes the model less reliable. While it works, nothing changes before 900,000. When off, the summary waits for 900,000 or the Compact button.",
+  },
   gameLayer: {
     label: "Game layer",
     help: "Shows a grade after a verified turn (compared with the median of your earlier verified turns of the same size) and the grade distribution in Performance. The check itself and the stored grades do not depend on this switch.",

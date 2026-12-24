@@ -1962,6 +1962,15 @@ impl AppStore {
         self.save_json_setting("learning_enabled", &enabled)
     }
 
+    /// Whether a large RLM conversation is compacted when it is at rest. On by default.
+    pub fn compacts_at_rest(&self) -> bool {
+        self.load_json_setting::<bool>("compacts_at_rest").ok().flatten().unwrap_or(true)
+    }
+
+    pub fn set_compacts_at_rest(&self, enabled: bool) -> Result<()> {
+        self.save_json_setting("compacts_at_rest", &enabled)
+    }
+
     /// Global switch on AND conversation not listed as disabled.
     pub fn learning_enabled_for(&self, conversation_id: &str) -> bool {
         self.learning_enabled() && !self.learning_disabled_conversations().iter().any(|id| id == conversation_id)

@@ -1719,7 +1719,8 @@ export function applyEvent(
       return state;
 
     case "turn_finished": {
-      const blocks = finalizeStreamingThinking(state.blocks);
+      // A compaction that failed leaves no mark.
+      const blocks = withoutLiveCompaction(finalizeStreamingThinking(state.blocks));
       const eventDurationMs =
         typeof event.duration_ms === "number" && Number.isFinite(event.duration_ms)
           ? event.duration_ms

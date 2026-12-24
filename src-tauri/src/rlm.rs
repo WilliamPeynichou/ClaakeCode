@@ -369,6 +369,8 @@ struct RlmSession {
     selection: Option<(Option<String>, Option<ThinkingLevelInput>)>,
     /// Context size at which Prime compacts with that model.
     compacts_at: Option<u32>,
+    /// Last message of the user.
+    sent_at: Option<tokio::time::Instant>,
 }
 
 /// Reuses the providers already signed in to Claake Code (same OAuth logins and API keys as the
@@ -861,7 +863,7 @@ async fn open_session(
                 if let Some(file) = file {
                     state.store.set_rlm_session(conversation_id, Some(&file)).map_err(error_to_string)?;
                 }
-                state.rlm.lock().await.sessions.insert(conversation_id.to_string(), RlmSession { id: id.clone(), selection: None, compacts_at: None });
+                state.rlm.lock().await.sessions.insert(conversation_id.to_string(), RlmSession { id: id.clone(), selection: None, compacts_at: None, sent_at: None });
                 id
             }
         };
@@ -892,8 +894,113 @@ async fn open_session(
 
 const TURN_RUNNING: &str = "a turn is already running for this conversation";
 
-/// The Compact button of an RLM chat: the engine goes on from a summary, the chat keeps every
-/// message and gets a marker.
+/// A conversation this large is compacted once it is at rest; the engine alone waits for 900 000. On real chats, reading
+/// a longer history again at each step weighs more on the quota than a summary does.
+const REST_COMPACTION_TOKENS: u32 = 300_000;
+/// At rest: nothing has happened for this long since the end of an answer.
+const REST: Duration = Duration::from_secs(120);
+
+/// Follows a conversation, to know when it is both large and at rest.
+#[derive(Default)]
+struct RestWatch {
+    context_tokens: u32,
+    /// End of the last answer of a large conversation, until something happens.
+    quiet_since: Option<tokio::time::Instant>,
+}
+
+impl RestWatch {
+    fn note(&mut self, event: &AgentEvent, now: tokio::time::Instant) {
+        match event {
+            AgentEvent::TokenUsage { usage, .. } => self.context_tokens = usage.total_tokens,
+            AgentEvent::ContextCompacted => self.context_tokens = 0,
+            AgentEvent::TurnFinished { .. } => {
+                self.quiet_since = (self.context_tokens >= REST_COMPACTION_TOKENS).then_some(now);
+            }
+            AgentEvent::TurnStarted | AgentEvent::Interrupted | AgentEvent::Error { .. } => self.quiet_since = None,
+            _ => {}
+        }
+    }
+
+    /// Ends with the start of the rest, once it has lasted long enough. Never ends in any other case.
+    async fn rested(&mut self) -> tokio::time::Instant {
+        let Some(since) = self.quiet_since else { return std::future::pending().await };
+        tokio::time::sleep_until(since + REST).await;
+        self.quiet_since = None;
+        since
+    }
+}
+
+/// A compaction in the place of a turn: a message sent meanwhile waits for its end.
+struct CompactionTurn<'a> {
+    app: &'a AppHandle,
+    state: &'a DesktopState,
+    workspace_id: &'a str,
+    conversation_id: &'a str,
+    turn: TurnCancel,
+}
+
+impl<'a> CompactionTurn<'a> {
+    /// `None` while a turn runs.
+    async fn start(
+        app: &'a AppHandle, state: &'a DesktopState, workspace_id: &'a str, conversation_id: &'a str,
+    ) -> Option<Self> {
+        let turn = TurnCancel::empty();
+        {
+            let mut active = state.active_turns.lock().await;
+            if active.contains_key(conversation_id) { return None; }
+            active.insert(conversation_id.to_string(), turn.clone());
+        }
+        register_active_turn(app, state, workspace_id, conversation_id).await;
+        let started = Self { app, state, workspace_id, conversation_id, turn };
+        started.emit(AgentEvent::TurnStarted);
+        started.emit(AgentEvent::ToolStarted { id: format!("context-compaction-{}", now_ms()), name: "context_compaction".into() });
+        Some(started)
+    }
+
+    fn emit(&self, event: AgentEvent) {
+        let _ = emit_agent_event(self.app, self.workspace_id, self.conversation_id, &event);
+    }
+
+    /// `session`: socket and id of the Prime session. The engine goes on from a summary, the chat keeps every message and
+    /// gets a marker.
+    async fn run(
+        self, session: std::result::Result<(std::path::PathBuf, String), String>, instruction: Option<&str>,
+    ) -> std::result::Result<(), String> {
+        let outcome = match &session {
+            Ok((socket, session_id)) => prime::compact_session(socket, session_id, instruction).await.map_err(error_to_string),
+            Err(message) => Err(message.clone()),
+        };
+        let mut saved = Ok(());
+        if outcome == Ok(prime::ManualCompaction::Done) {
+            let marker = claakecode_app::rlm_turn::compaction_marker(now_ms());
+            saved = self.state.store.append_conversation_message(self.workspace_id, self.conversation_id, &marker).map_err(error_to_string);
+            self.emit(AgentEvent::ContextCompacted);
+        }
+        let stopped = outcome == Ok(prime::ManualCompaction::Stopped);
+        {
+            let mut active = self.state.active_turns.lock().await;
+            // A message that waited for the compaction may already have started its own turn.
+            if active.get(self.conversation_id).is_some_and(|current| current.is_same(&self.turn)) {
+                active.remove(self.conversation_id);
+                if let Ok(mut details) = self.state.active_turn_details.lock() { details.remove(self.conversation_id); }
+                // No duration: nobody waited for an answer.
+                self.emit(if stopped { AgentEvent::Interrupted } else { AgentEvent::TurnFinished { duration_ms: Some(0) } });
+            }
+        }
+        emit_active_turns_changed(self.app, &self.state.active_turn_details).await;
+        if let (Ok((socket, session_id)), false) = (session, stopped) {
+            // In the background: a waiting message may start its turn, and the chat must first learn that
+            // this one is over.
+            tokio::spawn(async move { prime::resume_queue(&socket, &session_id).await });
+        }
+        match outcome? {
+            prime::ManualCompaction::NothingToCompact => Err("nothing to compact".into()),
+            prime::ManualCompaction::Done | prime::ManualCompaction::Stopped => saved,
+        }
+    }
+}
+
+/// The Compact button of an RLM chat.
 pub(super) async fn compact(
     app: AppHandle, state: State<'_, DesktopState>, input: CompactConversationInput,
 ) -> std::result::Result<(), String> {
@@ -903,48 +1010,37 @@ pub(super) async fn compact(
     if !wait_for_conversation_turn_slot(&state.active_turns, &conversation_id).await {
         return Err(TURN_RUNNING.into());
     }
-    let turn = TurnCancel::empty();
-    {
-        let mut active = state.active_turns.lock().await;
-        if active.contains_key(&conversation_id) { return Err(TURN_RUNNING.into()); }
-        active.insert(conversation_id.clone(), turn.clone());
-    }
-    register_active_turn(&app, &state, &workspace_id, &conversation_id).await;
-    let emit = |event: AgentEvent| { let _ = emit_agent_event(&app, &workspace_id, &conversation_id, &event); };
-    emit(AgentEvent::TurnStarted);
-    emit(AgentEvent::ToolStarted { id: format!("context-compaction-{}", now_ms()), name: "context_compaction".into() });
+    let turn = CompactionTurn::start(&app, &state, &workspace_id, &conversation_id).await.ok_or(TURN_RUNNING)?;
     let instruction = input.instruction.as_deref().map(str::trim).filter(|text| !text.is_empty());
     let session = open_session(&app, &state, &root, &conversation_id, input.model.as_ref(), input.thinking).await;
-    let outcome = match &session {
-        Ok(session) => prime::compact_session(&session.socket, &session.session_id, instruction).await.map_err(error_to_string),
-        Err(message) => Err(message.clone()),
-    };
-    let mut saved = Ok(());
-    if outcome == Ok(prime::ManualCompaction::Done) {
-        let marker = claakecode_app::rlm_turn::compaction_marker(now_ms());
-        saved = state.store.append_conversation_message(&workspace_id, &conversation_id, &marker).map_err(error_to_string);
-        emit(AgentEvent::ContextCompacted);
+    turn.run(session.map(|session| (session.socket, session.session_id)), instruction).await
+}
+
+/// The same compaction, for a large conversation at rest since `quiet_since`.
+async fn compact_at_rest(
+    app: AppHandle, state: DesktopState, workspace_id: String, conversation_id: String,
+    socket: std::path::PathBuf, session_id: String, quiet_since: tokio::time::Instant,
+) {
+    if !state.store.compacts_at_rest() { return; }
+    // A message on its way to the engine has no turn yet.
+    let sent_at = state.rlm.lock().await.sessions.get(&conversation_id).and_then(|session| session.sent_at);
+    if sent_at.is_some_and(|sent| sent > quiet_since) { return; }
+    let Some(turn) = CompactionTurn::start(&app, &state, &workspace_id, &conversation_id).await else { return };
+    // The phones were told at the end of the answer.
+    let _quiet = remote::QuietEnd::of(&conversation_id);
+    if let Err(error) = turn.run(Ok((socket, session_id)), None).await {
+        tracing::warn!(%conversation_id, %error, "a large RLM conversation at rest could not be compacted");
     }
-    let stopped = outcome == Ok(prime::ManualCompaction::Stopped);
-    {
-        let mut active = state.active_turns.lock().await;
-        // A message that waited for the compaction may already have started its own turn.
-        if active.get(&conversation_id).is_some_and(|current| current.is_same(&turn)) {
-            active.remove(&conversation_id);
-            if let Ok(mut details) = state.active_turn_details.lock() { details.remove(&conversation_id); }
-            emit(if stopped { AgentEvent::Interrupted } else { AgentEvent::TurnFinished { duration_ms: None } });
-        }
-    }
-    emit_active_turns_changed(&app, &state.active_turn_details).await;
-    if let (Ok(session), false) = (session, stopped) {
-        // In the background: a waiting message may start its turn, and the chat must first learn that
-        // this one is over.
-        tokio::spawn(async move { prime::resume_queue(&session.socket, &session.session_id).await });
-    }
-    match outcome? {
-        prime::ManualCompaction::NothingToCompact => Err("nothing to compact".into()),
-        prime::ManualCompaction::Done | prime::ManualCompaction::Stopped => saved,
-    }
+}
+
+#[tauri::command]
+pub(super) fn get_compacts_at_rest(state: State<'_, DesktopState>) -> bool {
+    state.store.compacts_at_rest()
+}
+
+#[tauri::command]
+pub(super) fn set_compacts_at_rest(state: State<'_, DesktopState>, enabled: bool) -> std::result::Result<(), String> {
+    state.store.set_compacts_at_rest(enabled).map_err(error_to_string)
 }
 
 #[tauri::command]
@@ -956,6 +1052,9 @@ pub(super) async fn send_rlm_message(
     let text = input.text.trim().to_string();
     if text.is_empty() {
         return Err("message cannot be empty".into());
+    }
+    if let Some(session) = state.rlm.lock().await.sessions.get_mut(&input.conversation_id) {
+        session.sent_at = Some(tokio::time::Instant::now());
     }
     let root = normalize_workspace_root(&input.workspace_path).map_err(error_to_string)?;
     let workspace_id = root.display().to_string();
@@ -1035,11 +1134,18 @@ async fn ensure_observer(
         let mut polling = false;
         let mut poll = tokio::time::interval(AGENT_POLL_INTERVAL);
         poll.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        let mut rest = RestWatch::default();
         loop {
             let mut event = tokio::select! {
                 event = rx.recv() => match event { Some(event) => event, None => break },
                 _ = poll.tick(), if polling => {
                     publish_agents(&app, &workspace_id, &conversation_id, &socket, &session_id, &mut agents).await;
+                    continue;
+                }
+                quiet_since = rest.rested() => {
+                    // In the background: this loop has events of the compaction to pass on.
+                    tokio::spawn(compact_at_rest(app.clone(), state.clone(), workspace_id.clone(), conversation_id.clone(),
+                        socket.clone(), session_id.clone(), quiet_since));
                     continue;
                 }
                 result = &mut observer => {
@@ -1063,6 +1169,7 @@ async fn ensure_observer(
                 }
             }
             record.push(&event);
+            rest.note(&event, tokio::time::Instant::now());
             match &event {
                 AgentEvent::TurnStarted => {
                     if !agents.is_empty() {
@@ -1348,6 +1455,50 @@ pub(super) async fn restart_python_runtime(state: State<'_, DesktopState>) -> st
 pub(super) async fn shutdown_rlm(rlm: &SharedRlm) {
     let _gate = daemon_gate(rlm).await;
     retire_daemon(rlm).await;
+}
+
+#[cfg(test)]
+mod rest_tests {
+    use super::*;
+
+    fn usage(total_tokens: u32) -> AgentEvent {
+        AgentEvent::TokenUsage {
+            provider: "anthropic".into(), model: "claude".into(), context_window: 0, preferred_window: 900_000, max_output_tokens: 0,
+            usage: claakecode_core::Usage { total_tokens, ..Default::default() },
+        }
+    }
+
+    const ENDED: AgentEvent = AgentEvent::TurnFinished { duration_ms: None };
+
+    #[test]
+    fn only_a_large_conversation_whose_answer_is_over_waits_for_a_compaction() {
+        let now = tokio::time::Instant::now();
+        let quiet = |events: &[AgentEvent]| {
+            let mut rest = RestWatch::default();
+            events.iter().for_each(|event| rest.note(event, now));
+            rest.quiet_since.is_some()
+        };
+        assert!(quiet(&[AgentEvent::TurnStarted, usage(REST_COMPACTION_TOKENS), ENDED]));
+        assert!(!quiet(&[AgentEvent::TurnStarted, usage(REST_COMPACTION_TOKENS - 1), ENDED]), "still small");
+        assert!(!quiet(&[AgentEvent::TurnStarted, usage(800_000)]), "at work");
+        assert!(!quiet(&[usage(400_000), ENDED, AgentEvent::TurnStarted]), "a message or a program started another turn");
+        assert!(!quiet(&[usage(400_000), AgentEvent::Interrupted]) && !quiet(&[usage(400_000), AgentEvent::Error { message: "quota".into() }]));
+        assert!(!quiet(&[usage(400_000), AgentEvent::ContextCompacted, ENDED]), "compacted already");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn the_rest_must_last_and_is_used_once() {
+        let mut rest = RestWatch::default();
+        assert!(tokio::time::timeout(REST * 10, rest.rested()).await.is_err(), "nothing to wait for");
+        rest.note(&usage(400_000), tokio::time::Instant::now());
+        let end = tokio::time::Instant::now();
+        rest.note(&ENDED, end);
+        // Another event of the loop drops the wait: it goes on from the same moment.
+        assert!(tokio::time::timeout(REST / 2, rest.rested()).await.is_err());
+        assert_eq!(rest.rested().await, end);
+        assert_eq!(end.elapsed(), REST);
+        assert!(tokio::time::timeout(REST * 10, rest.rested()).await.is_err(), "once");
+    }
 }
 
 #[cfg(test)]

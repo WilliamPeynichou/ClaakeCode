@@ -122,6 +122,10 @@ export const settings: typeof en = {
     label: "Détails RLM",
     help: "Affiche dans les chats RLM les cellules Python, les tokens et le coût du tour, et la note de confiance dépliée. Désactivé, le chat ne garde que l'essentiel ; une cellule en échec reste visible. Les mesures sont enregistrées dans les deux cas.",
   },
+  restCompaction: {
+    label: "Compacter pendant les pauses",
+    help: "Quand un chat RLM dépasse 300 000 tokens et reste calme deux minutes après une réponse, Claake le résume. Plus long, l'historique coûte plus de quota à chaque étape et rend le modèle moins fiable. En plein travail, rien ne change avant 900 000. Désactivé, le résumé attend 900 000 ou le bouton Compact.",
+  },
   gameLayer: {
     label: "Couche jeu",
     help: "Affiche une note après un tour vérifié (comparé à la médiane de tes tours vérifiés précédents de même taille) et la répartition des notes dans Performance. La vérification et les notes enregistrées ne dépendent pas de ce réglage.",

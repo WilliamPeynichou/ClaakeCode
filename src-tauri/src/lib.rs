@@ -699,6 +699,8 @@ pub fn run() {
             rlm::set_sandbox_enabled,
             rlm::get_learning_enabled,
             rlm::set_learning_enabled,
+            rlm::get_compacts_at_rest,
+            rlm::set_compacts_at_rest,
             rlm::get_conversation_learning,
             rlm::set_conversation_learning,
             companion_window::companion_get_position,

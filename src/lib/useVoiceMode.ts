@@ -71,6 +71,8 @@ type Options = {
   composerText: () => string;
   /** Shows the live transcript in the composer ("" once the message is sent). */
   onDraft: (text: string) => void;
+  /** Whether the turn that has just ended was a compaction: there is nothing to announce. */
+  onlyCompacted?: () => boolean;
   /**
    * A conversation: what the running turn already said aloud, in order, read as it comes. Without it, the report
    * is read once the turn is over.
@@ -686,7 +688,7 @@ export function useVoiceMode(opts: Options) {
   useEffect(() => {
     const was = wasBusyRef.current;
     wasBusyRef.current = opts.isBusy;
-    if (!was || opts.isBusy) return;
+    if (!was || opts.isBusy || optsRef.current.onlyCompacted?.()) return;
     const res = resourcesRef.current;
     if (!res || phaseRef.current === "off" || phaseRef.current === "starting") return;
     const text = optsRef.current.lastAssistantText();

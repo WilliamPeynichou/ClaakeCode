@@ -3152,6 +3152,7 @@ export function ChatPane({
       pendingCaretRef.current = draft.length;
       setText(draft);
     },
+    onlyCompacted: () => view.blocks.at(-1)?.kind === "compaction-marker",
   });
   voiceActiveRef.current = voice.active;
 

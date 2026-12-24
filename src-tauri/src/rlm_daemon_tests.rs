@@ -152,6 +152,7 @@ async fn a_provider_change_restarts_without_the_lock_and_drops_old_sessions() {
             id: "s1".into(),
             selection: None,
             compacts_at: None,
+            sent_at: None,
         },
     );
     let restart = tokio::spawn({

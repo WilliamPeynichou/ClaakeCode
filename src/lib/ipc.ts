@@ -272,6 +272,13 @@ export const api = {
   setLearningEnabled(enabled: boolean) {
     return invoke<void>("set_learning_enabled", { enabled });
   },
+  /** Whether a large RLM chat is compacted when it is at rest. */
+  getCompactsAtRest() {
+    return invoke<boolean>("get_compacts_at_rest");
+  },
+  setCompactsAtRest(enabled: boolean) {
+    return invoke<void>("set_compacts_at_rest", { enabled });
+  },
   getConversationLearning(conversationId: string) {
     return invoke<boolean>("get_conversation_learning", { conversationId });
   },

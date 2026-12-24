@@ -1658,6 +1658,25 @@ pub(super) fn keep_quiet(conversation_id: &str, quiet: Quiet) {
     QUIET.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).push((conversation_id.to_string(), quiet));
 }
 
+/// While it lives, the phones are not told that this conversation ended a turn: nobody asked for it.
+pub(super) struct QuietEnd(String);
+
+impl QuietEnd {
+    pub(super) fn of(conversation_id: &str) -> Self {
+        keep_quiet(conversation_id, Quiet::AtTheEnd);
+        Self(conversation_id.to_string())
+    }
+}
+
+impl Drop for QuietEnd {
+    fn drop(&mut self) {
+        let mut quiet = QUIET.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        if let Some(at) = quiet.iter().rposition(|(id, kind)| *id == self.0 && *kind == Quiet::AtTheEnd) {
+            quiet.remove(at);
+        }
+    }
+}
+
 fn is_quiet(conversation_id: &str, event: &AgentEvent) -> bool {
     let ends = matches!(event, AgentEvent::TurnFinished { .. });
     let quiet = QUIET.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
@@ -2437,6 +2456,11 @@ mod tests {
         assert_eq!(quiet("look"), (true, true));
         assert_eq!(quiet("reminder"), (true, false));
         assert_eq!(quiet("other"), (false, false));
+        {
+            let _quiet = QuietEnd::of("compacted");
+            assert_eq!(quiet("compacted"), (true, false));
+        }
+        assert_eq!(quiet("compacted"), (false, false), "the next answer is told again");
         assert_eq!(push_body(&ended, true), Some("Claaky a terminé."));
         assert_eq!(push_body(&ended, false), Some("L'agent a terminé."));
     }

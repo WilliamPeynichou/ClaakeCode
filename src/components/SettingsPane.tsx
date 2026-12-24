@@ -3534,6 +3534,29 @@ function RlmDetailsToggle() {
   );
 }
 
+function RestCompactionToggle() {
+  const t = useT();
+  const [enabled, setEnabled] = useState<boolean | null>(null);
+  useEffect(() => void api.getCompactsAtRest().then(setEnabled, console.error), []);
+  if (enabled === null) return null;
+  const change = (next: boolean) => {
+    setEnabled(next);
+    api.setCompactsAtRest(next).catch((err) => {
+      console.error(err);
+      setEnabled(!next);
+    });
+  };
+  return (
+    <section className="settings-pane__tool-group">
+      <label>
+        <input type="checkbox" checked={enabled} onChange={(e) => change(e.target.checked)} />{" "}
+        {t.settings.restCompaction.label}
+      </label>
+      <p className="settings-pane__subtitle">{t.settings.restCompaction.help}</p>
+    </section>
+  );
+}
+
 /** Grade badge and grade distribution; the verify command and the stored grades do not depend on it. */
 function GameLayerToggle() {
   const t = useT();
@@ -3678,6 +3701,7 @@ function ToolsSection({
           <SandboxToggle />
           <VerifyCommandField workspacePath={workspacePath} />
           <RlmDetailsToggle />
+          <RestCompactionToggle />
           <GameLayerToggle />
           <section className="settings-pane__tool-group">
             <div className="settings-pane__tool-group-head">
