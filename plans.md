@@ -56,6 +56,11 @@ ouverts dans Word et Excel, connexion d'une application, automatisation à l'heu
 Taff utilisable par quelqu'un qui ne code pas : premier lancement guidé, exemples par métier, PowerPoint, modification des fichiers
 existants sans casser la mise en page, retour à une version d'avant, Python livré avec l'app. Et la mesure RLM contre classique :
 huit longues tâches, comparaison par paires, arrêt sur la jauge de cinq heures. Détail dans `.github/release-notes/v0.8.0.md`.
+Ajouté à sa demande : Party dans Taff, couleurs et formes de Claake Code, petits personnages. Publiée le 24 décembre 2026.
+
+Trouvé par l'essai de la vraie app (`tests/app/`) : les outils de documents, de recherche et de rappels n'arrivaient pas à l'IA en
+0.7.5 et 0.7.6. À faire ensuite : garder les cartes de fichiers sous chaque réponse passée, chemins `\\?\` de Windows pour
+`git worktree` (Factory, tickets, Party), palette du téléphone, compagnon Claaky au premier lancement de Taff.
 
 Reportés après la 0.8.0 (choix de William) : la mesure elle-même, les corrections qu'elle montrera et sa page publique, puis les
 cinq essais avec des personnes qui ne codent pas (`docs/essai-taff.md`). Reportés jusqu'à son Mac M5 : signature Apple et Windows,
