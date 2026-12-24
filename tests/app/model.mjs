@@ -63,7 +63,8 @@ export function startModel(port, plans) {
         delta: answer.tool ? { type: "input_json_delta", partial_json: JSON.stringify(answer.input) } : { type: "text_delta", text: answer.text },
       });
       send("content_block_stop", { index: 0 });
-      send("message_delta", { delta: { stop_reason }, usage: { output_tokens: usage.output_tokens } });
+      // The last event repeats the whole usage, as the real service does: the RLM engine reads it there.
+      send("message_delta", { delta: { stop_reason }, usage: message.usage });
       send("message_stop");
       response.end();
     });
