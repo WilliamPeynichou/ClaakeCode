@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { CatalogModel } from "./models";
+import type { LocalAiModel, LocalAiState, LocalAiSuggestion } from "./localAi";
 import type { GradeCounts } from "./turnGrade";
 import type { ReasoningSetting } from "./autoTune";
 import type {
@@ -1070,6 +1071,36 @@ export const api = {
     return invoke<OpenRouterModel[]>("remove_openrouter_model", {
       input: { id },
     });
+  },
+  localAi() {
+    return invoke<LocalAiState>("local_ai");
+  },
+  localAiModels() {
+    return invoke<LocalAiModel[]>("local_ai_models");
+  },
+  localAiSuggestions() {
+    return invoke<LocalAiSuggestion[]>("local_ai_suggestions");
+  },
+  openOllama() {
+    return invoke<void>("local_ai_open_ollama");
+  },
+  addLocalModel(name: string) {
+    return invoke<void>("local_ai_add", { name });
+  },
+  stopLocalDownload() {
+    return invoke<void>("local_ai_stop_download");
+  },
+  useLocalModel(name: string, context?: number) {
+    return invoke<void>("local_ai_use", { name, context });
+  },
+  stopUsingLocalModel(name: string) {
+    return invoke<void>("local_ai_stop_using", { name });
+  },
+  deleteLocalModel(name: string) {
+    return invoke<void>("local_ai_delete", { name });
+  },
+  measureLocalModel(name: string) {
+    return invoke<void>("local_ai_measure", { name });
   },
   probeMcpTools() {
     return invoke<McpServerProbe[]>("probe_mcp_tools");

@@ -12,4 +12,7 @@ pub use client::{
     fetch_model_catalog, validate_api_key, OpenRouterCatalogModel, OpenRouterConfig,
     OpenRouterProvider,
 };
+/// The chat format itself, for the servers that share it.
+pub use client::{plain_chat_request, read_http_error, rough_token_estimate};
+pub use stream::map_stream;
 pub use model_info::{capabilities_from_catalog_model, capabilities_from_parts, PROVIDER_ID};

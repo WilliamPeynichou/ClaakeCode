@@ -31,6 +31,7 @@ export const settings: typeof en = {
   nav: {
     about: "À propos",
     providers: "Fournisseurs",
+    localAi: "IA locale",
     tools: "Outils",
     database: "Base de données",
     prod: "Prod",

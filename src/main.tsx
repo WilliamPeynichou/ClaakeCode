@@ -10,7 +10,8 @@ import "./styles/party.css";
 import "./lib/customIcons";
 import { api } from "./lib/ipc";
 import { listen } from "@tauri-apps/api/event";
-import { startModelCatalogSync, type CatalogModel } from "./lib/models";
+import { applyLocalModels, applyModelCatalog, followBackend, type CatalogModel } from "./lib/models";
+import type { LocalAiModel } from "./lib/localAi";
 import { bootstrapTheme } from "./lib/theme";
 import { bootstrapLanguage, messages } from "./lib/i18n";
 
@@ -84,12 +85,15 @@ if (isCompanion) {
 // Model catalog: render immediately; the backend downloads models.json once per launch
 // in the background and emits `model-catalog-updated` (components re-render via
 // useModelCatalogVersion). Local read first so the cached catalog is used from frame one.
-void startModelCatalogSync(
+void followBackend<{ models: CatalogModel[] }>(
   () => api.listModelCatalog(),
-  (onUpdate) =>
-    listen<{ models: CatalogModel[] }>("model-catalog-updated", (event) =>
-      onUpdate(event.payload.models),
-    ),
+  (onUpdate) => listen<{ models: CatalogModel[] }>("model-catalog-updated", (event) => onUpdate(event.payload)),
+  (catalog) => applyModelCatalog(catalog.models),
+);
+void followBackend<LocalAiModel[]>(
+  () => api.localAiModels(),
+  (onUpdate) => listen<LocalAiModel[]>("local-ai-changed", (event) => onUpdate(event.payload)),
+  applyLocalModels,
 );
 
 void bootstrapLanguage().finally(() => {

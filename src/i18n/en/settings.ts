@@ -30,6 +30,7 @@ export const settings = {
   nav: {
     about: "About",
     providers: "Providers",
+    localAi: "Local AI",
     tools: "Tools",
     database: "Database",
     prod: "Prod",

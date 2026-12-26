@@ -1,0 +1,23 @@
+[package]
+name = "claakecode-ollama"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Models that run on this computer, through Ollama"
+
+[dependencies]
+claakecode-core = { workspace = true }
+claakecode-openrouter = { workspace = true }
+
+async-trait = { workspace = true }
+futures = { workspace = true }
+reqwest = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sysinfo = { version = "0.40", default-features = false, features = ["system", "disk"] }
+thiserror = { workspace = true }
+tokio = { workspace = true }
+
+[lints]
+workspace = true

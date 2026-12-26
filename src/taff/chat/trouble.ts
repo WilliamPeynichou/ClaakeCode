@@ -1,9 +1,12 @@
+import { localTroubleOf } from "../../lib/localAi";
 import type { CHAT_TEXT } from "./text";
 
 export type Trouble = keyof typeof CHAT_TEXT.fr.troubles;
 
 /** What went wrong, in the words of the user. The errors of the backend name their kind (`AppError`). */
 export function troubleOf(message: string): Trouble {
+  const local = localTroubleOf(message);
+  if (local) return local;
   if (/auth error:|missing credentials|login expired/i.test(message)) return "account";
   if (/rate limited:/i.test(message)) return "limit";
   if (/context window exceeded/i.test(message)) return "long";

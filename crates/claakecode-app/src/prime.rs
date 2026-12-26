@@ -646,7 +646,7 @@ fn declaration_json(model: &ModelDeclaration) -> Value {
         // xhigh/max must be mapped explicitly or Prime treats them as unsupported.
         value["thinkingLevelMap"] = json!({
             "minimal": "low", "low": "low", "medium": "medium", "high": "high",
-            "xhigh": "xhigh", "max": model.max_effort,
+            "xhigh": if model.max_effort == "high" { "high" } else { "xhigh" }, "max": model.max_effort,
         });
     }
     value
@@ -656,20 +656,63 @@ fn declaration_json(model: &ModelDeclaration) -> Value {
 /// chats and Prime's remembered default model may rely on them). Unreadable content is replaced.
 /// Prime rebuilds its registry on every model resolution, so a running daemon picks it up.
 pub fn declare_model(agent_dir: &std::path::Path, model: &ModelDeclaration) -> Result<()> {
+    edit_models_file(agent_dir, |providers| {
+        let provider = &mut providers[model.provider.as_str()];
+        if !provider["models"].is_array() {
+            provider["models"] = json!([]);
+        }
+        let list = provider["models"].as_array_mut().expect("models is an array");
+        list.retain(|entry| entry["id"] != model.id.as_str());
+        list.push(declaration_json(model));
+    })
+}
+
+/// The models of this computer. Prime talks to Ollama directly, at `address`; it takes this file as
+/// it is, so a running daemon needs no restart. The whole list is replaced, to follow the changes
+/// made in the settings.
+pub fn declare_local_models(agent_dir: &std::path::Path, address: &str, models: &[claakecode_ollama::UsedModel]) -> Result<()> {
+    let list = models.iter().map(|used| {
+        declaration_json(&ModelDeclaration {
+            provider: claakecode_ollama::PROVIDER_ID.into(),
+            id: claakecode_ollama::prepared_name(&used.model.name),
+            name: used.model.name.clone(),
+            reasoning: used.model.supports_thinking,
+            max_effort: "high".into(),
+            images: used.model.supports_images,
+            context_window: u64::from(used.context_window),
+            max_tokens: u64::from(used.max_output()),
+        })
+    });
+    let provider = json!({
+        "baseUrl": format!("{address}/v1"),
+        "api": "openai-completions",
+        // Prime wants a key for every provider; Ollama ignores it.
+        "apiKey": "local",
+        "compat": { "supportsStore": false, "supportsDeveloperRole": false, "maxTokensField": "max_tokens" },
+        "models": list.collect::<Vec<_>>(),
+    });
+    edit_models_file(agent_dir, |providers| {
+        if models.is_empty() {
+            providers.as_object_mut().expect("providers is an object").remove(claakecode_ollama::PROVIDER_ID);
+        } else {
+            providers[claakecode_ollama::PROVIDER_ID] = provider;
+        }
+    })
+}
+
+/// Applies `edit` to the providers of Prime's `models.json`; the file is only written when it changes.
+fn edit_models_file(agent_dir: &std::path::Path, edit: impl FnOnce(&mut Value)) -> Result<()> {
     std::fs::create_dir_all(agent_dir).context("create RLM agent dir")?;
     let target = agent_dir.join("models.json");
-    let mut document = std::fs::read(&target)
+    let current = std::fs::read(&target)
         .ok()
         .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
-        .filter(|doc| doc["providers"].is_object())
-        .unwrap_or_else(|| json!({"providers": {}}));
-    let provider = &mut document["providers"][model.provider.as_str()];
-    if !provider["models"].is_array() {
-        provider["models"] = json!([]);
+        .filter(|doc| doc["providers"].is_object());
+    let mut document = current.clone().unwrap_or_else(|| json!({"providers": {}}));
+    edit(&mut document["providers"]);
+    if current.as_ref() == Some(&document) {
+        return Ok(());
     }
-    let list = provider["models"].as_array_mut().expect("models is an array");
-    list.retain(|entry| entry["id"] != model.id.as_str());
-    list.push(declaration_json(model));
     let temp = agent_dir.join(".models.json.tmp");
     std::fs::write(&temp, serde_json::to_vec_pretty(&document)?).context("write RLM models file")?;
     std::fs::rename(&temp, &target).context("install RLM models file")?;
@@ -2294,6 +2337,38 @@ mod tests {
         let devstral = &doc["providers"]["mistral"]["models"][0];
         assert_eq!(devstral["reasoning"], false);
         assert!(devstral.get("thinkingLevelMap").is_none());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn models_file_follows_the_local_models_and_keeps_the_others() {
+        let dir = std::env::temp_dir().join(format!("cc-prime-local-{}", uuid::Uuid::new_v4()));
+        let path = dir.join("models.json");
+        let read = || serde_json::from_slice::<Value>(&std::fs::read(&path).unwrap()).unwrap();
+        let mut used = claakecode_ollama::UsedModel {
+            model: claakecode_ollama::LocalModel {
+                name: "qwen3.5:9b".into(), size_bytes: 1, parameters: None, max_context: 262_144, token_bytes: 1,
+                supports_tools: true, supports_images: false, supports_thinking: true,
+            },
+            context_window: 65_536,
+            measure: None,
+        };
+        declare_model(&dir, &declaration("mistral", "devstral-2", false)).unwrap();
+        declare_local_models(&dir, "http://127.0.0.1:11434", std::slice::from_ref(&used)).unwrap();
+        let ollama = &read()["providers"]["ollama"];
+        assert_eq!(ollama["baseUrl"], "http://127.0.0.1:11434/v1");
+        let model = &ollama["models"][0];
+        assert_eq!((&model["id"], &model["contextWindow"], &model["maxTokens"]), (&json!("claake/qwen3.5:9b"), &json!(65_536), &json!(8_192)));
+        // Ollama refuses the levels above `high`.
+        assert_eq!(model["thinkingLevelMap"]["max"], "high");
+        assert_eq!(model["thinkingLevelMap"]["xhigh"], "high");
+
+        used.context_window = 131_072;
+        declare_local_models(&dir, "http://127.0.0.1:11434", std::slice::from_ref(&used)).unwrap();
+        assert_eq!(read()["providers"]["ollama"]["models"][0]["contextWindow"], 131_072);
+        declare_local_models(&dir, "http://127.0.0.1:11434", &[]).unwrap();
+        assert!(read()["providers"].get("ollama").is_none());
+        assert_eq!(read()["providers"]["mistral"]["models"][0]["id"], "devstral-2");
         let _ = std::fs::remove_dir_all(dir);
     }
 

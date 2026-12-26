@@ -41,6 +41,7 @@ import { UsageSection } from "./UsageSection";
 import { RemotePanel } from "./RemotePanel";
 import { FactorySection } from "./FactorySection";
 import { PartySection } from "./PartySection";
+import { LocalAiSettingsSection } from "./LocalAiSettingsSection";
 import { VoiceSettingsSection } from "./VoiceSettingsSection";
 import {
   EMPTY_PROD_SETTINGS,
@@ -155,7 +156,8 @@ type Section =
   | "party"
   | "remote"
   | "claaky"
-  | "voice";
+  | "voice"
+  | "localAi";
 
 /** The few settings shown in Claake Taff, with its own words. */
 export type SimpleSettings = {
@@ -2047,6 +2049,7 @@ export function SettingsPane({ workspacePath, simple }: Props) {
   const all: { id: Section; icon: string | null; label: string; count?: number | string; title?: string }[] = [
     { id: "about", icon: "solar:info-circle-linear", label: nav.about },
     { id: "providers", icon: "solar:cloud-check-linear", label: nav.providers, count: configuredProviders.length },
+    { id: "localAi", icon: "solar:cpu-linear", label: nav.localAi },
     { id: "tools", icon: null, label: nav.tools, count: toolSettings?.tools.length ?? "·" },
     {
       id: "database",
@@ -2305,6 +2308,8 @@ export function SettingsPane({ workspacePath, simple }: Props) {
           <SupportSection account={account} />
         ) : section === "claaky" ? (
           <ClaakySettingsSection />
+        ) : section === "localAi" ? (
+          <LocalAiSettingsSection simple={Boolean(simple)} />
         ) : section === "voice" ? (
           <VoiceSettingsSection />
         ) : (

@@ -150,7 +150,7 @@ impl Provider for OpenRouterProvider {
             return Err(read_http_error(response).await);
         }
 
-        Ok(map_stream(response.bytes_stream(), request.model.name))
+        Ok(map_stream(response.bytes_stream(), request.model.name, PROVIDER_ID))
     }
 }
 
@@ -167,10 +167,37 @@ fn build_chat_request<'a>(
         max_tokens: Some(request.output_token_budget(caps)),
         temperature: request.temperature,
         reasoning: reasoning_config(caps.supports_thinking, request.effective_effort()),
+        reasoning_effort: None,
         stream: true,
         stream_options: Some(wire::StreamOptions {
             include_usage: true,
         }),
+    })
+}
+
+/// The same chat, for another server that speaks this format: `model` is its name there, and
+/// nothing that only OpenRouter knows is sent.
+pub fn plain_chat_request<'a>(
+    request: &'a ProviderRequest,
+    caps: &ModelCapabilities,
+    model: &'a str,
+) -> Result<impl Serialize + 'a> {
+    Ok(wire::ChatCompletionsRequest {
+        model,
+        cache_control: None,
+        messages: to_wire_messages(request, caps.supports_images, CacheMode::None)?,
+        tools: request.tools.iter().map(to_wire_tool).collect(),
+        max_tokens: Some(request.output_token_budget(caps)),
+        temperature: request.temperature,
+        reasoning: None,
+        reasoning_effort: caps.supports_thinking.then(|| match request.effective_effort().unwrap_or(Effort::Medium) {
+            Effort::None => "none",
+            Effort::Low => "low",
+            Effort::Medium => "medium",
+            Effort::High | Effort::Xhigh | Effort::Max => "high",
+        }),
+        stream: true,
+        stream_options: Some(wire::StreamOptions { include_usage: true }),
     })
 }
 
@@ -597,7 +624,7 @@ fn part_meta(part: &Part) -> Option<&Value> {
     }
 }
 
-fn rough_token_estimate(request: &ProviderRequest) -> u32 {
+pub fn rough_token_estimate(request: &ProviderRequest) -> u32 {
     let mut chars: usize = 0;
     if let Some(system) = &request.system_prompt {
         chars += system.chars().count();
@@ -839,7 +866,7 @@ fn request_with_headers(
         .header("X-OpenRouter-Title", app_title)
 }
 
-async fn read_http_error(response: reqwest::Response) -> AppError {
+pub async fn read_http_error(response: reqwest::Response) -> AppError {
     let status = response.status();
     let body = response.text().await.unwrap_or_default();
     let parsed: std::result::Result<wire::ApiErrorEnvelope, _> = serde_json::from_str(&body);

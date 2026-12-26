@@ -1,8 +1,8 @@
 /** The settings that matter without programming. The others are in Claake Code. */
 export const SETTINGS_TEXT = {
   fr: {
-    labels: { providers: "Abonnement", usage: "Consommation", remote: "Téléphone", support: "Un problème ?", about: "À propos" },
-    about: "Claaky travaille sur ton ordinateur, et tes documents y restent. Ce qu'il lit pour te répondre passe par ton abonnement d'IA.",
+    labels: { providers: "Abonnement", localAi: "IA locale", usage: "Consommation", remote: "Téléphone", support: "Un problème ?", about: "À propos" },
+    about: "Claaky travaille sur ton ordinateur, et tes documents y restent. Ce qu'il lit pour te répondre passe par ton abonnement d'IA, sauf avec un modèle installé sur cet ordinateur.",
     providers: {
       title: "Ton abonnement",
       subtitle: "Claaky a besoin d'un abonnement d'IA. Connecte celui que tu as déjà : un seul suffit.",
@@ -20,8 +20,8 @@ export const SETTINGS_TEXT = {
     refresh: "Actualiser",
   },
   en: {
-    labels: { providers: "Subscription", usage: "Usage", remote: "Phone", support: "A problem?", about: "About" },
-    about: "Claaky works on your computer, and your documents stay there. What it reads to answer you goes through your AI subscription.",
+    labels: { providers: "Subscription", localAi: "Local AI", usage: "Usage", remote: "Phone", support: "A problem?", about: "About" },
+    about: "Claaky works on your computer, and your documents stay there. What it reads to answer you goes through your AI subscription, except with a model installed on this computer.",
     providers: {
       title: "Your subscription",
       subtitle: "Claaky needs an AI subscription. Connect the one you already have: one is enough.",

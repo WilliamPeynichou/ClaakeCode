@@ -11,7 +11,7 @@ export function TroubleCard({ message, onOpenSettings }: { message: string; onOp
   return (
     <div className="taff-trouble" role="alert">
       <p>{t.troubles[trouble]}</p>
-      {trouble === "account" && <button type="button" className="taff-btn" onClick={onOpenSettings}>{t.openSettings}</button>}
+      {["account", "stopped", "memory", "model"].includes(trouble) && <button type="button" className="taff-btn" onClick={onOpenSettings}>{t.openSettings}</button>}
     </div>
   );
 }

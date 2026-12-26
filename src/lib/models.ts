@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { parseModelAnnouncements, updateModelAnnouncements } from "./modelAnnouncements";
+import type { LocalAiModel } from "./localAi";
 import type {
   AgentMode,
   MistralModel,
@@ -11,7 +12,7 @@ import type {
 
 export type ModelId = string;
 export const GEMINI_API_PROVIDER_ID = "gemini-api";
-export type ProviderId = "anthropic" | "openai" | "google" | typeof GEMINI_API_PROVIDER_ID | "xai" | "kimi" | "mistral" | "openrouter";
+export type ProviderId = "anthropic" | "openai" | "google" | typeof GEMINI_API_PROVIDER_ID | "xai" | "kimi" | "mistral" | "openrouter" | "ollama";
 export type ModeModelSelection = {
   model: ModelId;
   thinking: ThinkingLevel;
@@ -96,6 +97,11 @@ export const PROVIDERS: {
     value: "openrouter",
     label: "OpenRouter",
     icon: "simple-icons:openrouter",
+  },
+  {
+    value: "ollama",
+    label: "Ollama",
+    icon: "simple-icons:ollama",
   },
 ];
 
@@ -505,33 +511,52 @@ export function applyModelCatalog(catalog: readonly CatalogModel[] | null | unde
       // Restricted/full browser storage must not prevent the catalog from loading.
     }
   }
+  announceModels();
+}
+
+function announceModels(): void {
   catalogVersion += 1;
   for (const listener of catalogListeners) listener();
 }
 
+let localEntries: ModelEntry[] = [];
+
+/** Models of this computer that the user chose for Claake. Thinking is off at first: it makes a slow model slower. */
+export function applyLocalModels(models: readonly LocalAiModel[]): void {
+  localEntries = models.map((model) => ({
+    value: modelId("ollama", model.name),
+    provider: "ollama",
+    label: model.name.replace(/:latest$/, ""),
+    thinking: model.supportsThinking ? ["off", "low", "medium", "high"] : ["off"],
+    defaultThinking: "off",
+  }));
+  announceModels();
+}
+
 /**
- * Keep MODELS in sync with the backend without blocking startup: subscribe to updates FIRST,
+ * Keep a list in sync with the backend without blocking startup: subscribe to updates FIRST,
  * then read the local state, and drop that read if an update already arrived (it is newer).
- * Never throws: on any failure the built-in list stays.
+ * Never throws: on any failure the list stays as it is.
  */
-export async function startModelCatalogSync(
-  readLocal: () => Promise<{ models: CatalogModel[] }>,
-  subscribe: (onUpdate: (models: CatalogModel[]) => void) => Promise<unknown>,
+export async function followBackend<T>(
+  read: () => Promise<T>,
+  subscribe: (onUpdate: (value: T) => void) => Promise<unknown>,
+  apply: (value: T) => void,
 ): Promise<void> {
   let updated = false;
   try {
-    await subscribe((models) => {
+    await subscribe((value) => {
       updated = true;
-      applyModelCatalog(models);
+      apply(value);
     });
   } catch {
-    // No live updates: the local read below still gives the cached catalog.
+    // No live updates: the read below still gives the current list.
   }
   try {
-    const local = await readLocal();
-    if (!updated) applyModelCatalog(local.models);
+    const value = await read();
+    if (!updated) apply(value);
   } catch {
-    // Built-in list stays.
+    // The list stays as it is.
   }
 }
 
@@ -581,7 +606,7 @@ export function modelsWithMistralAndOpenRouter(
     mistralModels.length > 0 ? mistralModelEntries(mistralModels) : MISTRAL_FALLBACK_MODELS;
   // Replace MODELS' mistral entries with dynamic ones
   const base = MODELS.filter((m) => m.provider !== "mistral");
-  return [...base, ...mistralEntries, ...openRouterModelEntries(openRouterModels)];
+  return [...base, ...mistralEntries, ...openRouterModelEntries(openRouterModels), ...localEntries];
 }
 
 export function availableModelsForProviders(
@@ -600,6 +625,7 @@ export function availableModelsForProviders(
     ),
     ...(configured.has("mistral") ? mistralEntries : []),
     ...(configured.has("openrouter") ? openRouterModelEntries(openRouterModels) : []),
+    ...(configured.has("ollama") ? localEntries : []),
   ];
 }
 

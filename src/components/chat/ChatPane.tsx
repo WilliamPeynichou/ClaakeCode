@@ -63,6 +63,7 @@ import {
   type ModeModelSelections,
   type ModelId,
 } from "../../lib/models";
+import { localTroubleOf } from "../../lib/localAi";
 import type {
   AgentMode,
   AttachmentInput,
@@ -3283,6 +3284,7 @@ export function ChatPane({
     activeSubAgentId !== null ? subAgentViews.get(activeSubAgentId) ?? null : null;
   const viewingSubAgent = activeSubAgent !== null;
   const displayView = activeSubAgent?.view ?? view;
+  const localTrouble = displayView.lastError ? localTroubleOf(displayView.lastError) : null;
   const showRewindChangesPreview =
     !!rewriteState &&
     rewindFileChanges.length > 0 &&
@@ -3643,7 +3645,7 @@ export function ChatPane({
               data-error="true"
               style={{ margin: 0 }}
             >
-              {displayView.lastError}
+              {localTrouble ? t.sections.localAi.troubles[localTrouble] : displayView.lastError}
             </div>
           )}
         </div>

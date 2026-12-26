@@ -1,6 +1,6 @@
 import { surfaceOf } from '@e2e-dev/web';
 import { engine } from '../engine';
-import { installTauriMock } from '../tauriMock';
+import { installTauriMock, type SeedLocalAi } from '../tauriMock';
 
 export type TaffMockOptions = {
   /** Mode of the window at start. Default: Taff. */
@@ -13,6 +13,8 @@ export type TaffMockOptions = {
   conversations?: { title: string; minutesAgo: number }[];
   /** Tool names the fake agent runs before it answers. */
   tools?: string[];
+  /** Models on this computer. */
+  localAi?: SeedLocalAi;
 };
 
 /**
@@ -183,7 +185,7 @@ export async function openTaff(app: { open: (path: string) => Promise<unknown> }
   await app.open('/');
   const page = surfaceOf(engine)!.page();
   await page.addInitScript({
-    content: `var __name = (f) => f; (${installTauriMock.toString()})({}); (${installTaffMock.toString()})(${JSON.stringify(options)});
+    content: `var __name = (f) => f; (${installTauriMock.toString()})(${JSON.stringify({ localAi: options.localAi })}); (${installTaffMock.toString()})(${JSON.stringify(options)});
       ${options.newcomer
         ? "localStorage.removeItem('claakecode.lastWorkspace');"
         : `if (localStorage.getItem('claake.mode') === null) localStorage.setItem('claake.mode', '${options.mode ?? 'taff'}');

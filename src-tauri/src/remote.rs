@@ -983,7 +983,7 @@ impl RemoteRuntime {
                 Ok(serde_json::to_value(conversation)?)
             }
             RemotePhoneCommand::ListModels => {
-                let providers = providers::list_configured_model_providers(state)
+                let providers = providers::list_configured_model_providers(state.clone())
                     .map_err(|err| anyhow::anyhow!(err))?;
                 let openrouter_models = if providers.iter().any(|p| p == "openrouter") {
                     providers::list_openrouter_models(app.state::<DesktopState>())
@@ -991,10 +991,14 @@ impl RemoteRuntime {
                 } else {
                     Vec::new()
                 };
+                let mut catalog = serde_json::to_value(claakecode_core::catalog::current().models)?;
+                if let Some(models) = catalog.as_array_mut() {
+                    models.extend(local_ai::phone_entries(&state.store));
+                }
                 Ok(json!({
                     "providers": providers,
                     "openrouterModels": openrouter_models,
-                    "modelCatalog": claakecode_core::catalog::current().models,
+                    "modelCatalog": catalog,
                 }))
             }
             RemotePhoneCommand::SetConversationModel {

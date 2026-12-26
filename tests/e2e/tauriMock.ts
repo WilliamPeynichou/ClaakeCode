@@ -41,6 +41,17 @@ export type MockOptions = {
   benchVerdict?: "better" | "worse" | "noConclusion" | "noCompaction" | "incomplete";
   /** Party state at start; inactive on "github.com/acme/app" with no invites or friends by default. */
   party?: SeedParty;
+  /** Models on this computer. Ollama is not installed by default. */
+  localAi?: SeedLocalAi;
+};
+
+export type SeedLocalAi = {
+  ollama?: "missing" | "stopped" | "running";
+  /** Installed models; `context` is set for those already used in Claake. */
+  models?: Array<{ name: string; gb: number; tools?: boolean; context?: number }>;
+  suggestions?: Array<{ name: string; label: string; downloadBytes: number; memoryBytes: number; uses: string[] }>;
+  /** Tokens read and written per second, as the test of a model finds them. */
+  speed?: [number, number];
 };
 
 export type SeedParty = {
@@ -254,13 +265,57 @@ export function installTauriMock(options: MockOptions) {
   const agentEvent = (conversationId: string, event: Record<string, unknown>) =>
     emit("agent-event", { workspaceId: WS, conversationId, sequence: ++sequence, event });
 
+  const GIB = 2 ** 30;
+  let ollama = options.localAi?.ollama ?? "missing";
+  let download: { name: string; received: number; total: number } | null = null;
+  let endDownload: ((stopped: boolean) => void) | null = null;
+  const localModels: any[] = (options.localAi?.models ?? []).map(({ name, gb, tools = true, context }) => ({
+    name, sizeBytes: gb * 1e9, parameters: "8.9B", maxContext: 262_144, tokenBytes: 139_264, supportsTools: tools, supportsImages: false,
+    supportsThinking: false, fitsClaake: tools, contextWindow: context ?? null, measure: null,
+    contexts: [16_384, 32_768, 65_536, 131_072].map((tokens) => ({ tokens, memoryBytes: gb * 1.1e9 + tokens * 139_264 })),
+  }));
+  const usedLocalModels = () => localModels.filter((m) => m.contextWindow !== null);
+  const localModel = (name: string) => localModels.find((m) => m.name === name);
+  const localAiChanged = () => emit("local-ai-changed", usedLocalModels());
+
   const handlers: Record<string, (args: any) => unknown> = {
+    local_ai: () => structuredClone({
+      ollama, version: ollama === "running" ? "0.40.25" : null, room: 11.2 * GIB, models: localModels, download,
+      machine: { chip: "Intel Core i5-1038NG7", memoryBytes: 16 * GIB, graphics: null, freeDiskBytes: 111e9 },
+    }),
+    local_ai_models: () => structuredClone(usedLocalModels()),
+    local_ai_suggestions: () => options.localAi?.suggestions ?? [],
+    local_ai_open_ollama: () => { ollama = "running"; },
+    local_ai_add: async ({ name }) => {
+      if (name === "nope") throw "Ollama ne connaît pas ce modèle : le nom est à vérifier.";
+      download = { name, received: 3.3e9, total: 6.6e9 };
+      emit("local-ai-progress", download);
+      const stopped = await new Promise<boolean>((resolve) => { endDownload = resolve; });
+      download = null;
+      emit("local-ai-progress", null);
+      if (stopped) return;
+      localModels.unshift({ ...localModels[0], name, sizeBytes: 6.6e9, contextWindow: 32_768, measure: null });
+      localAiChanged();
+    },
+    local_ai_stop_download: () => endDownload?.(true),
+    local_ai_use: ({ name, context }) => {
+      localModel(name).contextWindow = context ?? 32_768;
+      localModel(name).measure = null;
+      localAiChanged();
+    },
+    local_ai_stop_using: ({ name }) => { localModel(name).contextWindow = null; localAiChanged(); },
+    local_ai_delete: ({ name }) => { localModels.splice(localModels.indexOf(localModel(name)), 1); localAiChanged(); },
+    local_ai_measure: ({ name }) => {
+      const [readPerSecond, writePerSecond] = options.localAi?.speed ?? [15, 5];
+      localModel(name).measure = { readPerSecond, writePerSecond, usesTools: true, memoryBytes: 1e10, onGraphics: 0 };
+      localAiChanged();
+    },
     system_language: () => "fr-FR",
     set_ui_language: () => null,
     check_for_update: () => ({ available: false }),
     updater_check: () => ({ available: false }),
     list_active_turns: () => [],
-    list_configured_model_providers: () => ["anthropic"],
+    list_configured_model_providers: () => ["anthropic", ...(usedLocalModels().length ? ["ollama"] : [])],
     list_installed_skills_command: () => [],
     list_skill_repositories_command: () => repos.map(repoView),
     set_skill_repository_enabled_command: ({ input }) => {

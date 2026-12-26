@@ -33,16 +33,13 @@ pub async fn refresh(store: &AppStore) -> bool {
 }
 
 async fn fetch(store: &AppStore) -> anyhow::Result<()> {
-    let body = reqwest::Client::builder()
-        .timeout(Duration::from_secs(3))
-        .build()?
-        .get(CATALOG_URL)
-        .send()
-        .await?
-        .error_for_status()?
-        .text()
-        .await?;
-    apply_body(store, &body)
+    apply_body(store, &download(CATALOG_URL).await?)
+}
+
+/// A small file of the repository, or an error within three seconds.
+pub async fn download(url: &str) -> anyhow::Result<String> {
+    let client = reqwest::Client::builder().timeout(Duration::from_secs(3)).build()?;
+    Ok(client.get(url).send().await?.error_for_status()?.text().await?)
 }
 
 /// Validate, cache and activate. An invalid body changes nothing (previous cache is kept).

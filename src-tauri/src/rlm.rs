@@ -483,6 +483,8 @@ fn prime_provider(provider: &str, credentials: &[(String, prime::PrimeCredential
         "openai" => "openai",
         "openrouter" => "openrouter",
         "mistral" => "mistral",
+        // Runs on this computer: no account, and declared to Prime by `ensure_sidecar`.
+        claakecode_ollama::PROVIDER_ID => return Ok(claakecode_ollama::PROVIDER_ID),
         GEMINI_API_PROVIDER => PRIME_GEMINI_PROVIDER,
         "google" => {
             return Err("RLM chat cannot use the Google login: the RLM engine has no Gemini Code Assist provider".into())
@@ -523,6 +525,11 @@ fn max_effort(prime_provider: &str, model_id: &str) -> &'static str {
     }
 }
 
+/// Name of a model for Prime: a model of this computer goes by the variant that Claake prepared.
+fn prime_model_id(provider: &str, name: &str) -> String {
+    if provider == claakecode_ollama::PROVIDER_ID { claakecode_ollama::prepared_name(name) } else { name.to_string() }
+}
+
 /// Declares a Claake model to Prime from Claake's own capabilities (context, output, thinking,
 /// images), so models newer than Prime's offline catalog run in the RLM chat as in the classic one.
 fn model_declaration(
@@ -560,10 +567,11 @@ async fn apply_model(
 ) -> std::result::Result<u32, String> {
     let provider = prime_provider(&model.provider, credentials)?;
     let refused = |err: anyhow::Error| format!("RLM engine refused model {}/{}: {}", model.provider, model.name, error_to_string(err));
-    let compacts_at = match prime::set_model(socket, session_id, provider, &model.name).await {
+    let declared = [PRIME_GEMINI_PROVIDER, claakecode_ollama::PROVIDER_ID].contains(&provider);
+    let compacts_at = match prime::set_model(socket, session_id, provider, &prime_model_id(provider, &model.name)).await {
         Ok(size) => size,
         // Use only Gemini models with a native catalog entry and validated provider settings.
-        Err(err) if provider != PRIME_GEMINI_PROVIDER && prime::is_model_unavailable(&err) => {
+        Err(err) if !declared && prime::is_model_unavailable(&err) => {
             let declaration = model_declaration(state, model, provider)?;
             let agent_dir = state.store.path().parent().ok_or("no data dir")?.join("prime").join("agent");
             prime::declare_model(&agent_dir, &declaration).map_err(error_to_string)?;
@@ -607,12 +615,17 @@ fn sidecar_dir() -> Option<std::path::PathBuf> {
 /// because Prime only re-reads auth.json for credentials it already knows; sessions reopen via
 /// `sessionPath`. The caller holds the daemon gate (`daemon_gate`), not the runtime lock.
 async fn ensure_sidecar(
-    rlm: &SharedRlm,
-    data_root: &std::path::Path,
+    state: &DesktopState,
     busy: bool,
 ) -> std::result::Result<(std::path::PathBuf, Vec<(String, prime::PrimeCredential)>), String> {
+    let rlm = &state.rlm;
+    let prime_dir = state.store.path().parent().ok_or("no data dir")?.join("prime");
+    std::fs::create_dir_all(&prime_dir).map_err(|err| err.to_string())?;
+    let prime_dir = std::fs::canonicalize(&prime_dir).map_err(|err| err.to_string())?;
+    let agent_dir = prime_dir.join("agent");
+    let local = local_ai::declare_to_rlm(&state.store, &agent_dir)?;
     let (credentials, refresh_failed) = collect_credentials_checked().await;
-    if credentials.is_empty() {
+    if credentials.is_empty() && !local {
         return Err(if refresh_failed.is_empty() {
             "RLM chat needs a signed-in provider: connect Anthropic, OpenAI, OpenRouter, Mistral or Gemini API in Settings"
         } else {
@@ -620,10 +633,6 @@ async fn ensure_sidecar(
         }
         .into());
     }
-    let prime_dir = data_root.join("prime");
-    std::fs::create_dir_all(&prime_dir).map_err(|err| err.to_string())?;
-    let prime_dir = std::fs::canonicalize(&prime_dir).map_err(|err| err.to_string())?;
-    let agent_dir = prime_dir.join("agent");
     // A running daemon keeps the entry of a provider whose refresh failed (`keep_auth_current` merges).
     if refresh_failed.is_empty() || rlm.lock().await.sidecar.is_none() {
         prime::write_auth_file(&agent_dir, &credentials).map_err(error_to_string)?;
@@ -686,6 +695,13 @@ async fn ensure_daemon(
     Ok((socket, true))
 }
 
+/// The next message of each open chat selects its model again: a setting of the model changed.
+pub(super) async fn forget_model_selections(state: &DesktopState) {
+    for session in state.rlm.lock().await.sessions.values_mut() {
+        session.selection = None;
+    }
+}
+
 /// Detaches the daemon, its observers and its sessions from the runtime in one short critical
 /// section, then stops them with the lock released. The caller holds the daemon gate.
 async fn retire_daemon(rlm: &SharedRlm) {
@@ -707,6 +723,7 @@ pub(super) async fn create_bench_rlm_session(
     state: &DesktopState, data_root: &std::path::Path, workspace: &std::path::Path,
     provider_id: &str, model_id: &str, append_system_prompt: &str, compaction: prime::CompactionProfile,
 ) -> std::result::Result<(prime::Sidecar, String), String> {
+    local_ai::ready_for_rlm(&state.store, provider_id, model_id).await?;
     let credentials = collect_credentials().await;
     let provider = prime_provider(provider_id, &credentials)?;
     let private_root = data_root.join("prime");
@@ -715,7 +732,9 @@ pub(super) async fn create_bench_rlm_session(
     let agent_dir = private_root.join("agent");
     prime::write_auth_file(&agent_dir, &credentials).map_err(error_to_string)?;
     let model = ModelInput { provider: provider_id.to_string(), name: model_id.to_string(), use_1m_context: None };
-    if provider != PRIME_GEMINI_PROVIDER {
+    if provider == claakecode_ollama::PROVIDER_ID {
+        local_ai::declare_to_rlm(&state.store, &agent_dir)?;
+    } else if provider != PRIME_GEMINI_PROVIDER {
         let declaration = model_declaration(state, &model, provider)?;
         prime::declare_model(&agent_dir, &declaration).map_err(error_to_string)?;
     }
@@ -726,7 +745,7 @@ pub(super) async fn create_bench_rlm_session(
     let configured = async {
         let (session_id, _) = prime::create_rlm_session_with(&sidecar.socket, workspace,
             "claake-bench", None, append_system_prompt).await.map_err(error_to_string)?;
-        prime::set_model(&sidecar.socket, &session_id, provider, model_id).await.map_err(error_to_string)?;
+        prime::set_model(&sidecar.socket, &session_id, provider, &prime_model_id(provider, model_id)).await.map_err(error_to_string)?;
         Ok::<_, String>(session_id)
     }.await;
     match configured {
@@ -745,10 +764,11 @@ pub(super) async fn factory_prompt(
     let (provider, name) = model.split_once('/').filter(|(p, n)| !p.is_empty() && !n.is_empty())
         .ok_or_else(|| format!("factory model `{model}` must be `provider/model`"))?;
     let model = ModelInput { provider: provider.to_string(), name: name.to_string(), use_1m_context: None };
+    local_ai::ready_for_rlm(&state.store, provider, name).await?;
     let (socket, credentials) = {
         let _gate = daemon_gate(&state.rlm).await;
         let busy = daemon_busy(state).await;
-        let daemon = ensure_sidecar(&state.rlm, state.store.path().parent().ok_or("no data dir")?, busy).await?;
+        let daemon = ensure_sidecar(state, busy).await?;
         state.rlm.lock().await.factory_turns += 1;
         daemon
     };
@@ -840,12 +860,14 @@ async fn open_session(
     if !worktree.is_dir() {
         return Err(format!("RLM worktree is missing: {}", binding.worktree_path));
     }
+    if let Some(model) = model {
+        local_ai::ready_for_rlm(&state.store, &model.provider, &model.name).await?;
+    }
     let selection = (model.map(|model| format!("{}/{}", model.provider, model.name)), thinking);
     let (socket, session_id, credentials, applied) = {
         let _gate = daemon_gate(&state.rlm).await;
         let busy = daemon_busy(state).await;
-        let (socket, credentials) =
-            ensure_sidecar(&state.rlm, state.store.path().parent().ok_or("no data dir")?, busy).await?;
+        let (socket, credentials) = ensure_sidecar(state, busy).await?;
         let known = state.rlm.lock().await.sessions.get(conversation_id).map(|session| session.id.clone());
         let session_id = match known {
             Some(id) => id,

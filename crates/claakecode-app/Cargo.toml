@@ -11,6 +11,7 @@ async-trait = { workspace = true }
 claakecode-factory = { path = "../claakecode-factory" }
 claakecode-taff = { path = "../claakecode-taff" }
 claakecode-core = { workspace = true }
+claakecode-ollama = { workspace = true }
 claakecode-openai = { workspace = true }
 
 anyhow = { workspace = true }

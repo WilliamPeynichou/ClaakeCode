@@ -12,6 +12,9 @@ test("the errors of the backend become everyday situations", () => {
     ["retryable stream error: Overloaded", "busy"],
     ["stream error: HTTP 503 upstream", "busy"],
     ["network error: error sending request for url (https://api.anthropic.com/v1/messages)", "connection"],
+    ["provider error: Ollama is not running", "stopped"],
+    ["provider error: not enough memory for this model", "memory"],
+    ["provider error: this model does not exist", "model"],
     ["model `x` is not supported", "other"],
   ];
   for (const [message, trouble] of cases) assert.equal(troubleOf(message), trouble, message);

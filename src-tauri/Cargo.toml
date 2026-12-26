@@ -24,6 +24,7 @@ claakecode-core = { workspace = true }
 claakecode-google = { workspace = true }
 claakecode-kimi = { workspace = true }
 claakecode-mistral = { workspace = true }
+claakecode-ollama = { workspace = true }
 claakecode-openai = { workspace = true }
 claakecode-openrouter = { workspace = true }
 claakecode-xai = { workspace = true }

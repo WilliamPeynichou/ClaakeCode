@@ -10,17 +10,18 @@ use claakecode_core::{
 
 use crate::wire::{self, ChatChunk};
 
-pub fn map_stream<S, E>(body: S, model: String) -> ProviderStream
+/// `provider` names the server in the errors and in the saved tool calls.
+pub fn map_stream<S, E>(body: S, model: String, provider: &'static str) -> ProviderStream
 where
     S: Stream<Item = std::result::Result<bytes::Bytes, E>> + Send + 'static,
     E: std::error::Error + Send + Sync + 'static,
 {
     let source = Box::pin(body.eventsource());
-    let parser = EventParser::new(model);
+    let parser = EventParser::new(model, provider);
 
     futures::stream::unfold(
         (source, parser, Vec::<StreamEvent>::new(), false, false),
-        |(mut source, mut parser, mut pending, done, mut saw_any_event)| async move {
+        move |(mut source, mut parser, mut pending, done, mut saw_any_event)| async move {
             loop {
                 if let Some(next) = pending.pop() {
                     return Some((Ok(next), (source, parser, pending, done, saw_any_event)));
@@ -51,9 +52,9 @@ where
                                 let message = error
                                     .get("message")
                                     .and_then(Value::as_str)
-                                    .unwrap_or("openrouter stream error");
+                                    .map_or_else(|| format!("{provider} stream error"), str::to_string);
                                 return Some((
-                                    Err(AppError::Provider(message.to_string())),
+                                    Err(AppError::Provider(message)),
                                     (source, parser, pending, true, saw_any_event),
                                 ));
                             }
@@ -62,7 +63,7 @@ where
                         let parsed: std::result::Result<ChatChunk, _> = serde_json::from_str(data);
                         match parsed {
                             Ok(parsed) => {
-                                if let Some(message) = chunk_error_message(&parsed) {
+                                if let Some(message) = chunk_error_message(&parsed, provider) {
                                     return Some((
                                         Err(AppError::Provider(message)),
                                         (source, parser, pending, true, saw_any_event),
@@ -74,7 +75,7 @@ where
                             }
                             Err(err) => {
                                 return Some((
-                                    Err(AppError::Decode(format!("bad openrouter event: {err}"))),
+                                    Err(AppError::Decode(format!("bad {provider} event: {err}"))),
                                     (source, parser, pending, true, saw_any_event),
                                 ));
                             }
@@ -89,11 +90,10 @@ where
                     None => {
                         if !saw_any_event {
                             return Some((
-                                Err(AppError::Stream(
-                                    "openrouter SSE closed before any event; \
+                                Err(AppError::Stream(format!(
+                                    "{provider} SSE closed before any event; \
                                      the server likely dropped the connection"
-                                        .into(),
-                                )),
+                                ))),
                                 (source, parser, pending, true, saw_any_event),
                             ));
                         }
@@ -120,6 +120,7 @@ struct ToolState {
 }
 
 struct EventParser {
+    provider: &'static str,
     model: String,
     started: bool,
     next_index: usize,
@@ -132,8 +133,9 @@ struct EventParser {
 }
 
 impl EventParser {
-    fn new(model: String) -> Self {
+    fn new(model: String, provider: &'static str) -> Self {
         Self {
+            provider,
             model,
             started: false,
             next_index: 0,
@@ -153,6 +155,7 @@ impl EventParser {
         if let Some(model) = chunk.model.filter(|value| !value.trim().is_empty()) {
             self.model = model;
         }
+        let mut has_usage = chunk.usage.is_some();
         if let Some(usage) = chunk.usage {
             self.usage = usage_from_body(usage);
         }
@@ -160,6 +163,7 @@ impl EventParser {
         let mut out = Vec::new();
         for choice in chunk.choices {
             if let Some(usage) = choice.usage {
+                has_usage = true;
                 self.usage = usage_from_body(usage);
             }
             if let Some(reasoning) =
@@ -182,8 +186,12 @@ impl EventParser {
             }
             if let Some(reason) = choice.finish_reason {
                 self.stop_reason = Some(map_stop_reason(&reason, self.saw_tool_call));
-                out.extend(self.finish());
             }
+        }
+        // The usage often comes in a chunk of its own, after the one that says why the answer
+        // stopped. Without any, `[DONE]` or the end of the stream closes the message.
+        if self.stop_reason.is_some() && has_usage {
+            out.extend(self.finish());
         }
 
         out
@@ -211,7 +219,7 @@ impl EventParser {
             self.close_open(out);
             let part_index = self.next_index();
             let id = if state.id.is_empty() {
-                format!("call_openrouter_{key}")
+                format!("call_{}_{key}", self.provider)
             } else {
                 state.id.clone()
             };
@@ -301,7 +309,7 @@ impl EventParser {
                 if let Some(index) = state.part_index {
                     out.push(StreamEvent::PartMeta {
                         index,
-                        meta: json!({ "provider": "openrouter", "id": state.id, "name": state.name }),
+                        meta: json!({ "provider": self.provider, "id": state.id, "name": state.name }),
                     });
                     out.push(StreamEvent::PartStop { index });
                 }
@@ -321,7 +329,7 @@ impl EventParser {
     }
 }
 
-fn chunk_error_message(chunk: &ChatChunk) -> Option<String> {
+fn chunk_error_message(chunk: &ChatChunk, provider: &str) -> Option<String> {
     chunk
         .choices
         .iter()
@@ -332,7 +340,7 @@ fn chunk_error_message(chunk: &ChatChunk) -> Option<String> {
                 .choices
                 .iter()
                 .any(|choice| choice.error.is_some())
-                .then(|| "openrouter stream error".to_string())
+                .then(|| format!("{provider} stream error"))
         })
 }
 
@@ -495,5 +503,44 @@ mod tests {
     #[test]
     fn reasoning_delta_none_when_no_reasoning_fields() {
         assert_eq!(reasoning_delta(&ChatDelta::default()), None);
+    }
+
+    async fn events(body: &'static str) -> Vec<StreamEvent> {
+        let chunks = futures::stream::iter([Ok::<_, std::io::Error>(bytes::Bytes::from_static(body.as_bytes()))]);
+        map_stream(chunks, "m".into(), "test").map(|event| event.unwrap()).collect().await
+    }
+
+    fn usage_of(events: &[StreamEvent]) -> Vec<(StopReason, u32, u32)> {
+        events
+            .iter()
+            .filter_map(|event| match event {
+                StreamEvent::MessageStop { stop_reason, usage } => Some((*stop_reason, usage.input_tokens, usage.output_tokens)),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[tokio::test]
+    async fn the_usage_sent_after_the_last_words_is_kept() {
+        let after = events(
+            "data: {\"choices\":[{\"delta\":{\"content\":\"hi\"}}]}\n\n\
+             data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}]}\n\n\
+             data: {\"choices\":[],\"usage\":{\"prompt_tokens\":12,\"completion_tokens\":3}}\n\n\
+             data: [DONE]\n\n",
+        )
+        .await;
+        assert_eq!(usage_of(&after), [(StopReason::EndTurn, 12, 3)]);
+    }
+
+    #[tokio::test]
+    async fn an_answer_ends_once_with_or_without_usage() {
+        let with = events(
+            "data: {\"choices\":[{\"delta\":{\"content\":\"hi\"},\"finish_reason\":\"length\"}],\"usage\":{\"prompt_tokens\":5,\"completion_tokens\":1}}\n\n\
+             data: [DONE]\n\n",
+        )
+        .await;
+        assert_eq!(usage_of(&with), [(StopReason::MaxTokens, 5, 1)]);
+        let without = events("data: {\"choices\":[{\"delta\":{\"content\":\"hi\"},\"finish_reason\":\"stop\"}]}\n\n").await;
+        assert_eq!(usage_of(&without), [(StopReason::EndTurn, 0, 0)]);
     }
 }
