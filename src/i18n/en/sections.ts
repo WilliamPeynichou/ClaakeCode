@@ -813,6 +813,8 @@ export const sections = {
     stoppedText: "The models only answer while Ollama is open.",
     open: "Open Ollama",
     opening: "Opening…",
+    opened: "Ollama is open: the message can be sent again.",
+    settings: "Open Local AI",
     missing: "Ollama is not installed",
     missingText: "It is the free application that runs the models. Once it is installed and open, it is recognised here by itself.",
     getOllama: "Download Ollama",
@@ -862,9 +864,9 @@ export const sections = {
     noDisk: "Not enough space on the disk",
     goodFor: { questions: "questions", documents: "documents", code: "code" },
     troubles: {
-      stopped: "Ollama is stopped: open it, then send the message again. Settings › Local AI can open it.",
-      memory: "This model takes too much memory for this computer. A shorter conversation or a smaller model may be enough (Settings › Local AI).",
-      model: "This model is no longer on this computer. Download it again in Settings › Local AI.",
+      stopped: "Ollama, which runs this model, is stopped.",
+      memory: "This model takes too much memory for this computer. A shorter conversation or a smaller model may be enough.",
+      model: "This model is no longer on this computer. It can be downloaded again.",
     },
   },
 };

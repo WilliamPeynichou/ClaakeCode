@@ -167,11 +167,13 @@ export type SimpleSettings = {
   usage: ReactNode;
   /** One section, without the list of the others. */
   only?: Section;
+  /** The section shown first. */
+  first?: Section;
 };
 
 export function SettingsPane({ workspacePath, simple }: Props) {
   const t = useT();
-  const [section, setSection] = useState<Section>(simple ? simple.only ?? "providers" : "about");
+  const [section, setSection] = useState<Section>(simple ? simple.only ?? simple.first ?? "providers" : "about");
   const [settings, setSettings] = useState<McpSettings>(EMPTY_SETTINGS);
   const [savedJson, setSavedJson] = useState("");
   const [jsonText, setJsonText] = useState("");

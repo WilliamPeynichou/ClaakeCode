@@ -134,6 +134,8 @@ function Space({ mode, home, companion, spacePath, onOpenSpace, reloadHome, pend
   const chat = useSpaceChat(spacePath);
   const language = useLanguage();
   const [page, setPage] = useState<string | null>(null);
+  /** The settings open on this section when a message sends there. */
+  const [settingsAt, setSettingsAt] = useState<"localAi">();
   const [tab, setTab] = useState("chat");
   const [asked, setAsked] = useState<string | null>(null);
   const project = home.projects.find((entry) => entry.path === spacePath) ?? null;
@@ -219,7 +221,10 @@ function Space({ mode, home, companion, spacePath, onOpenSpace, reloadHome, pend
           setAsked(null);
           showChat();
         }}
-        onOpenPage={setPage}
+        onOpenPage={(next) => {
+          setSettingsAt(undefined);
+          setPage(next);
+        }}
         onNewChat={() => (withClaaky ? onOpenChat(home.freePath, NEW_CHAT) : void newChat().catch(console.error))}
         onOpenChat={(id) => {
           showChat();
@@ -265,10 +270,14 @@ function Space({ mode, home, companion, spacePath, onOpenSpace, reloadHome, pend
         )}
         {/* The chat stays mounted: a draft or a running turn survives a visit to another page. */}
         <div className="taff-chat" hidden={page !== null || tab !== "chat" || !settled}>
-          <TaffChat welcome={welcome} methods={!withClaaky} research={research} spacePath={spacePath} projectId={project?.id ?? null} chat={chat} onOpenSettings={() => setPage("settings")}
+          <TaffChat welcome={welcome} methods={!withClaaky} research={research} spacePath={spacePath} projectId={project?.id ?? null} chat={chat}
+            onOpenSettings={(section) => {
+              setSettingsAt(section === "localAi" ? section : undefined);
+              setPage("settings");
+            }}
             onOpenMemory={() => (title ? setTab("memory") : setPage("me"))} />
         </div>
-        {page === "settings" ? <SettingsPane workspacePath={spacePath} simple={{ ...simpleSettings, usage: <SimpleUsage /> }} /> : slice && <slice.Component {...sliceProps} />}
+        {page === "settings" ? <SettingsPane workspacePath={spacePath} simple={{ ...simpleSettings, first: settingsAt, usage: <SimpleUsage /> }} /> : slice && <slice.Component {...sliceProps} />}
       </main>
     </div>
   );

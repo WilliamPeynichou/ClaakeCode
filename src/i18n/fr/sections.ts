@@ -813,6 +813,8 @@ export const sections = {
     stoppedText: "Les modèles répondent seulement quand Ollama est ouvert.",
     open: "Ouvrir Ollama",
     opening: "Ouverture…",
+    opened: "Ollama est ouvert : le message peut être renvoyé.",
+    settings: "Ouvrir IA locale",
     missing: "Ollama n'est pas installé",
     missingText: "C'est l'application gratuite qui fait tourner les modèles. Une fois installée et ouverte, elle est reconnue ici toute seule.",
     getOllama: "Télécharger Ollama",
@@ -862,9 +864,9 @@ export const sections = {
     noDisk: "Pas assez de place sur le disque",
     goodFor: { questions: "questions", documents: "documents", code: "code" },
     troubles: {
-      stopped: "Ollama est arrêté : il faut l'ouvrir, puis renvoyer le message. Réglages › IA locale peut le faire.",
-      memory: "Ce modèle prend trop de mémoire pour cet ordinateur. Une conversation plus courte ou un modèle plus petit peut suffire (Réglages › IA locale).",
-      model: "Ce modèle n'est plus sur cet ordinateur. Il se télécharge de nouveau dans Réglages › IA locale.",
+      stopped: "Ollama, qui fait tourner ce modèle, est arrêté.",
+      memory: "Ce modèle prend trop de mémoire pour cet ordinateur. Une conversation plus courte ou un modèle plus petit peut suffire.",
+      model: "Ce modèle n'est plus sur cet ordinateur. Il peut être téléchargé de nouveau.",
     },
   },
 };

@@ -137,3 +137,28 @@ test('Local AI in Taff: the same screen in plain words', async ({ app }) => {
   expect(await page.locator('.local-ai').innerText()).not.toMatch(/token|RLM|Ask|8.9B/);
   await shots(page, 'taff');
 });
+
+test('Local AI in Taff: a stopped Ollama is opened from the message that failed', async ({ app, screen }) => {
+  const page = await openTaff(app, { localAi: { ...MODELS, ollama: 'stopped' } });
+  await page.locator('.composer__picker[data-kind="model"] button').first().click();
+  await page.locator('.composer__popover--models .composer__popover-row', { hasText: 'llama3.2' }).click();
+  const fail = async (message: string) => {
+    await page.locator('.chat-col textarea').fill('Résume le compte rendu');
+    await page.locator('.chat-col textarea').press('Enter');
+    await page.waitForFunction("window.__taff.calls.some((c) => c.cmd === 'send_message')");
+    await page.evaluate(`(() => {
+      const { input } = window.__taff.calls.findLast((c) => c.cmd === 'send_message').args;
+      window.__taff.emit('agent-event', { workspaceId: input.workspacePath, conversationId: input.conversationId, event: { type: 'error', message: ${JSON.stringify(message)} } });
+    })()`);
+  };
+  await fail('provider error: Ollama is not running');
+  await expect(screen.getByText('Ollama, qui fait tourner ce modèle sur ton ordinateur, est arrêté.')).toBeVisible();
+  await shots(page, 'trouble');
+  await screen.getByRole('button', 'Ouvrir Ollama').tap();
+  await expect(screen.getByText('le message peut être renvoyé', { exact: false })).toBeVisible();
+
+  await fail('provider error: not enough memory for this model');
+  await expect(screen.getByText('trop gros pour la mémoire', { exact: false })).toBeVisible();
+  await page.locator('.taff-trouble button').click();
+  await expect(screen.getByText('Cet ordinateur')).toBeVisible();
+});

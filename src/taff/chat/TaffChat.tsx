@@ -29,7 +29,7 @@ export function TaffChat({ welcome, spacePath, projectId, chat, onOpenSettings, 
   spacePath: string;
   projectId: string | null;
   chat: SpaceChat;
-  onOpenSettings: () => void;
+  onOpenSettings: (section?: "providers" | "localAi") => void;
   onOpenMemory: () => void;
   /** Offers to keep a way of working after a turn. Off where the conversation is not about one task. */
   methods: boolean;
@@ -60,7 +60,7 @@ export function TaffChat({ welcome, spacePath, projectId, chat, onOpenSettings, 
         {research && <TurnSources spacePath={spacePath} blocks={blocks} />}
       </>
     ),
-    trouble: (message) => <TroubleCard message={message} onOpenSettings={() => openSettings.current()} />,
+    trouble: (message) => <TroubleCard message={message} onOpenSettings={(section) => openSettings.current(section)} />,
     approval: (block, onDecide) => <ApprovalCard block={block} onDecide={onDecide} />,
     empty: (
       <div className="taff-welcome">

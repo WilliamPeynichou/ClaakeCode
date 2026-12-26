@@ -615,7 +615,7 @@ export function Workspace({
     setPartyActive(false);
   }, []);
 
-  const openSettings = useCallback((section?: "providers" | "account" | "modelStats" | "usage" | "party") => {
+  const openSettings = useCallback((section?: "providers" | "localAi" | "account" | "modelStats" | "usage" | "party") => {
     setTicketsActive(false);
     setPartyActive(false);
     setSettingsOpen(true);

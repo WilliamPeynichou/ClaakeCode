@@ -64,6 +64,7 @@ import {
   type ModelId,
 } from "../../lib/models";
 import { localTroubleOf } from "../../lib/localAi";
+import { OpenOllamaButton } from "../OpenOllamaButton";
 import type {
   AgentMode,
   AttachmentInput,
@@ -218,7 +219,7 @@ type Props = {
   ) => Promise<void>;
   onStop: () => Promise<void>;
   onOpenFile: (path: string) => void;
-  onOpenSettings: (section?: "providers") => void;
+  onOpenSettings: (section?: "providers" | "localAi") => void;
   externalDrops: ExternalDropFeed;
   dropZoneRef: RefObject<HTMLDivElement>;
   /** Replaces the "Chat" title (Chat / RLM surface tabs). Hidden while viewing a sub-agent. */
@@ -3646,6 +3647,15 @@ export function ChatPane({
               style={{ margin: 0 }}
             >
               {localTrouble ? t.sections.localAi.troubles[localTrouble] : displayView.lastError}
+              {localTrouble && (
+                <div className="local-trouble">
+                  {localTrouble === "stopped" ? (
+                    <OpenOllamaButton className="settings-pane__btn" />
+                  ) : (
+                    <button type="button" className="settings-pane__btn" onClick={() => onOpenSettings("localAi")}>{t.sections.localAi.settings}</button>
+                  )}
+                </div>
+              )}
             </div>
           )}
         </div>

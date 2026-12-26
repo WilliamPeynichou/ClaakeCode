@@ -100,23 +100,24 @@ assert.equal(m.fallbackModelEntry([], "openai:gone"), undefined);
 const fresh = cat([entry("openai", "zz-fresh", ["off"])]);
 const stale = catalog;
 let push;
-await m.startModelCatalogSync(
+const sync = (read, subscribe) => m.followBackend(read, subscribe, (catalog) => m.applyModelCatalog(catalog.models));
+await sync(
   async () => {
-    push(fresh); // event lands while the local read is in flight
+    push({ models: fresh }); // event lands while the local read is in flight
     return { models: stale };
   },
   async (cb) => { push = cb; },
 );
 assert.ok(values().includes("openai:zz-fresh"), "stale local read must not override the event");
 
-await m.startModelCatalogSync(async () => ({ models: fresh }), async () => { throw new Error("no listener"); });
+await sync(async () => ({ models: fresh }), async () => { throw new Error("no listener"); });
 assert.ok(values().includes("openai:zz-fresh"));
-await m.startModelCatalogSync(async () => { throw new Error("ipc down"); }, async () => {});
+await sync(async () => { throw new Error("ipc down"); }, async () => {});
 
 let after;
-await m.startModelCatalogSync(async () => ({ models: stale }), async (cb) => { after = cb; });
+await sync(async () => ({ models: stale }), async (cb) => { after = cb; });
 assert.ok(!values().includes("openai:zz-fresh")); // local read applied
-after(fresh); // later event
+after({ models: fresh }); // later event
 assert.ok(values().includes("openai:zz-fresh"));
 
 // applyModelCatalog feeds the popup: baseline silent, genuinely new model announced once.

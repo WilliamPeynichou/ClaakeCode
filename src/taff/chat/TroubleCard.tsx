@@ -1,17 +1,20 @@
 import { useEffect } from "react";
+import { OpenOllamaButton } from "../../components/OpenOllamaButton";
 import { useText } from "../useText";
 import { CHAT_TEXT } from "./text";
 import { troubleOf } from "./trouble";
 
 /** Says what happened in plain words. The technical message only goes to the log. */
-export function TroubleCard({ message, onOpenSettings }: { message: string; onOpenSettings: () => void }) {
+export function TroubleCard({ message, onOpenSettings }: { message: string; onOpenSettings: (section: "providers" | "localAi") => void }) {
   const t = useText(CHAT_TEXT);
   useEffect(() => console.error(message), [message]);
   const trouble = troubleOf(message);
+  const section = trouble === "account" ? "providers" : trouble === "memory" || trouble === "model" ? "localAi" : null;
   return (
     <div className="taff-trouble" role="alert">
       <p>{t.troubles[trouble]}</p>
-      {["account", "stopped", "memory", "model"].includes(trouble) && <button type="button" className="taff-btn" onClick={onOpenSettings}>{t.openSettings}</button>}
+      {trouble === "stopped" && <OpenOllamaButton className="taff-btn" />}
+      {section && <button type="button" className="taff-btn" onClick={() => onOpenSettings(section)}>{t.openSettings}</button>}
     </div>
   );
 }
