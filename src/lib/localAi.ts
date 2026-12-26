@@ -48,8 +48,9 @@ export type LocalAiState = {
     graphics?: { name: string; memoryBytes: number; shared: boolean } | null;
     freeDiskBytes?: number | null;
   };
-  /** Memory a model can take on this computer. */
+  /** Memory a model can take at full speed, then at all. */
   room: number;
+  most: number;
   models: LocalAiRow[];
   download?: LocalAiDownload | null;
 };

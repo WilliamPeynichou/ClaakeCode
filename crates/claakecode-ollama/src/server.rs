@@ -227,9 +227,9 @@ impl Server {
             }
             match self.describe(&tag.name, tag.size).await {
                 Ok(model) => models.push(model),
-                // Removed in the meantime, or not on this computer.
-                Err(ServerError::UnknownModel | ServerError::Remote) => {}
-                Err(error) => return Err(error),
+                Err(ServerError::Stopped) => return Err(ServerError::Stopped),
+                // Not on this computer, removed in the meantime, or damaged: the others still count.
+                Err(_) => {}
             }
         }
         Ok(models)

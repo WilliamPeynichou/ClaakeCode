@@ -824,6 +824,8 @@ export const sections = {
     card: (name: string, size: string) => `${name} (${size} GB)`,
     freeDisk: (size: string) => `${size} GB free on the disk`,
     room: (size: string) => `A model and its conversation can take about ${size} GB here.`,
+    roomOnCard: (size: string) => `A model and its conversation fit in ${size} GB on the graphics card. Beyond that, they spill over to the memory of the computer and slow down.`,
+    beyondCard: "slow here, beyond the graphics card",
     slowChip: "The processor will do all the work: answers will be slow.",
     models: "Models",
     noModel: "No model on this computer yet.",

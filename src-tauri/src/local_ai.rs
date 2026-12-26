@@ -48,8 +48,9 @@ pub(super) struct LocalAi {
     ollama: Ollama,
     version: Option<String>,
     machine: Machine,
-    /// Memory a model can take on this computer.
+    /// Memory a model can take at full speed, then at all.
     room: u64,
+    most: u64,
     models: Vec<ModelRow>,
     download: Option<DownloadRow>,
 }
@@ -186,7 +187,7 @@ pub(super) async fn local_ai(app: AppHandle, state: State<'_, DesktopState>) -> 
     };
     let download = DOWNLOAD.lock().map_err(error_to_string)?;
     let download = download.as_ref().map(|current| DownloadRow { name: current.name.clone(), progress: current.progress });
-    Ok(LocalAi { ollama, version, room: machine.room(), machine, models, download })
+    Ok(LocalAi { ollama, version, room: machine.room(), most: machine.most(), machine, models, download })
 }
 
 fn row(model: LocalModel, used: &[UsedModel]) -> ModelRow {

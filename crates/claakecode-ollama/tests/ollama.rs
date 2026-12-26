@@ -83,9 +83,11 @@ async fn only_the_models_of_this_computer_are_listed() {
             { "name": "claake/ministral-3:8b", "size": 6_022_236_616_u64 },
             { "name": "gpt-oss:120b-cloud", "size": 384, "remote_host": "https://ollama.com:443" },
             { "name": "old-cloud:latest", "size": 384 },
+            { "name": "damaged:1b", "size": 384 },
             { "name": "llama2:latest", "size": 3_826_793_677_u64 },
         ] }).to_string()),
         _ if body["model"] == "old-cloud:latest" => (200, json!({ "remote_model": "x", "remote_host": "https://ollama.com" }).to_string()),
+        _ if body["model"] == "damaged:1b" => (500, json!({ "error": "invalid file" }).to_string()),
         _ if body["model"] == "llama2:latest" => (200, json!({ "capabilities": ["completion"], "model_info": {} }).to_string()),
         _ => (200, show(&["completion", "vision", "tools"])),
     })

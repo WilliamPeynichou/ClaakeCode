@@ -280,7 +280,7 @@ export function installTauriMock(options: MockOptions) {
 
   const handlers: Record<string, (args: any) => unknown> = {
     local_ai: () => structuredClone({
-      ollama, version: ollama === "running" ? "0.40.25" : null, room: 11.2 * GIB, models: localModels, download,
+      ollama, version: ollama === "running" ? "0.40.25" : null, room: 11.2 * GIB, most: 11.2 * GIB, models: localModels, download,
       machine: { chip: "Intel Core i5-1038NG7", memoryBytes: 16 * GIB, graphics: null, freeDiskBytes: 111e9 },
     }),
     local_ai_models: () => structuredClone(usedLocalModels()),

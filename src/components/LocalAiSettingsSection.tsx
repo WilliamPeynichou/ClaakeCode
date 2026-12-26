@@ -152,13 +152,13 @@ export function LocalAiSettingsSection({ simple = false }: { simple?: boolean })
                   <ul className="local-ai__models">
                     {advised.map((suggestion) => {
                       const disk = state.machine.freeDiskBytes ?? Infinity;
-                      const refusal = suggestion.memoryBytes > state.room ? t.tooBig : suggestion.downloadBytes > disk ? t.noDisk : null;
+                      const refusal = suggestion.memoryBytes > state.most ? t.tooBig : suggestion.downloadBytes > disk ? t.noDisk : null;
                       return (
                         <li key={suggestion.name} className="local-ai__model" data-off={refusal ? "" : undefined}>
                           <div className="local-ai__line">
                             <span className="local-ai__name">
                               <strong>{suggestion.label}</strong>
-                              <small>{suggestion.uses.map((use) => t.goodFor[use]).join(", ")} · {t.size(gigabytes(suggestion.downloadBytes, lang))}</small>
+                              <small>{suggestion.uses.map((use) => t.goodFor[use]).join(", ")} · {t.size(gigabytes(suggestion.downloadBytes, lang))}{!refusal && suggestion.memoryBytes > state.room && ` · ${t.beyondCard}`}</small>
                             </span>
                             {refusal ? (
                               <small>{refusal}</small>
@@ -195,7 +195,10 @@ function Machine({ state }: { state: LocalAiState }) {
     <section className="local-ai__block">
       <h2>{t.machine}</h2>
       <p>{facts.filter(Boolean).join(" · ")}</p>
-      <p className="local-ai__quiet">{t.room(memoryGigabytes(state.room, lang))}{!graphics && ` ${t.slowChip}`}</p>
+      <p className="local-ai__quiet">
+        {(graphics && !graphics.shared ? t.roomOnCard : t.room)(memoryGigabytes(state.room, lang))}
+        {!graphics && ` ${t.slowChip}`}
+      </p>
     </section>
   );
 }

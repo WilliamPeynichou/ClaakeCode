@@ -40,9 +40,19 @@ impl Machine {
         Self { chip, memory_bytes, graphics, free_disk_bytes: free_disk() }
     }
 
-    /// Memory a model can take: that of the graphics card, or a part of the computer's own.
+    /// Memory a model can take at full speed: that of the graphics card, or a part of the computer's.
     pub fn room(&self) -> u64 {
-        self.graphics.as_ref().map_or(self.memory_bytes / 10 * 7, |card| card.memory_bytes)
+        self.graphics.as_ref().map_or_else(|| self.shared_memory(), |card| card.memory_bytes)
+    }
+
+    /// Memory it can take at all: Ollama leaves to the processor what the card cannot hold.
+    pub fn most(&self) -> u64 {
+        self.room().max(self.shared_memory())
+    }
+
+    /// The rest is for the system and the other applications.
+    fn shared_memory(&self) -> u64 {
+        self.memory_bytes / 10 * 7
     }
 }
 
@@ -178,7 +188,21 @@ mod tests {
         let machine = Machine::detect();
         assert!(!machine.chip.is_empty() && machine.memory_bytes > GIB, "{machine:?}");
         assert!(machine.free_disk_bytes.is_some_and(|free| free > 0), "{machine:?}");
-        assert!(machine.room() > 0 && machine.room() <= machine.memory_bytes.max(machine.room()));
+        assert!(machine.room() > 0);
+    }
+
+    #[test]
+    fn a_small_card_does_not_hide_the_memory_of_the_computer() {
+        let machine = |card: Option<u64>| Machine {
+            chip: String::new(),
+            memory_bytes: 64 * GIB,
+            graphics: card.map(|memory| Graphics { name: String::new(), memory_bytes: memory * GIB, shared: false }),
+            free_disk_bytes: None,
+        };
+        let gib = |bytes: u64| bytes / GIB;
+        assert_eq!((gib(machine(Some(8)).room()), gib(machine(Some(8)).most())), (8, 44));
+        assert_eq!((gib(machine(Some(96)).room()), gib(machine(Some(96)).most())), (96, 96));
+        assert_eq!((gib(machine(None).room()), gib(machine(None).most())), (44, 44));
     }
 
     #[test]
