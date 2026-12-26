@@ -70,7 +70,7 @@ test('Local AI: an installed model joins the choice of the chat, and says how fa
   expect(await row.locator('[data-pace="slow"]').innerText()).toMatch(/Question simple[^]*2 min/);
   expect(await row.locator('[data-pace="tooSlow"]').count()).toBe(1);
   // The conversation is too short for the RLM chat: no speed is promised for it.
-  await row.getByText('au moins 64 000 tokens', { exact: false }).waitFor();
+  await row.getByText('au moins 128 000 tokens', { exact: false }).waitFor();
   await shots(page, 'tested');
   await row.locator('select').selectOption('65536');
   await row.getByText('Tester', { exact: true }).waitFor();

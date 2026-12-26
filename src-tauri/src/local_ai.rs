@@ -19,9 +19,9 @@ const SUGGESTED_HERE: &str = include_str!("../../local-models.json");
 const CHANGED_EVENT: &str = "local-ai-changed";
 const PROGRESS_EVENT: &str = "local-ai-progress";
 
-/// The instructions of the RLM engine, its harness and what it keeps after a compaction leave too
-/// little room below this.
-const RLM_MIN_CONTEXT: u32 = 65_536;
+/// The RLM engine starts with about 15 000 tokens and keeps 20 000 more after each compaction, with
+/// a margin of 24 000: with a shorter conversation it would spend its time compacting.
+const RLM_MIN_CONTEXT: u32 = 131_072;
 
 /// One download at a time.
 static DOWNLOAD: StdMutex<Option<Downloading>> = StdMutex::new(None);
@@ -387,8 +387,8 @@ pub(super) async fn ready_for_rlm(store: &AppStore, provider: &str, name: &str) 
     let used = used.ok_or_else(|| tr("Ce modèle n'est plus dans Claake : il se rajoute dans Réglages › IA locale.", "This model is no longer in Claake: add it in Settings › Local AI."))?;
     if used.context_window < RLM_MIN_CONTEXT {
         return Err(tr(
-            "Le chat RLM demande une conversation d'au moins 64 000 tokens : elle se règle dans Réglages › IA locale.",
-            "The RLM chat needs conversations of at least 64,000 tokens: choose that length in Settings › Local AI.",
+            "Le chat RLM demande une conversation d'au moins 128 000 tokens : elle se règle dans Réglages › IA locale.",
+            "The RLM chat needs conversations of at least 128,000 tokens: choose that length in Settings › Local AI.",
         )
         .into());
     }
@@ -411,4 +411,58 @@ pub(super) fn phone_entries(store: &AppStore) -> Vec<Value> {
             json!({ "provider": PROVIDER_ID, "id": used.model.name, "label": used.model.name, "thinking": thinking, "defaultThinking": "off" })
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn model(name: &str, max_context: u32, supports_tools: bool) -> LocalModel {
+        LocalModel {
+            name: name.into(), size_bytes: 6_000_000_000, parameters: None, max_context, token_bytes: 100_000,
+            supports_tools, supports_images: false, supports_thinking: true,
+        }
+    }
+
+    fn store_with(context_window: u32) -> AppStore {
+        let store = AppStore::in_memory().unwrap();
+        let used = UsedModel { model: model("m:8b", 262_144, true), context_window, measure: None };
+        store.save_json_setting(MODELS_KEY, &[used]).unwrap();
+        store
+    }
+
+    #[test]
+    fn a_model_is_offered_with_the_lengths_it_accepts_and_the_memory_they_take() {
+        let used = used_models(&store_with(32_768));
+        let kept = row(model("m:8b", 40_960, true), &used);
+        assert_eq!(kept.context_window, Some(32_768));
+        assert_eq!(kept.contexts.iter().map(|choice| choice.tokens).collect::<Vec<_>>(), [16_384, 32_768]);
+        assert_eq!(kept.contexts[0].memory_bytes, 6_600_000_000 + 1_638_400_000);
+        let other = row(model("old:7b", 4_096, false), &used);
+        assert!(!other.fits_claake && other.context_window.is_none() && other.contexts.is_empty());
+    }
+
+    #[test]
+    fn the_provider_exists_only_with_a_model() {
+        assert!(provider(&AppStore::in_memory().unwrap()).is_none());
+        let provider = provider(&store_with(32_768)).unwrap();
+        assert_eq!(provider.capabilities(&ModelRef::new("ollama", "m:8b")).unwrap().context_window, 32_768);
+        assert!(provider.capabilities(&ModelRef::new("anthropic", "m:8b")).is_none());
+    }
+
+    #[tokio::test]
+    async fn the_rlm_chat_says_what_is_missing_before_it_starts() {
+        assert_eq!(ready_for_rlm(&store_with(32_768), "anthropic", "claude").await, Ok(()), "the other models are not concerned");
+        let short = ready_for_rlm(&store_with(65_536), PROVIDER_ID, "m:8b").await.unwrap_err();
+        assert!(short.contains("128"), "{short}");
+        let gone = ready_for_rlm(&store_with(131_072), PROVIDER_ID, "other:1b").await.unwrap_err();
+        assert!(gone.contains("Claake"), "{gone}");
+    }
+
+    #[test]
+    fn the_phone_reads_them_as_the_models_of_the_catalog() {
+        assert_eq!(phone_entries(&store_with(32_768)), [json!({
+            "provider": "ollama", "id": "m:8b", "label": "m:8b", "thinking": ["off", "low", "medium", "high"], "defaultThinking": "off",
+        })]);
+    }
 }

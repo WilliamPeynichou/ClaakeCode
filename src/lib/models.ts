@@ -453,7 +453,8 @@ export function fallbackModelEntry(
   return (
     available.find((m) => m.value === modelValue) ??
     available.find((m) => m.provider === provider) ??
-    available[0]
+    // What was asked of a model of this computer is never sent to an online one without a choice.
+    (provider === "ollama" ? undefined : available[0])
   );
 }
 

@@ -1535,6 +1535,13 @@ mod learning_tests {
         assert!(prime_provider("google", &credentials).is_err());
     }
 
+    #[test]
+    fn a_model_of_this_computer_needs_no_account_and_goes_by_its_prepared_name() {
+        assert_eq!(prime_provider("ollama", &[]).unwrap(), "ollama");
+        assert_eq!(prime_model_id("ollama", "qwen3.5:9b"), "claake/qwen3.5:9b");
+        assert_eq!(prime_model_id("anthropic", "claude-opus-5-6"), "claude-opus-5-6");
+    }
+
     fn ids(list: &[&str]) -> Vec<String> {
         list.iter().map(|id| id.to_string()).collect()
     }

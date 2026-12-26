@@ -23,6 +23,7 @@ Be concise, structured, and focused on helping the next LLM seamlessly continue 
 
 const SUMMARY_PREFIX: &str = r#"Another language model started to solve this problem and produced a summary of its thinking process. You also have access to the state of the tools that were used by that language model. Use this to build on the work that has already been done and avoid duplicating work. Here is the summary produced by the other language model, use the information in this summary to assist with your own analysis:"#;
 
+/// Kept word for word from the user; at most a quarter of a short window, at four characters per token.
 const MAX_RETAINED_USER_CHARS: usize = 80_000;
 const COMPACTION_INPUT_SAFETY_TOKENS: u32 = 1_024;
 
@@ -106,7 +107,9 @@ pub async fn compact_conversation_history(
         return Err(anyhow!("compaction produced an empty summary"));
     }
 
-    let compacted = build_compacted_history(&history, summary);
+    let window = provider.capabilities(&model).map_or(0, |caps| caps.context_window as usize);
+    let retained_chars = if window == 0 { MAX_RETAINED_USER_CHARS } else { MAX_RETAINED_USER_CHARS.min(window) };
+    let compacted = build_compacted_history(&history, summary, retained_chars);
     Ok(CompactConversationOutput {
         retained_user_messages: compacted.retained_user_messages,
         history: compacted.history,
@@ -454,8 +457,8 @@ struct BuiltCompactedHistory {
     retained_user_messages: usize,
 }
 
-fn build_compacted_history(history: &[ChatMessage], summary: &str) -> BuiltCompactedHistory {
-    let retained_user_messages = collect_recent_user_messages(history);
+fn build_compacted_history(history: &[ChatMessage], summary: &str, retained_chars: usize) -> BuiltCompactedHistory {
+    let retained_user_messages = collect_recent_user_messages(history, retained_chars);
     let mut compacted = retained_user_messages
         .iter()
         .map(|message| ChatMessage {
@@ -481,7 +484,7 @@ fn build_compacted_history(history: &[ChatMessage], summary: &str) -> BuiltCompa
     }
 }
 
-fn collect_recent_user_messages(history: &[ChatMessage]) -> Vec<String> {
+fn collect_recent_user_messages(history: &[ChatMessage], retained_chars: usize) -> Vec<String> {
     let user_messages = history
         .iter()
         .filter_map(visible_user_text)
@@ -489,7 +492,7 @@ fn collect_recent_user_messages(history: &[ChatMessage]) -> Vec<String> {
         .collect::<Vec<_>>();
 
     let mut selected = Vec::new();
-    let mut remaining = MAX_RETAINED_USER_CHARS;
+    let mut remaining = retained_chars;
     for message in user_messages.iter().rev() {
         if remaining == 0 {
             break;
@@ -622,6 +625,26 @@ mod tests {
         assert!(sent_content.len() < huge_output.len());
         assert!(!sent_content.contains("truncated"));
         assert_eq!(tool_result_content(&original_history[2]), huge_output);
+    }
+
+    #[tokio::test]
+    async fn a_short_window_keeps_fewer_words_of_the_user() {
+        let retained = |window: u32| async move {
+            let (_cmd_tx, mut cmd_rx) = mpsc::unbounded_channel();
+            let history = vec![ChatMessage::user_text("long ".repeat(20_000)), ChatMessage::user_text("last question")];
+            let provider = Arc::new(RecordingProvider::new(window, 100));
+            let output = compact_conversation_history(
+                provider, ModelRef::new("test", "model"), String::new(), history, None, 0, None, None, &mut cmd_rx, None,
+            )
+            .await
+            .unwrap();
+            // The summary comes last.
+            let words = &output.history[..output.history.len() - 1];
+            assert_eq!(words.last().unwrap().text(), "last question");
+            words.iter().map(|message| message.text().chars().count()).sum::<usize>()
+        };
+        assert!(retained(1_000_000).await > 79_000);
+        assert!(retained(32_768).await <= 32_768);
     }
 
     #[tokio::test]

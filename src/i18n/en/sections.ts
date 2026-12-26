@@ -842,7 +842,7 @@ export const sections = {
     seconds: (count: number) => `${count} s`,
     minutes: (count: number) => `${count} min`,
     paces: { good: "Fast", slow: "Slow", tooSlow: "Too slow" },
-    rlmTooShort: "Needs conversations of at least 64,000 tokens",
+    rlmTooShort: "Needs conversations of at least 128,000 tokens",
     after: (words: string) => `Time before the first answer, then about ${words} tokens per second. The next answers come faster.`,
     failedTool: "During the test, this model could not use a tool: it may not be able to work on files.",
     partCard: (percent: number) => `It does not fit entirely on the graphics card (${percent}%), which slows it down. A shorter conversation may help.`,

@@ -30,6 +30,7 @@ async fn a_real_model_reads_everything_uses_a_tool_and_leaves_no_trace() {
     )
     .with_system(format!("The password is TURQUOISE.\n\n{filler}"))
     .with_tools(vec![tool]);
+    let request = ProviderRequest { temperature: Some(0.0), ..request };
     let events: Vec<_> = provider.stream(request).await.unwrap().map(|event| event.unwrap()).collect().await;
     let arguments: String = events.iter().filter_map(|event| match event { StreamEvent::ToolJsonDelta { chunk, .. } => Some(chunk.as_str()), _ => None }).collect();
     let Some(StreamEvent::MessageStop { usage, .. }) = events.last() else { panic!("{events:?}") };

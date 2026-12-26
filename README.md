@@ -48,7 +48,7 @@ The harness (prompt, tools, loop) is the part you control.
 
 - **Editable tool descriptions.** Rephrase a tool, scope it down, change its contract.
 - **Toggleable tools.** Run minimal, or unlock the full set.
-- **Pluggable providers.** The same agent loop across Anthropic, OpenAI, Google, Kimi, Mistral, xAI and OpenRouter.
+- **Pluggable providers.** The same agent loop across Anthropic, OpenAI, Google, Kimi, Mistral, xAI, OpenRouter and the models on your own computer (Ollama).
 - **Four modes.** Act, Ask (read-only), Goal and Plan, each with its own model and editable prompt.
 - **A real IDE.** Monaco editor and xterm terminal, plus sub-agents and swarms working from one shared task board.
 
@@ -201,6 +201,7 @@ Seven providers, each with its own connection method:
 | **Mistral** | OAuth or API key (live model catalog) |
 | **xAI** | OAuth (Composer) |
 | **OpenRouter** | API key |
+| **Ollama** | none: the models run on your computer (Settings › Local AI) |
 
 With OAuth, Claake Code uses **your existing subscription directly** (Claude Max, ChatGPT Plus / Pro, etc.) with its own harness: no API key to provide, no metered billing. You can connect several providers in parallel and pick the model per task.
 
@@ -688,7 +689,7 @@ A single flipped run is within model noise, hence the margin of 2.
 | `src-tauri/` | Tauri 2 shell, IPC commands, workspace I/O, conversation store, checkpoint store |
 | `crates/claakecode-core` | Provider-agnostic types: messages, tools, streams, model definitions |
 | `crates/claakecode-app` | Agent loop (Act / Ask / Goal / Plan), tool implementations, swarm, MCP, skills, databases, compaction, rollback |
-| `crates/claakecode-{anthropic,openai,google,kimi,mistral,xai,openrouter}` | Provider adapters (auth, wire, streaming) |
+| `crates/claakecode-{anthropic,openai,google,kimi,mistral,xai,openrouter,ollama}` | Provider adapters (auth, wire, streaming) |
 | `claakecode-web/` | Static marketing & download site, deployed on Vercel |
 | `remote/` | Claake Remote: iPhone web app and Cloudflare Worker relay (see `remote/README.md`) |
 

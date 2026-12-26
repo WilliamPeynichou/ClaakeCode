@@ -2422,6 +2422,73 @@ mod tests {
         assert!(text.contains("\"anthropic\""), "anthropic missing: {}", &text[..text.len().min(400)]);
     }
 
+    /// Without any account: Prime calls the server of this computer by itself, waits for a slow model
+    /// and gives it the length of conversation chosen in Claake. `CLAAKECODE_SLOW_SECS` waits longer.
+    #[tokio::test]
+    #[ignore]
+    async fn real_sidecar_talks_to_a_model_of_this_computer() {
+        let Ok(binary) = std::env::var("PRIME_AGENT_BIN") else { return };
+        let wait = std::env::var("CLAAKECODE_SLOW_SECS").ok().and_then(|secs| secs.parse().ok()).unwrap_or(2);
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = format!("http://{}", listener.local_addr().unwrap());
+        let (seen, mut requests) = tokio::sync::mpsc::unbounded_channel();
+        tokio::spawn(async move {
+            while let Ok((socket, _)) = listener.accept().await {
+                let mut socket = BufReader::new(socket);
+                let (mut length, mut line) = (0, String::new());
+                while socket.read_line(&mut line).await.unwrap_or(0) > 2 {
+                    if let Some(value) = line.to_ascii_lowercase().strip_prefix("content-length:") { length = value.trim().parse().unwrap(); }
+                    line.clear();
+                }
+                let mut body = vec![0; length];
+                tokio::io::AsyncReadExt::read_exact(&mut socket, &mut body).await.unwrap();
+                seen.send(serde_json::from_slice::<Value>(&body).unwrap()).unwrap();
+                tokio::time::sleep(Duration::from_secs(wait)).await;
+                let chunks = [
+                    json!({"choices":[{"index":0,"delta":{"role":"assistant","content":"LOCAL-TEXT"}}]}),
+                    json!({"choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}),
+                    json!({"choices":[],"usage":{"prompt_tokens":9_000,"completion_tokens":5,"total_tokens":9_005}}),
+                ].map(|chunk| format!("data: {chunk}\n\n")).concat();
+                let answer = format!("HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\nconnection: close\r\n\r\n{chunks}data: [DONE]\n\n");
+                let _ = socket.write_all(answer.as_bytes()).await;
+            }
+        });
+
+        let dir = std::env::temp_dir().join(format!("cc-prime-ollama-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let root = std::fs::canonicalize(&dir).unwrap();
+        let used = claakecode_ollama::UsedModel {
+            model: claakecode_ollama::LocalModel {
+                name: "m:1b".into(), size_bytes: 1, parameters: None, max_context: 262_144, token_bytes: 1,
+                supports_tools: true, supports_images: false, supports_thinking: true,
+            },
+            context_window: 65_536,
+            measure: None,
+        };
+        declare_local_models(&root.join("agent"), &address, std::slice::from_ref(&used)).unwrap();
+        let sidecar = Sidecar::start(&SidecarConfig {
+            binary: binary.into(), data_dir: root.clone(), uv_dir: None, credentials: vec![], compaction: CompactionProfile::Standard,
+        }).await.unwrap();
+        let sid = create_session(&sidecar.socket, &root, "local", None).await.unwrap();
+        let compacts_at = set_model(&sidecar.socket, &sid, "ollama", "claake/m:1b").await.unwrap();
+        assert_eq!(compacts_at, 40_960, "before the end of the conversation that Ollama opened");
+        set_thinking_level(&sidecar.socket, &sid, "off").await.unwrap();
+        let mut text = String::new();
+        run_prompt(&sidecar.socket, &sid, "hi", Duration::from_secs(wait + 60), |event| {
+            if let crate::AgentEvent::TextChunk { delta } = event { text.push_str(&delta); }
+        }).await.unwrap();
+        assert_eq!(text, "LOCAL-TEXT");
+        let request = requests.recv().await.unwrap();
+        assert_eq!((&request["model"], &request["max_tokens"], &request["reasoning_effort"]), (&json!("claake/m:1b"), &json!(8_192), &json!("none")));
+        assert_eq!(request["tools"][0]["function"]["name"], "ipython");
+        // The length of conversation changed in the settings: the running daemon follows.
+        let longer = claakecode_ollama::UsedModel { context_window: 131_072, ..used };
+        declare_local_models(&root.join("agent"), &address, &[longer]).unwrap();
+        assert_eq!(set_model(&sidecar.socket, &sid, "ollama", "claake/m:1b").await.unwrap(), 106_496);
+        sidecar.stop().await.unwrap();
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
     #[tokio::test]
     #[ignore]
     async fn real_sidecar_round_trip_with_faux_provider() {

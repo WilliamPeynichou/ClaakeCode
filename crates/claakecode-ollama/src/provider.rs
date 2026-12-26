@@ -25,6 +25,12 @@ impl OllamaProvider {
         Self { address: address.to_string(), http: local_client(), server: Server::new(address), models }
     }
 
+    /// Three and a half characters per token: right for code and French, a little high for English.
+    /// Counting too little would let Ollama drop the beginning of the conversation.
+    fn count(request: &ProviderRequest) -> u32 {
+        (u64::from(rough_token_estimate(request)) * 8 / 7) as u32
+    }
+
     fn find(&self, model: &ModelRef) -> Option<&UsedModel> {
         self.models.iter().find(|used| model.provider == PROVIDER_ID && used.model.name == model.name)
     }
@@ -62,13 +68,17 @@ impl Provider for OllamaProvider {
     }
 
     async fn estimate_tokens(&self, request: ProviderRequest) -> Result<TokenEstimate> {
-        Ok(TokenEstimate { input_tokens: rough_token_estimate(&request), exact: false })
+        Ok(TokenEstimate { input_tokens: Self::count(&request), exact: false })
     }
 
     async fn stream(&self, request: ProviderRequest) -> Result<ProviderStream> {
         let used = self
             .find(&request.model)
             .ok_or_else(|| AppError::Unsupported(format!("model `{}` is not used in Claake", request.model.name)))?;
+        // Ollama would answer all the same, without a word about what it left out.
+        if Self::count(&request) > used.context_window {
+            return Err(AppError::ContextLength(format!("this conversation is longer than what {} holds", request.model.name)));
+        }
         let name = used.model.name.clone();
         // An error here is never tried again: the user has something to do.
         self.server.wake(used).await.map_err(|error| AppError::Provider(error.to_string()))?;

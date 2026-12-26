@@ -169,6 +169,17 @@ async fn a_message_opens_the_conversation_length_of_claake_and_costs_nothing() {
 }
 
 #[tokio::test]
+async fn a_conversation_too_long_for_the_model_is_refused_before_ollama_cuts_it() {
+    let (address, seen) = ollama(|_, _| (200, "{}".into())).await;
+    let provider = OllamaProvider::new(&address, vec![used("m:8b")]);
+    let request = |chars: usize| ProviderRequest::new(ModelRef::new("ollama", "m:8b"), vec![ChatMessage::user_text("a".repeat(chars))]);
+    let refused = provider.stream(request(32_768 * 7 / 2 + 100)).await.err().unwrap();
+    assert!(matches!(refused, claakecode_core::AppError::ContextLength(_)), "{refused}");
+    assert!(routes(&seen).is_empty());
+    assert_eq!(provider.estimate_tokens(request(3_500)).await.unwrap().input_tokens, 1_000);
+}
+
+#[tokio::test]
 async fn a_stopped_ollama_is_said_and_not_tried_again() {
     let address = "http://127.0.0.1:9";
     assert_eq!(Server::new(address).version().await, None);

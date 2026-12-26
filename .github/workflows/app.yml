@@ -9,6 +9,7 @@ on:
       - src-tauri/src/**
       - crates/claakecode-app/src/**
       - crates/claakecode-taff/src/**
+      - crates/claakecode-ollama/**
       - scripts/prepare-prime-sidecar.mjs
       - tests/app/**
       - .github/workflows/app.yml
@@ -26,6 +27,18 @@ jobs:
       GGML_NATIVE: "OFF"
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      # Three gigabytes to download: only when these files change.
+      - name: Is the local AI concerned?
+        id: local
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PULL: ${{ github.event.pull_request.number }}
+        run: |
+          if [ -z "$PULL" ] || gh api "repos/$GITHUB_REPOSITORY/pulls/$PULL/files" --paginate --jq '.[].filename' \
+            | grep -qE '^(crates/claakecode-ollama/|src-tauri/src/local_ai.rs|tests/app/local.mjs|\.github/workflows/app.yml)'; then
+            echo "concerned=true" >> "$GITHUB_OUTPUT"
+          fi
 
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
@@ -81,6 +94,22 @@ jobs:
           export HOME="$RUNNER_TEMP/rlm" LANG=fr_FR.UTF-8 LC_ALL=fr_FR.UTF-8 LANGUAGE=fr
           mkdir -p "$HOME"
           dbus-run-session -- xvfb-run -a --server-args="-screen 0 1440x900x24" node tests/app/rlm.mjs
+
+      - name: A model that runs on this computer
+        if: always() && steps.local.outputs.concerned == 'true'
+        timeout-minutes: 40
+        env:
+          OLLAMA_URL: https://github.com/ollama/ollama/releases/download/v0.40.26/ollama-linux-amd64.tar.zst
+          OLLAMA_SHA256: af4d3fd9162092b20626fcf1c28903d45fffe4b32a58a10343121467122a802d
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/ollama.tar.zst" "$OLLAMA_URL"
+          echo "$OLLAMA_SHA256  $RUNNER_TEMP/ollama.tar.zst" | sha256sum -c
+          # Without the libraries of the graphics cards.
+          sudo tar --zstd -xf "$RUNNER_TEMP/ollama.tar.zst" -C /usr/local --exclude='lib/ollama/*cuda*' --exclude='lib/ollama/*vulkan*'
+          rm "$RUNNER_TEMP/ollama.tar.zst"
+          export HOME="$RUNNER_TEMP/local" LANG=fr_FR.UTF-8 LC_ALL=fr_FR.UTF-8 LANGUAGE=fr
+          mkdir -p "$HOME"
+          dbus-run-session -- xvfb-run -a --server-args="-screen 0 1440x900x24" node tests/app/local.mjs
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()

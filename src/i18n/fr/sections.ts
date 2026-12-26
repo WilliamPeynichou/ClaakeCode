@@ -842,7 +842,7 @@ export const sections = {
     seconds: (count: number) => `${count} s`,
     minutes: (count: number) => `${count} min`,
     paces: { good: "Rapide", slow: "Lent", tooSlow: "Trop lent" },
-    rlmTooShort: "Demande une conversation d'au moins 64 000 tokens",
+    rlmTooShort: "Demande une conversation d'au moins 128 000 tokens",
     after: (words: string) => `Attente avant la première réponse, puis environ ${words} tokens par seconde. Les réponses suivantes viennent plus vite.`,
     failedTool: "Pendant le test, ce modèle n'a pas su se servir d'un outil : il risque de ne pas pouvoir travailler sur des fichiers.",
     partCard: (percent: number) => `Il ne tient pas en entier sur la carte graphique (${percent} %), ce qui le ralentit. Une conversation plus courte peut aider.`,

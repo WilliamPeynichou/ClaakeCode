@@ -58,7 +58,7 @@ export type LocalAiState = {
 export const FIRST_READING = { questions: 2_200, work: 7_000, rlm: 15_000 } as const;
 
 /** Same limit as the backend (`RLM_MIN_CONTEXT`). */
-export const RLM_MIN_CONTEXT = 65_536;
+export const RLM_MIN_CONTEXT = 131_072;
 
 export type Pace = "good" | "slow" | "tooSlow";
 

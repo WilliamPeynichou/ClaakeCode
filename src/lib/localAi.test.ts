@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { firstAnswer, gigabytes, localTroubleOf, memoryGigabytes } from "./localAi";
-import { applyLocalModels, availableModelsForProviders, modelRefFromId } from "./models";
+import { applyLocalModels, availableModelsForProviders, fallbackModelEntry, modelRefFromId } from "./models";
 
 const measure = (readPerSecond: number, writePerSecond: number) => ({ readPerSecond, writePerSecond, usesTools: true, memoryBytes: 1, onGraphics: 0 });
 
@@ -27,6 +27,15 @@ test("the models of this computer join the list only when their provider is ther
   assert.deepEqual(availableModelsForProviders([]), []);
   applyLocalModels([]);
   assert.deepEqual(availableModelsForProviders(["ollama"]), []);
+});
+
+test("a conversation with a model of this computer never moves to an online model by itself", () => {
+  const online = availableModelsForProviders(["anthropic"]);
+  assert.ok(online.length > 0);
+  assert.equal(fallbackModelEntry(online, "ollama:qwen3.5:9b"), undefined);
+  assert.equal(fallbackModelEntry(online, "openai:gone")?.provider, "anthropic");
+  const other = { ...online[0], value: "ollama:m:1b", provider: "ollama" as const };
+  assert.equal(fallbackModelEntry([...online, other], "ollama:qwen3.5:9b"), other);
 });
 
 test("the errors of Ollama are recognised", () => {

@@ -1,0 +1,74 @@
+name: Local AI
+
+# Claake against a real Ollama and a real, very small model, on the three systems: the length of the conversation, the tools
+# and the measure depend on Ollama itself. The whole app does the same on Linux in `app.yml`.
+on:
+  pull_request:
+    paths:
+      - crates/claakecode-ollama/**
+      - .github/workflows/local-ai.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ollama:
+    name: ${{ matrix.system }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - system: Linux
+            runner: ubuntu-24.04
+            file: ollama-linux-amd64.tar.zst
+            sha256: af4d3fd9162092b20626fcf1c28903d45fffe4b32a58a10343121467122a802d
+          - system: macOS
+            runner: macos-26
+            file: ollama-darwin.tgz
+            sha256: 9398294c675959cbe0e01aa87682dc01efd36a38d307eaa7ce1ba4bae040ab3c
+          - system: Windows
+            runner: windows-2025
+            file: ollama-windows-amd64.zip
+            sha256: 29af00634c3e9122d0c48bc4973b96b5a1fd62ce359b0a25043c36c522bfc891
+    defaults:
+      run:
+        shell: bash
+    env:
+      MODEL: qwen3:0.6b
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: stable
+
+      - uses: swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+
+      - name: Start Ollama
+        env:
+          FILE: ${{ matrix.file }}
+          SHA256: ${{ matrix.sha256 }}
+        run: |
+          mkdir -p ollama && cd ollama
+          curl -fsSLO "https://github.com/ollama/ollama/releases/download/v0.40.26/$FILE"
+          echo "$SHA256  $FILE" | if command -v sha256sum > /dev/null; then sha256sum -c; else shasum -a 256 -c; fi
+          case "$FILE" in
+            *.zst) tar --zstd -xf "$FILE" --exclude='lib/ollama/*cuda*' --exclude='lib/ollama/*vulkan*' ;;
+            *.tgz) tar -xzf "$FILE" ;;
+            *.zip) 7z x -y "$FILE" -x'!lib/ollama/*cuda*' > /dev/null ;;
+          esac
+          rm "$FILE"
+          program=$(find . -type f \( -name ollama -o -name ollama.exe \) | head -1)
+          nohup "$program" serve > serve.log 2>&1 &
+          for _ in $(seq 60); do curl -fs http://127.0.0.1:11434/api/version && break; sleep 1; done
+          "$program" pull "$MODEL" > /dev/null 2>&1
+
+      - name: Test
+        run: CLAAKECODE_OLLAMA_MODEL="$MODEL" cargo test --locked -p claakecode-ollama -- --include-ignored --nocapture
+
+      - name: What Ollama said
+        if: always()
+        run: tail -c 6000 ollama/serve.log

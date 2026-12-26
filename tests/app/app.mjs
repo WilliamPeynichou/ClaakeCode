@@ -41,6 +41,12 @@ export async function openApp(application, shots) {
     }
     await fail(`never came: ${what}`);
   };
+  /** Writes in a field, then presses Enter. */
+  const enter = async (css, words) => {
+    const box = await visible("css selector", css);
+    if (!box) await fail(`no field: ${css}`);
+    await session("POST", `/element/${box}/value`, { text: words + ENTER });
+  };
   return {
     shot, text, until,
     /** Starts again with these values in the memory of the window. */
@@ -58,10 +64,8 @@ export async function openApp(application, shots) {
       await wait(500);
     },
     /** Sends a message. Without `words`, the one that is already written. */
-    say: async (words = "") => {
-      const box = await visible("css selector", ".chat-col textarea");
-      await session("POST", `/element/${box}/value`, { text: words + ENTER });
-    },
+    say: (words = "") => enter(".chat-col textarea", words),
+    enter,
     written: () => run("return [...document.querySelectorAll('textarea')].map((box) => box.value).join('\\n')"),
     close: async () => {
       await session("DELETE", "").catch(() => {});
