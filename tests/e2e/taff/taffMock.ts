@@ -72,6 +72,12 @@ function installTaffMock(options: TaffMockOptions) {
       chats(path).find((c) => c.id === input.conversationId).title = input.title;
       return summaries(path);
     },
+    set_conversation_model_preference: (path, input) => {
+      const chat = chats(path).find((c) => c.id === input.conversationId);
+      chat.model = { ...input.model, effort: input.thinking === 'off' ? 'none' : input.thinking };
+      chat.modeModelSettings = { ...chat.modeModelSettings, [input.mode]: chat.model };
+      return chat.modeModelSettings;
+    },
     delete_conversation: (path, input) => {
       spaces.set(path, chats(path).filter((c) => c.id !== input.conversationId));
       if (chats(path).length === 0) chats(path).push(conversation(path));

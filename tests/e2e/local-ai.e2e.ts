@@ -152,6 +152,9 @@ test('Local AI in Taff: a stopped Ollama is opened from the message that failed'
     })()`);
   };
   await fail('provider error: Ollama is not running');
+  const sent = "window.__taff.calls.findLast((c) => c.cmd === 'send_message').args.input.model";
+  expect(await page.evaluate(sent)).toMatchObject({ provider: 'ollama', name: 'llama3.2:latest' });
+  expect(await page.locator('.composer__picker[data-kind="model"]').first().innerText()).toBe('llama3.2');
   await expect(screen.getByText('Ollama, qui fait tourner ce modèle sur ton ordinateur, est arrêté.')).toBeVisible();
   await shots(page, 'trouble');
   await screen.getByRole('button', 'Ouvrir Ollama').tap();
