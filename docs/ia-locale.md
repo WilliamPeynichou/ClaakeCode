@@ -118,7 +118,7 @@ Ajouter une entrée à `local-models.json` sur `main`. Les apps lisent ce fichie
 
 `memoryBytes` : ce que montre « Tester » avec une conversation assez longue pour ces usages. `uses` : `questions`, `documents`, `code`. Ne conseiller qu'un modèle essayé.
 
-Conseillés depuis la 0.9.0, après des essais dans Taff : Qwen 3.5 4B pour les questions (24 bons documents ouverts sur 24, 4 calculs justes sur 6), Qwen 3.5 9B aussi pour les documents (5 calculs justes sur 6, courriers corrects mais à relire). Ni l'un ni l'autre pour le code. Écartés : LFM3 1,7B, Ministral 8B et Granite 8B, qui n'ont pas fini une tâche de code en 40 minutes.
+Conseillés depuis la 0.9.0, après des essais dans Taff : Qwen 3.5 4B pour les questions (il ouvre le bon document, et 9 calculs sur 12 sont justes), Qwen 3.5 9B aussi pour les documents (5 calculs justes sur 6, des courriers à relire). Ni l'un ni l'autre pour le code. Écartés : LFM3 1,7B, Ministral 8B et Granite 8B, qui n'ont pas fini une tâche de code en 40 minutes.
 
 ## Tester
 
