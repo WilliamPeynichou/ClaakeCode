@@ -19,7 +19,7 @@ Code map:
 - Release `v0.2.12` : notes dans `.github/release-notes/v0.2.12.md` ; versions workspace Rust, npm et Tauri alignées.
 - Arrêt RLM Prime (`crates/claakecode-app/src/prime.rs`) : marqueur partagé `daemon.socket` abandonné ; nettoyage limité aux superviseurs orphelins (PPID 1, même utilisateur, groupe propre, socket privé `ccp-<12 hex>/d.sock`), revalidation avant signal et suppression de leur dossier. Arrêt gracieux borné à 3 s au total, groupe vérifié dans Drop et enfants directs relevés/revalidés pour les workers détachés. Tests Unix : groupe shell, arrêt sans réponse, filtrage des candidats. Vérification réelle des PGID Prime encore requise si `ps` est interdit par le sandbox.
 - IA locale (Ollama) : voir `docs/ia-locale.md`. Crate `crates/claakecode-ollama` (API d'Ollama, fournisseur du chat, analyse de l'ordinateur, liste conseillée), commandes et liste des modèles choisis dans `src-tauri/src/local_ai.rs`, déclaration au moteur RLM par `prime::declare_local_models`, écran `src/components/LocalAiSettingsSection.tsx` (+ `src/lib/localAi.ts`, `src/styles/local-ai.css`) commun à Claake Code et Taff. Les modèles conseillés sont dans `local-models.json`, jamais dans `models.json`.
-- Compaction du chat classique principal : automatique désactivée dans `src-tauri/src/turns.rs`, y compris le secours sur dépassement de contexte, sauf avec un modèle local (Ollama couperait le début sans le dire) ; commande manuelle conservée. Sous-agents, équipes, benchmarks et moteur RLM Prime inchangés.
+- Compaction du chat classique principal : automatique désactivée dans `src-tauri/src/turns.rs`, y compris le secours sur dépassement de contexte, sauf avec un modèle local (ses conversations sont courtes, et Ollama couperait le début sans le dire) ; commande manuelle conservée. Sous-agents, équipes, benchmarks et moteur RLM Prime inchangés.
 - `.github/workflows/release.yml` : build macOS universel sur `macos-15-intel` explicite pour contourner la saturation du parc ARM64 ; cibles Intel et Apple Silicon conservées.
 - Correctif Mistral streaming : `crates/claakecode-mistral/src/wire.rs` accepte texte ou fragments structurés ; `stream.rs` sépare thinking/texte et teste les formats, outils et usages.
 - Settings Skills : `src/components/SettingsPane.tsx` garde la bibliothèque et l’éditeur prioritaires, avec gestion Git repliable en pied de page ; `src/styles.css` borne son défilement indépendamment.
@@ -37,7 +37,7 @@ Code map:
 ├── Cargo.lock
 ├── Cargo.toml
 ├── docs — notes et plans (déplacés de la racine)
-│   ├── ia-locale.md — IA locale avec Ollama : fichiers, décisions, tests, limites
+│   ├── ia-locale.md — IA locale, moteur de Claake et Ollama : fichiers, décisions, tests, limites
 │   ├── factory/ — factory du chat RLM (juge Rust côté hôte, étapes créatives en sessions Prime, gardes déterministes) : SPEC.md (spécification v0, lots L0–L5), PROMPT.md (prompt d'implémentation), L0.md (vérifications et décisions)
 │   ├── recapitulatif-release-v0.2.12.md — bilan du correctif RLM, de la compaction du chat et de la release, avec limites et vérifications restantes
 │   ├── model-benchmark-plan.md — feuille de route performance modèles P0 filtres/intégrité, P1 métriques/comparabilité/qualité, P2 benchmark actif sécurisé (B5) + confidentialité
@@ -87,6 +87,7 @@ Code map:
 ├── scripts
 │   ├── capture-refero-heroes.mjs
 │   ├── prepare-sidecars.mjs
+│   ├── prepare-engine.mjs — moteur des modèles locaux : binaires officiels de llama.cpp, version et SHA-256 fixés, bibliothèques utiles seulement ; même option
 │   └── prepare-prime-sidecar.mjs — moteur du chat RLM : compile prime-agent au SHA épinglé + uv épinglé (SHA-256 vérifié), lipo universel ; opt-in CLAAKECODE_BUNDLE_PRIME=1 ou `npm run prepare-prime`
 ├── spikes
 │   └── prime-acp — spike P0 jetable : pilotage de prime-agent en sidecar (ACP et protocole daemon v7) et ADR
@@ -221,7 +222,7 @@ Code map:
 │   │       ├── stream.rs
 │   │       ├── websocket.rs — transport OpenAI WebSocket ; erreurs HTTP avec statut, transport et message de secours si corps vide ; tests locaux de classification
 │   │       └── wire.rs
-│   ├── claakecode-openrouter — son format de chat sert aussi à Ollama
+│   ├── claakecode-openrouter — son format de chat sert aussi aux modèles locaux
 │   │   ├── Cargo.toml
 │   │   └── src
 │   │       ├── auth.rs
@@ -230,15 +231,17 @@ Code map:
 │   │       ├── model_info.rs
 │   │       ├── stream.rs
 │   │       └── wire.rs
-│   └── claakecode-ollama — modèles de cet ordinateur
+│   └── claakecode-local — modèles de cet ordinateur
 │       ├── Cargo.toml
 │       ├── src
+│       │   ├── builtin.rs — moteur livré avec Claake (llama-server) : vie du programme, téléchargement, réglage, mesure
+│       │   ├── engine.rs — ce que Claake demande à un moteur, et les types partagés
 │       │   ├── lib.rs
 │       │   ├── machine.rs — puce, mémoire, carte graphique, disque
+│       │   ├── ollama.rs — API d'Ollama : liste, téléchargement, préparation, mesure
 │       │   ├── provider.rs — chat de Claake Code et Taff
-│       │   ├── server.rs — API d'Ollama : liste, téléchargement, préparation, mesure
 │       │   └── suggested.rs — lecture de local-models.json
-│       └── tests — ollama.rs (Ollama joué), real.rs (vrai Ollama, ignoré par défaut)
+│       └── tests — builtin.rs et ollama.rs (moteurs joués), real.rs (vrais moteurs, ignoré par défaut)
 ├── src-tauri
 │   ├── Cargo.toml
 │   ├── binaries

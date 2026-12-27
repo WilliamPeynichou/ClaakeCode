@@ -74,9 +74,10 @@ seul. Seuil calculé sur ses propres conversations (90 compactions) : à 300 000
 
 ## Version 0.9.0 (demande de William, 26 décembre 2026)
 
-IA locale avec Ollama, dans le chat, Taff et le chat RLM : analyse de l'ordinateur, ajout d'un modèle par son nom, longueur de
-conversation, essai de vitesse. Le but est l'environnement ; les modèles conseillés s'ajouteront dans `local-models.json`, sans
-nouvelle version. Détails, choix et limites : `docs/ia-locale.md`. Reporté jusqu'à son Mac M5 : juger les gros modèles, et réduire
+IA locale dans le chat, Taff et le chat RLM : analyse de l'ordinateur, téléchargement d'un modèle, longueur de conversation, essai de
+vitesse. Deux moteurs, décision de William du 27 décembre (« gardons les 2, mais intégrons les 2 directement dans la 0.9.0 ») : celui
+que Claake livre (llama.cpp, rien à installer) et Ollama pour ceux qui l'ont déjà. Les modèles conseillés changent dans
+`local-models.json`, sans nouvelle version. Détails, choix et limites : `docs/ia-locale.md`. Reporté jusqu'à son Mac M5 : juger les gros modèles, et réduire
 ce que le moteur RLM garde après une compaction, pour les conversations plus courtes que 128 000 tokens.
 
 ## Demande de William du 22 décembre 2026 (une tâche à la fois, sans sous-agent)
