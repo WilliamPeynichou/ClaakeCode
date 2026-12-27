@@ -4,7 +4,7 @@ mod played;
 
 use std::sync::{Arc, Mutex};
 
-use claakecode_core::{ChatMessage, Effort, ModelRef, Provider, ProviderRequest, StreamEvent, ToolDescriptor};
+use claakecode_core::{ChatMessage, Effort, ModelRef, Part, Provider, ProviderRequest, Role, StreamEvent, ToolDescriptor};
 use claakecode_local::{default_context, Download, Engine, EngineError, EngineId, LocalModel, LocalProvider, Ollama, UsedModel};
 use futures::StreamExt;
 use played::{play, routes};
@@ -170,6 +170,27 @@ async fn a_model_that_repeats_itself_without_end_is_stopped() {
     let at = lost.iter().position(|event| event.is_err()).expect("the answer goes on and on");
     assert_eq!(lost[at].as_ref().unwrap_err().to_string(), "provider error: this model repeats the same words without end");
     assert!(at < 330, "stopped long before the end: {at}");
+}
+
+#[tokio::test]
+async fn a_model_that_makes_the_same_failing_call_without_end_is_stopped() {
+    let (address, _) = play(|_, _| (200, "data: [DONE]\n\n".into())).await;
+    let provider = provider(&address, vec![used("lost:1b")]);
+    let round = |script: &str, is_error: bool| {
+        let call = Part::ToolCall { id: "1".into(), name: "python".into(), input: json!({ "code": script }), meta: None };
+        let result = Part::ToolResult { tool_call_id: "1".into(), content: "SyntaxError".into(), images: Vec::new(), is_error, meta: None };
+        [ChatMessage { role: Role::Assistant, parts: vec![call] }, ChatMessage { role: Role::User, parts: vec![result] }]
+    };
+    let goes_on = async |rounds: Vec<[ChatMessage; 2]>, end: Option<ChatMessage>| {
+        let transcript = [ChatMessage::user_text("Salut")].into_iter().chain(rounds.into_iter().flatten()).chain(end).collect();
+        provider.stream(ProviderRequest::new(ModelRef::new("ollama", "lost:1b"), transcript)).await.map(|_| ()).map_err(|error| error.to_string())
+    };
+    let failures = |count| vec![round("print(", true); count];
+    assert_eq!(goes_on(failures(5), None).await.unwrap_err(), "provider error: this model repeats the same words without end");
+    assert!(goes_on(failures(4), None).await.is_ok());
+    assert!(goes_on(vec![round("print(1)", false); 9], None).await.is_ok(), "the same call may wait for something");
+    assert!(goes_on([failures(4), vec![round("print()", true)]].concat(), None).await.is_ok(), "it tried something else");
+    assert!(goes_on(failures(5), Some(ChatMessage::user_text("Continue"))).await.is_ok(), "a new message is another try");
 }
 
 #[tokio::test]

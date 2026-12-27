@@ -7,13 +7,21 @@ use std::sync::{
 
 use async_trait::async_trait;
 use claakecode_core::{
-    AppError, EffortMode, ModelCapabilities, ModelRef, Provider, ProviderRequest, ProviderStream, Result, StreamEvent,
+    AppError, ChatMessage, EffortMode, ModelCapabilities, ModelRef, Part, Provider, ProviderRequest, ProviderStream, Result, StreamEvent,
     TokenEstimate, Usage,
 };
 use claakecode_openrouter::{map_stream, plain_chat_request, read_http_error, rough_token_estimate};
 use futures::StreamExt;
+use serde_json::Value;
 
 use crate::engine::{local_client, Engine, EngineError, UsedModel};
+
+/// How many times in a row a model may make the same failing calls. One of them did it 51 times.
+const SAME_FAILURES: usize = 5;
+
+fn lost() -> AppError {
+    AppError::Provider("this model repeats the same words without end".into())
+}
 
 /// The end of an answer that is watched, in bytes.
 const WATCHED: usize = 4_000;
@@ -58,6 +66,24 @@ impl Drop for Reading {
             cut.store(true, Ordering::Relaxed);
         }
     }
+}
+
+/// True when the last answers all made the same calls, and all failed: so would the next one.
+fn stuck(transcript: &[ChatMessage]) -> bool {
+    let rounds: Vec<_> = transcript.rchunks_exact(2).take(SAME_FAILURES).map(failed_calls).collect();
+    rounds.len() == SAME_FAILURES && !rounds[0].is_empty() && rounds.iter().all(|calls| *calls == rounds[0])
+}
+
+/// The calls of an answer when no result is a success, or else nothing.
+fn failed_calls(round: &[ChatMessage]) -> Vec<(&str, &Value)> {
+    if round[1].parts.iter().any(|part| matches!(part, Part::ToolResult { is_error: false, .. })) {
+        return Vec::new();
+    }
+    let calls = round[0].parts.iter().filter_map(|part| match part {
+        Part::ToolCall { name, input, .. } => Some((name.as_str(), input)),
+        _ => None,
+    });
+    calls.collect()
 }
 
 /// A small model that is lost writes the same few words without end, at the cost of a long wait.
@@ -122,6 +148,9 @@ impl Provider for LocalProvider {
         if Self::count(&request) + used.max_output() > used.context_window {
             return Err(AppError::ContextLength(format!("this conversation is longer than what {} holds", request.model.name)));
         }
+        if stuck(&request.transcript) {
+            return Err(lost());
+        }
         let name = used.model.name.clone();
         // An error here is never tried again: the user has something to do.
         self.engine.wake(used).await.map_err(|error| AppError::Provider(error.to_string()))?;
@@ -151,7 +180,7 @@ impl Provider for LocalProvider {
                 Ok(StreamEvent::MessageStop { stop_reason, usage: Usage { cost_usd: Some(0.0), ..usage } })
             }
             StreamEvent::TextDelta { delta, .. } | StreamEvent::ThinkingDelta { delta, .. } if end.repeats(&delta) => {
-                Err(AppError::Provider("this model repeats the same words without end".into()))
+                Err(lost())
             }
             other => Ok(other),
         });
