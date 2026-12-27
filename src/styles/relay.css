@@ -1,4 +1,17 @@
 /* Settings › Model routing. The rest comes from local-ai.css. */
+.relay,
+.relay-dialog {
+  --tone-request: var(--tone-grep);
+  --tone-sort: var(--signal);
+  --tone-model: var(--accent);
+  --tone-chat: var(--tone-read);
+}
+
+.relay [data-kind="request"], .relay-dialog [data-kind="request"] { --tone: var(--tone-request); }
+.relay [data-kind="sort"], .relay-dialog [data-kind="sort"] { --tone: var(--tone-sort); }
+.relay [data-kind="model"], .relay-dialog [data-kind="model"] { --tone: var(--tone-model); }
+.relay [data-kind="chat"], .relay-dialog [data-kind="chat"] { --tone: var(--tone-chat); }
+
 .relay__switch {
   display: flex;
   align-items: flex-start;
@@ -11,94 +24,32 @@
   margin-top: 2px;
 }
 
-.relay textarea,
-.relay input[type="text"],
-.relay input[type="number"] {
-  min-width: 0;
-  padding: 5px 8px;
-  border: 1px solid var(--line-1);
-  border-radius: var(--r-med);
-  background: var(--bg-2);
-  color: var(--text-0);
-  font: inherit;
-  font-size: var(--fs-xs);
-}
-
-.relay textarea {
-  width: 100%;
-  resize: vertical;
-}
-
-.relay input[type="text"] {
-  width: 100%;
-}
-
-.relay input[type="number"] {
-  width: 68px;
-}
-
-.relay .local-ai__line .relay__name {
-  flex: 1 1 140px;
-  width: auto;
-  font-weight: 600;
-}
-
-.relay__add {
-  justify-self: start;
-}
-
-.relay__field {
+.relay__picture {
   display: grid;
-  gap: 6px;
-}
-
-.relay__answers {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-  gap: 10px;
-}
-
-.relay__answers .local-ai__card {
-  align-content: start;
-}
-
-.relay .settings-pane__btn[aria-pressed="true"] {
-  opacity: 1;
-  background: var(--bg-3);
-  color: var(--text-0);
-  font-weight: 600;
-}
-
-.relay__text {
-  min-width: 0;
-  max-height: 320px;
-  overflow: auto;
-  color: var(--text-0);
-  overflow-wrap: anywhere;
-  white-space: pre-wrap;
-}
-
-.relay__earlier ul {
-  display: grid;
-  gap: 4px;
-  margin: 6px 0 0;
-  padding: 0;
-  list-style: none;
-}
-
-.relay__earlier button {
-  max-width: 100%;
-  overflow: hidden;
-  padding: 2px 0;
+  justify-items: center;
+  gap: 12px;
+  padding: 16px;
   border: 0;
-  background: none;
-  color: var(--text-1);
-  font: inherit;
-  font-size: var(--fs-xs);
-  text-align: left;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  border-radius: var(--r-card);
+  background: var(--bg-1);
   cursor: pointer;
+}
+
+.relay__picture svg {
+  width: 100%;
+  max-height: 200px;
+}
+
+.relay__picture path {
+  fill: none;
+  stroke: color-mix(in srgb, var(--text-0) 28%, var(--bg-1));
+  stroke-width: 3;
+}
+
+.relay__picture rect {
+  fill: color-mix(in srgb, var(--tone) 16%, var(--bg-float));
+  stroke: var(--tone);
+  stroke-width: 2;
 }
 
 .relay__table {
@@ -126,4 +77,491 @@
 
 .relay__table td small {
   display: block;
+}
+
+/* The whole window. */
+.relay-dialog {
+  width: 96vw;
+  max-width: none;
+  height: 93vh;
+  max-height: none;
+  margin: auto;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--r-large);
+  background: var(--bg-0);
+  box-shadow: var(--shadow-elevated);
+}
+
+.relay-dialog[open] {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+}
+
+.relay-dialog::backdrop {
+  background: rgba(17, 17, 20, 0.45);
+}
+
+.relay-dialog :focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.relay-dialog :is(input[type="text"], input[type="number"], textarea) {
+  width: 100%;
+  min-width: 0;
+  padding: 5px 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-med);
+  background: var(--bg-0);
+  color: var(--text-0);
+  font: inherit;
+  font-size: var(--fs-xs);
+  line-height: 1.45;
+}
+
+.relay-dialog textarea {
+  resize: vertical;
+}
+
+.relay-dialog .settings-pane__btn {
+  height: 26px;
+  padding: 0 11px;
+}
+
+.relay-dialog .settings-pane__btn[aria-pressed="true"] {
+  opacity: 1;
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.relay-dialog__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 14px 12px 20px;
+  border-bottom: 1px solid var(--divider);
+}
+
+.relay-dialog__head h2 {
+  margin-right: auto;
+  font-size: 15px;
+}
+
+.relay-dialog__close {
+  margin-left: 4px;
+}
+
+.relay-dialog__body {
+  position: relative;
+  min-height: 0;
+}
+
+.relay-dialog__trial {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  padding: 12px 20px 14px;
+  border-top: 1px solid var(--divider);
+}
+
+.relay-dialog__examples {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  width: 100%;
+}
+
+.relay-dialog__examples .settings-pane__btn {
+  max-width: 360px;
+  overflow: hidden;
+}
+
+.relay-dialog__trial textarea {
+  flex: 1 1 300px;
+  width: auto;
+  resize: none;
+}
+
+.relay-dialog__menu {
+  position: absolute;
+  z-index: 2;
+  display: grid;
+  padding: 5px;
+  border-radius: var(--r-card);
+  background: var(--bg-float);
+  box-shadow: var(--shadow-float);
+}
+
+.relay-dialog__menu button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 12px 7px 9px;
+  border: 0;
+  border-radius: var(--r-med);
+  background: none;
+  color: var(--text-0);
+  font: inherit;
+  font-size: var(--fs-xs);
+  cursor: pointer;
+}
+
+.relay-dialog__menu button:hover {
+  background: var(--bg-3);
+}
+
+/* The boxes and the wires. */
+.relay-board {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background-color: var(--bg-1);
+  background-image: radial-gradient(var(--line-strong) 1px, transparent 1px);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.relay-board[data-gesture="look"] {
+  cursor: grabbing;
+}
+
+.relay-board__plane {
+  position: absolute;
+  transform-origin: 0 0;
+}
+
+.relay-board__plane > svg {
+  position: absolute;
+  max-width: none;
+}
+
+.relay-board__zoom {
+  position: absolute;
+  bottom: 12px;
+  left: 14px;
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--r-pill);
+  background: var(--bg-float);
+  box-shadow: var(--shadow-float);
+}
+
+.relay-board__zoom button {
+  display: grid;
+  place-items: center;
+  min-width: 26px;
+  height: 26px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: none;
+  color: var(--text-1);
+  font: inherit;
+  font-size: var(--fs-xs);
+  cursor: pointer;
+}
+
+.relay-board__zoom button:hover:not(:disabled) {
+  background: var(--bg-3);
+}
+
+.relay-board__zoom button:disabled {
+  color: var(--text-3);
+  cursor: default;
+}
+
+.relay-box {
+  position: absolute;
+  border-radius: var(--r-card);
+  background: var(--bg-float);
+  box-shadow: var(--shadow-float);
+  cursor: pointer;
+}
+
+.relay-box[data-selected],
+.relay-box[data-over] {
+  box-shadow: 0 0 0 2px var(--accent), var(--shadow-float);
+}
+
+.relay-box[data-state="running"] {
+  box-shadow: 0 0 0 2px var(--tone), var(--shadow-float);
+}
+
+.relay-box__head {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  height: 50px;
+  padding: 0 11px;
+}
+
+.relay-box__icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--tone) 18%, transparent);
+  color: var(--tone);
+}
+
+.relay-box__name {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  line-height: 1.3;
+}
+
+.relay-box__name > *,
+.relay-box__way span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.relay-box__name strong {
+  color: var(--text-0);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.relay-box__name small {
+  font-size: 11px;
+}
+
+.relay-box[data-state="done"] .relay-box__name small {
+  color: var(--ok);
+}
+
+.relay-box[data-state="left"] .relay-box__name small {
+  color: var(--signal);
+}
+
+.relay-box__wrong {
+  color: var(--signal);
+}
+
+.relay-box__way {
+  position: absolute;
+  right: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  height: 26px;
+  margin-top: -13px;
+  padding: 0 15px 0 12px;
+  color: var(--text-1);
+  font-size: 11.5px;
+  cursor: crosshair;
+}
+
+.relay-box[data-kind="request"] .relay-box__way {
+  left: auto;
+  width: 26px;
+}
+
+.relay-box__way span[data-rest] {
+  color: var(--text-3);
+}
+
+.relay-box__way[data-taken] span {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.relay-box__way i,
+.relay-box__in {
+  position: absolute;
+  width: 11px;
+  height: 11px;
+  border: 2px solid var(--bg-1);
+  border-radius: 50%;
+  background: var(--text-3);
+}
+
+.relay-box__way i {
+  right: -6px;
+}
+
+/* A larger target than the dot. */
+.relay-box__way i::after {
+  position: absolute;
+  inset: -9px;
+  content: "";
+}
+
+.relay-box__way i[data-free] {
+  border-color: var(--text-3);
+  background: var(--bg-1);
+}
+
+.relay-box__way:hover i,
+.relay-box__way[data-taken] i {
+  background: var(--accent);
+}
+
+.relay-box__in {
+  top: 19px;
+  left: -6px;
+}
+
+/* Opaque: several wires share the last part of their way. */
+.relay-wire path {
+  fill: none;
+  stroke: color-mix(in srgb, var(--text-0) 28%, var(--bg-1));
+  stroke-width: 2;
+}
+
+.relay-wire .relay-wire__room {
+  stroke: transparent;
+  stroke-width: 14;
+}
+
+.relay-wire[data-taken] > path:not(.relay-wire__room),
+.relay-wire[data-drawn] path {
+  stroke: var(--accent);
+  stroke-width: 2.5;
+}
+
+.relay-wire [data-cut] {
+  opacity: 0;
+  cursor: pointer;
+}
+
+.relay-wire:hover [data-cut],
+.relay-wire [data-cut]:focus-visible {
+  opacity: 1;
+}
+
+.relay-wire [data-cut] circle {
+  fill: var(--bg-float);
+  stroke: var(--danger);
+  stroke-width: 1.5;
+}
+
+.relay-wire [data-cut] path {
+  stroke: var(--danger);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .relay-board[data-follows]:not([data-gesture]) .relay-board__plane {
+    transition: transform 200ms ease;
+  }
+
+  .relay-wire[data-taken] > path:not(.relay-wire__room) {
+    stroke-dasharray: 7 5;
+    animation: relay-flow 700ms linear infinite;
+  }
+}
+
+@keyframes relay-flow {
+  to {
+    stroke-dashoffset: -12;
+  }
+}
+
+/* The settings of a box, or what a trial did. */
+.relay-panel {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  padding: 16px 18px 24px;
+  overflow-y: auto;
+  border-left: 1px solid var(--divider);
+  background: var(--bg-0);
+}
+
+.relay-panel > * {
+  min-width: 0;
+}
+
+.relay-panel > .settings-pane__btn {
+  justify-self: start;
+}
+
+.relay-panel__line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.relay-panel__field {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: var(--fs-xs);
+}
+
+.relay-panel__field > span {
+  color: var(--text-2);
+}
+
+.relay-panel__field select {
+  min-width: 0;
+  max-width: 180px;
+}
+
+.relay-panel__field input[type="number"] {
+  width: 96px;
+}
+
+.relay-panel__cases {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.relay-panel__cases li {
+  display: grid;
+  gap: 8px;
+  padding: 12px 0;
+  border-top: 1px solid var(--divider);
+}
+
+.relay-steps {
+  display: grid;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.relay-steps li {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.relay-steps strong {
+  color: var(--text-0);
+  font-size: var(--fs-xs);
+}
+
+.relay-steps p {
+  font-size: var(--fs-xs);
+}
+
+.relay-steps .relay-steps__text {
+  margin: 4px 0;
+  padding: 9px 12px;
+  border-radius: var(--r-card);
+  background: var(--bg-2);
+  color: var(--text-0);
+  font-size: var(--fs-sm);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
 }

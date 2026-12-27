@@ -1,8 +1,9 @@
-//! A small model of this computer answers the simple requests of the chat. Experimental: the user writes the
-//! rules that choose them, and all that the small model is told. It sees neither the tools nor the project:
-//! without a graphics card, reading them takes minutes.
+//! Small models of this computer answer the simple requests of the chat. Experimental: the user draws the way of the
+//! requests, and writes all that a small model is told. It sees neither the tools nor the project: without a graphics
+//! card, reading them takes minutes.
 
 use std::{
+    collections::HashMap,
     sync::Arc,
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
@@ -20,92 +21,29 @@ use crate::{
     AppStore,
 };
 
-const SETTINGS_KEY: &str = "relay_settings";
+mod flow;
+pub use flow::{Case, Flow, FlowBox, Harness, Problem, Sorted, Test, Why, Wire, Work};
+
 const RESULTS_KEY: &str = "relay_results";
 const KEPT_RESULTS: usize = 300;
+/// Requests of earlier trials that the user can take again.
+const SHOWN_TRIALS: usize = 8;
+/// Longest wait for the first word of a trial. The user can stop it before.
+const TRIAL_PATIENCE: Duration = Duration::from_secs(900);
 
-/// What the small model writes, and nothing else, to leave a request to the model of the chat.
+/// What a small model writes, and nothing else, to leave a request.
 const HAND_OVER: &str = "PASS";
+/// How it starts when it forgets that word and explains why it cannot answer. Without accents nor apostrophes.
+const REFUSALS: [&str; 26] = [
+    "je ne peux pas", "je ne peux ni", "je ne suis pas en mesure", "je n ai pas acces", "je n ai pas d information", "je n ai pas la possibilite",
+    "je ne dispose pas", "je ne vois pas", "je ne trouve pas", "je suis desole mais", "je suis desole je", "desole mais", "desole je", "il m est impossible",
+    "i can t", "i cannot", "i m unable", "i am unable", "i m not able", "i don t have", "i do not have", "i m sorry but", "i am sorry but",
+    "sorry but", "sorry i", "unfortunately i",
+];
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct RelaySettings {
-    /// In the chat. The trials of the settings work without it.
-    pub on: bool,
-    /// The first one that fits a request is used.
-    pub rules: Vec<RelayRule>,
-    /// Starts of words that keep a request with the model of the chat.
-    pub never: Vec<String>,
-    pub instructions: String,
-    /// Earlier messages that the small model reads.
-    pub earlier: usize,
-    /// Longest wait for its first word.
-    pub patience_seconds: u64,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct RelayRule {
-    pub name: String,
-    pub on: bool,
-    /// Starts of words. Without any, every request fits.
-    pub words: Vec<String>,
-    pub max_words: usize,
-    pub model: ModelRef,
-}
-
-/// Who answers a request, and why.
-#[derive(Debug, Clone, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase", tag = "kind")]
-pub enum Choice {
-    Local { rule: usize, word: Option<String> },
-    /// One of the words of `never`.
-    Never { word: String },
-    /// A file, a folder or an address, that the small model cannot open.
-    File { name: String },
-    TooLong { rule: usize, words: usize },
-    NoRule,
-}
-
-impl RelaySettings {
-    pub fn load(store: &AppStore) -> Result<Option<Self>> {
-        store.load_json_setting(SETTINGS_KEY)
-    }
-
-    pub fn save(&self, store: &AppStore) -> Result<()> {
-        store.save_json_setting(SETTINGS_KEY, self)
-    }
-
-    pub fn choose(&self, text: &str) -> Choice {
-        if let Some(name) = named_file(text) {
-            return Choice::File { name: name.into() };
-        }
-        let spoken = plain(text);
-        let said = |words: &[String]| words.iter().find(|word| {
-            let start = plain(word);
-            let start = start.trim_end();
-            !start.is_empty() && spoken.contains(start)
-        }).cloned();
-        if let Some(word) = said(&self.never) {
-            return Choice::Never { word };
-        }
-        let words = text.split_whitespace().count();
-        let mut too_long = None;
-        for (index, rule) in self.rules.iter().enumerate().filter(|(_, rule)| rule.on) {
-            let word = said(&rule.words);
-            if word.is_none() && !rule.words.is_empty() {
-                continue;
-            }
-            if words <= rule.max_words {
-                return Choice::Local { rule: index, word };
-            }
-            too_long.get_or_insert(Choice::TooLong { rule: index, words });
-        }
-        too_long.unwrap_or(Choice::NoRule)
-    }
-
+impl Harness {
     /// All that the small model reads. It does not think before it answers: that takes longer than the request is worth.
-    pub fn request(&self, model: ModelRef, history: &[ChatMessage], text: &str) -> ProviderRequest {
+    pub fn request(&self, history: &[ChatMessage], text: &str) -> ProviderRequest {
         let said = history.iter().rev().filter_map(|message| Some((message.role, visible_text(message)?)));
         let mut transcript: Vec<ChatMessage> = said
             .take(self.earlier)
@@ -113,54 +51,24 @@ impl RelaySettings {
             .collect();
         transcript.reverse();
         transcript.push(ChatMessage::user_text(text));
-        ProviderRequest::new(model, transcript).with_system(self.instructions.clone()).with_effort(Effort::None)
+        ProviderRequest::new(self.model.clone(), transcript).with_system(self.instructions.clone()).with_effort(Effort::None)
+    }
+
+    /// The answer of an online model that is told the same.
+    pub async fn compare(mut self, provider: &dyn Provider, model: ModelRef, text: &str) -> std::result::Result<Reply, String> {
+        self.model = model;
+        let mut request = self.request(&[], text);
+        // Some of them always think.
+        request.effort = None;
+        ask(provider, request, TRIAL_PATIENCE, |_| {}).await
     }
 }
 
-/// Small letters without accents, with one space before each word.
-fn plain(text: &str) -> String {
-    let mut plain = String::from(" ");
-    for letter in text.to_lowercase().chars() {
-        match letter {
-            'à' | 'â' | 'ä' => plain.push('a'),
-            'ç' => plain.push('c'),
-            'é' | 'è' | 'ê' | 'ë' => plain.push('e'),
-            'î' | 'ï' => plain.push('i'),
-            'ô' | 'ö' => plain.push('o'),
-            'ù' | 'û' | 'ü' => plain.push('u'),
-            'œ' => plain.push_str("oe"),
-            letter if letter.is_alphanumeric() => plain.push(letter),
-            _ if !plain.ends_with(' ') => plain.push(' '),
-            _ => {}
-        }
-    }
-    plain
-}
-
-/// `src/main.rs`, `@notes`, `https://claake.com`, but neither `et/ou`, `3.5`, `12/09/2026` nor `e.g.`.
-fn named_file(text: &str) -> Option<&str> {
-    let inside = |letter: char| letter.is_alphanumeric() || "/@~._".contains(letter);
-    let words = text.split_whitespace().map(|word| word.trim_matches(|letter| !inside(letter)).trim_end_matches('.'));
-    words.into_iter().find(|word| {
-        let place = word.len() > 1 && (word.starts_with(['/', '@', '~']) || word.starts_with("./") || word.contains("://"))
-            || word.matches('/').count() > 1 && word.contains(char::is_alphabetic);
-        let file = word.rsplit_once('.').is_some_and(|(name, kind)| {
-            name.chars().count() > 1
-                && !name.contains('@')
-                && name.ends_with(char::is_alphanumeric)
-                && (1..=5).contains(&kind.len())
-                && kind.starts_with(|letter: char| letter.is_ascii_lowercase())
-                && kind.chars().all(|letter| letter.is_ascii_lowercase() || letter.is_ascii_digit())
-        });
-        place || file
-    })
-}
-
-#[derive(Debug, Clone, Default, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Reply {
     pub text: String,
-    /// It left the request to the model of the chat.
+    /// It left the request.
     pub passed: bool,
     pub first_word_ms: u64,
     pub duration_ms: u64,
@@ -220,23 +128,27 @@ pub async fn ask(provider: &dyn Provider, request: ProviderRequest, patience: Du
     Ok(reply)
 }
 
-/// Whether the first word is [`HAND_OVER`]; `None` while it may still become it.
+/// Whether an answer leaves the request, from its first words; `None` while they may still say so.
 fn hands_over(text: &str) -> Option<bool> {
     let start = text.trim_start_matches(|letter: char| !letter.is_alphanumeric());
     let word = &start[..start.find(|letter: char| !letter.is_alphanumeric()).unwrap_or(start.len())];
-    if word.len() == start.len() && HAND_OVER.starts_with(word) {
-        return None;
+    let ended = word.len() < start.len();
+    let said = flow::plain(start);
+    let said = said.trim();
+    if ended && word == HAND_OVER || REFUSALS.iter().any(|refusal| said.starts_with(refusal)) {
+        return Some(true);
     }
-    Some(word == HAND_OVER)
+    let undecided = !ended && HAND_OVER.starts_with(word) || REFUSALS.iter().any(|refusal| refusal.starts_with(said));
+    if undecided { None } else { Some(false) }
 }
 
-/// What became of a request given to the small model.
+/// What became of a request given to a small model.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum RelayState {
     Trying,
     Answered,
-    /// It left the request to the model of the chat.
+    /// It left the request.
     Passed,
     /// Too slow, or in error.
     Failed,
@@ -251,35 +163,139 @@ pub struct RelayNote {
     pub duration_ms: u64,
 }
 
-/// A turn that the small model tries first.
-pub struct Relay {
-    pub settings: RelaySettings,
-    pub rule: usize,
-    pub provider: Arc<dyn Provider>,
-    /// Name of the small model, as the user knows it.
+/// A model of this computer.
+pub struct Small {
+    pub model: ModelRef,
+    /// As the user knows it.
     pub label: String,
+    pub provider: Arc<dyn Provider>,
+}
+
+/// What a trial shows while it runs.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase", tag = "type")]
+pub enum TrialEvent {
+    /// A box is done with the request.
+    Step { step: Step },
+    /// A small model reads the request.
+    Asking { id: String },
+    Text { delta: String },
+}
+
+/// One box of a trial.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase", tag = "kind")]
+pub enum Step {
+    Sorted(Sorted),
+    /// `model`: its name for the user.
+    Replied { id: String, rule: String, model: String, reply: Reply },
+    /// Its model is not on this computer.
+    Absent { id: String },
+    Failed { id: String, error: String },
+    /// Here, the model of the chat would answer. It is not asked.
+    Chat,
+}
+
+/// The way of the requests, with the models it can use.
+pub struct Relay {
+    pub flow: Flow,
+    pub models: Vec<Small>,
 }
 
 impl Relay {
-    /// The model of the chat answers when the small one does not, as if nothing had been tried.
+    fn small(&self, model: &ModelRef) -> Option<&Small> {
+        self.models.iter().find(|small| small.model == *model)
+    }
+
+    /// Whether a small model would try this request.
+    pub fn tries(&self, text: &str) -> bool {
+        let mut walk = self.flow.walk(None, text);
+        std::iter::from_fn(|| walk.next_model()).any(|(_, harness)| self.small(&harness.model).is_some())
+    }
+
+    /// Follows a request through the boxes, from the first one or from `start`.
+    pub async fn trial(&self, store: &AppStore, start: Option<&str>, text: &str, mut tell: impl FnMut(TrialEvent) + Send) -> Vec<Step> {
+        let mut walk = self.flow.walk(start, text);
+        let mut steps: Vec<Step> = Vec::new();
+        loop {
+            let next = walk.next_model();
+            let done = |step: Step, steps: &mut Vec<Step>, tell: &mut dyn FnMut(TrialEvent)| {
+                tell(TrialEvent::Step { step: step.clone() });
+                steps.push(step);
+            };
+            for sorted in walk.sorted.drain(..) {
+                done(Step::Sorted(sorted), &mut steps, &mut tell);
+            }
+            let Some((here, harness)) = next else {
+                done(Step::Chat, &mut steps, &mut tell);
+                return steps;
+            };
+            let id = here.id.clone();
+            let Some(small) = self.small(&harness.model) else {
+                done(Step::Absent { id }, &mut steps, &mut tell);
+                continue;
+            };
+            tell(TrialEvent::Asking { id: id.clone() });
+            let reply = ask(&*small.provider, harness.request(&[], text), TRIAL_PATIENCE, |delta| tell(TrialEvent::Text { delta: delta.into() })).await;
+            let passed = match &reply {
+                Ok(reply) => reply.passed,
+                Err(_) => true,
+            };
+            let step = match reply {
+                Ok(reply) => Step::Replied { id, rule: walk.rule.into(), model: small.label.clone(), reply },
+                Err(error) => Step::Failed { id, error },
+            };
+            if let Step::Replied { rule, model, reply, .. } = &step {
+                // Nothing for the user to judge: it is a result of its own.
+                if reply.passed {
+                    keep(RelayResult {
+                        at_ms: now_ms(),
+                        conversation: None,
+                        prompt: Some(text.into()),
+                        rule: rule.clone(),
+                        model: model.clone(),
+                        state: RelayState::Passed,
+                        duration_ms: reply.duration_ms,
+                        enough: None,
+                    }, store);
+                }
+            }
+            done(step, &mut steps, &mut tell);
+            if !passed {
+                return steps;
+            }
+        }
+    }
+
+    /// The model of the chat answers when no small one does, as if nothing had been tried.
     pub async fn run(self, mut turn: TurnContext) -> TurnOutput {
         let place = turn.history.len();
         let store = turn.database.store();
         let conversation = turn.cache_key.clone().map(|id| (id, place.saturating_sub(1)));
-        let (note, output) = self.answer(&mut turn).await;
-        if !output.as_ref().is_some_and(|output| output.interrupted) {
-            let result = RelayResult {
-                at_ms: now_ms(),
-                conversation,
-                prompt: None,
-                rule: note.rule.clone(),
-                model: note.model.clone(),
-                state: note.state,
-                duration_ms: note.duration_ms,
-                enough: None,
-            };
-            if let Err(error) = result.record(&store) {
-                tracing::warn!("relay result not kept: {error}");
+        let text = turn.history.last().and_then(visible_text).unwrap_or_default();
+        let mut notes = Vec::new();
+        let mut output = None;
+        let mut walk = self.flow.walk(None, &text);
+        let _ = turn.event_tx.send(AgentEvent::TurnStarted);
+        while let Some((_, harness)) = walk.next_model() {
+            let Some(small) = self.small(&harness.model) else { continue };
+            let note;
+            (note, output) = small.answer(harness, walk.rule, &text, &mut turn).await;
+            if !output.as_ref().is_some_and(|output| output.interrupted) {
+                keep(RelayResult {
+                    at_ms: now_ms(),
+                    conversation: conversation.clone(),
+                    prompt: None,
+                    rule: note.rule.clone(),
+                    model: note.model.clone(),
+                    state: note.state,
+                    duration_ms: note.duration_ms,
+                    enough: None,
+                }, &store);
+            }
+            notes.push(note);
+            if output.is_some() {
+                break;
             }
         }
         let mut output = match output {
@@ -288,25 +304,25 @@ impl Relay {
         };
         let answer = output.history.get_mut(place).filter(|message| message.role == Role::Assistant && !output.compacted);
         if let Some(answer) = answer {
-            let meta = json!({ "relay": note, "ui_only": true });
-            answer.parts.insert(0, Part::Text { text: String::new(), meta: Some(meta) });
+            let parts = notes.iter().map(|note| Part::Text { text: String::new(), meta: Some(json!({ "relay": note, "ui_only": true })) });
+            answer.parts.splice(0..0, parts);
         }
         output
     }
+}
 
-    async fn answer(&self, turn: &mut TurnContext) -> (RelayNote, Option<TurnOutput>) {
-        let rule = &self.settings.rules[self.rule];
+impl Small {
+    async fn answer(&self, harness: &Harness, rule: &str, text: &str, turn: &mut TurnContext) -> (RelayNote, Option<TurnOutput>) {
         let events = turn.event_tx.clone();
         let tell = |event| drop(events.send(event));
-        let mut note = RelayNote { state: RelayState::Trying, model: self.label.clone(), rule: rule.name.clone(), duration_ms: 0 };
-        tell(AgentEvent::TurnStarted);
+        let mut note = RelayNote { state: RelayState::Trying, model: self.label.clone(), rule: rule.into(), duration_ms: 0 };
         tell(AgentEvent::Relay(note.clone()));
 
         let start = Instant::now();
-        let Some((asked, earlier)) = turn.history.split_last() else { return (note, None) };
-        let request = self.settings.request(rule.model.clone(), earlier, &visible_text(asked).unwrap_or_default());
+        let earlier = turn.history.split_last().map_or(&[][..], |(_, earlier)| earlier);
+        let request = harness.request(earlier, text);
         let mut written = String::new();
-        let reply = ask(&*self.provider, request, Duration::from_secs(self.settings.patience_seconds), |delta| {
+        let reply = ask(&*self.provider, request, Duration::from_secs(harness.patience_seconds), |delta| {
             if written.is_empty() {
                 tell(AgentEvent::TextStarted);
             }
@@ -325,7 +341,7 @@ impl Relay {
             None => RelayState::Answered,
             Some(Ok(_)) => RelayState::Passed,
             Some(Err(error)) => {
-                tracing::warn!("the small model did not answer: {error}");
+                tracing::warn!("a small model did not answer: {error}");
                 RelayState::Failed
             }
         };
@@ -401,6 +417,77 @@ impl RelayResult {
 
     pub fn forget_all(store: &AppStore) -> Result<()> {
         store.save_json_setting(RESULTS_KEY, &Vec::<Self>::new())
+    }
+}
+
+/// An answer matters more than its result.
+fn keep(result: RelayResult, store: &AppStore) {
+    if let Err(error) = result.record(store) {
+        tracing::warn!("relay result not kept: {error}");
+    }
+}
+
+/// The results of a rule with a model.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ResultRow {
+    pub rule: String,
+    pub model: String,
+    pub asked: usize,
+    /// Among the judged ones.
+    pub enough: usize,
+    pub judged: usize,
+    pub passed: usize,
+    pub failed: usize,
+    pub median_ms: u64,
+}
+
+/// What the screen shows of the results.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Results {
+    /// The most used first.
+    pub rows: Vec<ResultRow>,
+    /// Requests of the last trials, the newest first.
+    pub trials: Vec<String>,
+}
+
+impl Results {
+    pub fn load(store: &AppStore) -> Result<Self> {
+        Ok(Self::of(&RelayResult::all(store)?))
+    }
+
+    fn of(results: &[RelayResult]) -> Self {
+        let mut groups: HashMap<(&str, &str), Vec<&RelayResult>> = HashMap::new();
+        for result in results {
+            groups.entry((&result.rule, &result.model)).or_default().push(result);
+        }
+        let mut rows: Vec<ResultRow> = groups
+            .into_iter()
+            .map(|((rule, model), group)| {
+                let count = |test: fn(&RelayResult) -> bool| group.iter().filter(|result| test(result)).count();
+                let mut times: Vec<u64> = group.iter().map(|result| result.duration_ms).collect();
+                times.sort_unstable();
+                ResultRow {
+                    rule: rule.into(),
+                    model: model.into(),
+                    asked: group.len(),
+                    enough: count(|result| result.enough == Some(true)),
+                    judged: count(|result| result.enough.is_some()),
+                    passed: count(|result| result.state == RelayState::Passed),
+                    failed: count(|result| result.state == RelayState::Failed),
+                    median_ms: times[times.len() / 2],
+                }
+            })
+            .collect();
+        rows.sort_by(|a, b| b.asked.cmp(&a.asked).then_with(|| (&a.rule, &a.model).cmp(&(&b.rule, &b.model))));
+        let mut trials: Vec<String> = Vec::new();
+        for prompt in results.iter().rev().filter_map(|result| result.prompt.as_ref()) {
+            if trials.len() < SHOWN_TRIALS && !trials.contains(prompt) {
+                trials.push(prompt.clone());
+            }
+        }
+        Self { rows, trials }
     }
 }
 

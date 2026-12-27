@@ -1,7 +1,7 @@
-import { invoke } from "@tauri-apps/api/core";
+import { Channel, invoke } from "@tauri-apps/api/core";
 import type { CatalogModel } from "./models";
 import type { LocalAiState, LocalAiSuggestion, LocalAiUsed, LocalEngine } from "./localAi";
-import type { RelayChoice, RelayModel, RelayReply, RelayResult, RelaySettings } from "./relay";
+import type { RelayFlow, RelayHarness, RelayModel, RelayPlan, RelayProblem, RelayReply, RelayResults, RelayStep, RelayTrialEvent, RelayVerdict } from "./relay";
 import type { GradeCounts } from "./turnGrade";
 import type { ReasoningSetting } from "./autoTune";
 import type {
@@ -1073,30 +1073,34 @@ export const api = {
       input: { id },
     });
   },
-  relaySettings() {
-    return invoke<RelaySettings | null>("relay_settings");
+  /** Nothing without a model of this computer. */
+  relayPlan(french: boolean) {
+    return invoke<RelayPlan | null>("relay_plan", { french });
   },
-  saveRelaySettings(settings: RelaySettings) {
-    return invoke<void>("save_relay_settings", { settings });
+  saveRelayFlow(flow: RelayFlow) {
+    return invoke<[string, RelayProblem][]>("save_relay_flow", { flow });
   },
-  /** Who would answer this request in the chat. */
-  relayChoose(settings: RelaySettings, prompt: string) {
-    return invoke<RelayChoice>("relay_choose", { settings, prompt });
+  /** Tokens read before the request: with these instructions, then by the model of the chat. */
+  relayWeights(instructions: string, workspacePath: string) {
+    return invoke<[number, number]>("relay_weights", { instructions, workspacePath });
   },
-  /** Tokens read before the request: by the small model, then by the model of the chat. */
-  relayWeights(settings: RelaySettings, workspacePath: string) {
-    return invoke<[number, number]>("relay_weights", { settings, workspacePath });
+  /** Follows a request from the first box, or from `start`. Nothing when the user stops it. */
+  relayTry(flow: RelayFlow, start: string | null, prompt: string, tell: (event: RelayTrialEvent) => void) {
+    const onEvent = new Channel<RelayTrialEvent>();
+    onEvent.onmessage = tell;
+    return invoke<RelayStep[] | null>("relay_try", { flow, start, prompt, onEvent });
   },
-  relayTry(settings: RelaySettings, model: RelayModel, prompt: string) {
-    return invoke<RelayReply>("relay_try", { settings, model, prompt });
+  /** The answer of another model that is told the same. */
+  relayCompare(harness: RelayHarness, model: RelayModel, prompt: string) {
+    return invoke<RelayReply | null>("relay_compare", { harness, model, prompt });
   },
   relayStop() {
     return invoke<void>("relay_stop");
   },
   relayResults() {
-    return invoke<RelayResult[]>("relay_results");
+    return invoke<RelayResults>("relay_results");
   },
-  relayJudge(result: RelayResult) {
+  relayJudge(result: RelayVerdict) {
     return invoke<void>("relay_judge", { result });
   },
   relayForget() {

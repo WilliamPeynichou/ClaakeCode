@@ -51,6 +51,16 @@ export async function openApp(application, shots) {
   await until("the window", () => run("return document.querySelectorAll('#root *').length"), 90_000);
   return {
     shot, text, until, run,
+    invoke: (command, input) => run("return window.__TAURI_INTERNALS__.invoke(arguments[0], arguments[1])", command, input),
+    /** From the middle of an element to the middle of another, with the button of the mouse down. */
+    drag: async (from, to) => {
+      const middle = async (css) => {
+        const [x, y] = await run("const edge = document.querySelector(arguments[0]).getBoundingClientRect(); return [edge.x + edge.width / 2, edge.y + edge.height / 2]", css);
+        return { type: "pointerMove", duration: 200, x: Math.round(x), y: Math.round(y) };
+      };
+      const actions = [await middle(from), { type: "pointerDown", button: 0 }, await middle(to), { type: "pause", duration: 100 }, { type: "pointerUp", button: 0 }];
+      await session("POST", "/actions", { actions: [{ type: "pointer", id: "mouse", parameters: { pointerType: "mouse" }, actions }] });
+    },
     /** Starts again with these values in the memory of the window. */
     startWith: async (values) => {
       await run("for (const [key, value] of Object.entries(arguments[0])) localStorage.setItem(key, value)", values);

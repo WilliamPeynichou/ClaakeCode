@@ -45,32 +45,59 @@ Des modèles qui tournent sur l'ordinateur de l'utilisateur, avec le moteur livr
 
 ## L'orchestrateur, un bac à sable
 
-Réglages › Orchestrateur, éteint au départ. Des règles donnent les demandes simples du chat à un modèle local ; tout le reste va au modèle choisi dans le chat. Le but est d'essayer : quelles tâches un petit modèle fait-il assez bien, et avec quel harness ?
+Réglages › Orchestrateur, éteint au départ. La personne dessine le chemin des demandes du chat : des boîtes reliées par des fils, comme dans n8n. Les demandes simples passent par un petit modèle de l'ordinateur ; les autres vont au modèle choisi dans le chat. Le but est d'essayer : quelles tâches un petit modèle fait-il assez bien, et avec quel harness ?
+
+| Boîte | Ce qu'elle fait | Ses sorties |
+|---|---|---|
+| Demande | l'entrée, une seule | une |
+| Tri | lit les cas de haut en bas : des mots, un fichier ou un site cité, une longueur | une par cas, et « Tout le reste » |
+| Petit modèle | répond avec ses propres consignes, ou laisse la demande | « S'il laisse la demande » |
+| Modèle du chat | répond comme d'habitude, avec ses outils | aucune |
+
+Une sortie sans fil mène au modèle du chat. Une demande ne passe jamais deux fois par la même boîte : une boucle mène aussi au modèle du chat.
+
+**Tout ce qui décide est en Rust** ; l'écran dessine et envoie le schéma. Il n'y a pas de bibliothèque de schémas : les boîtes sont du HTML, les fils un seul SVG.
 
 | Fichier | Rôle |
 |---|---|
-| `crates/claakecode-app/src/relay.rs` | règles, demande légère, passage de main, résultats |
-| `src-tauri/src/relay.rs` | commandes de l'écran, et le choix fait à chaque message |
-| `src/components/RelaySettingsSection.tsx`, `src/components/chat/RelayNoteBlock.tsx`, `src/lib/relay.ts` | l'écran, la mention dans le chat, les calculs |
+| `crates/claakecode-app/src/relay/flow.rs` | les boîtes, les fils, le chemin d'une demande, ce qui cloche, le schéma de départ dans les deux langues |
+| `crates/claakecode-app/src/relay.rs` | la question au petit modèle, l'essai, le tour du chat, les résultats |
+| `src-tauri/src/relay.rs` | les commandes de l'écran, et le choix fait à chaque message |
+| `src/components/relay/RelayBoard.tsx` | les boîtes et les fils, à la souris et au clavier |
+| `src/components/relay/RelayInspector.tsx`, `RelayTrial.tsx`, `RelayDialog.tsx` | les réglages d'une boîte, l'essai, la fenêtre |
+| `src/lib/relay.ts` | les types, la place des sorties, le tracé des fils |
+| `src/components/chat/RelayNoteBlock.tsx` | la mention dans le chat |
 | `tests/app/relay.mjs` | la vraie app, avec les deux modèles joués |
 
-**Le chemin d'un message.** Une règle correspond (début de mot, longueur) et rien ne l'interdit (mot interdit, fichier ou adresse cités, pièce jointe) : le modèle local reçoit ses consignes, quelques messages, la demande, et rien d'autre. S'il répond, c'est fini. S'il écrit `[PASS]`, se trompe de chemin ou tarde trop, le modèle du chat répond comme si de rien n'était, avec exactement la demande qu'il aurait reçue : son cache reste bon. La boucle de l'agent ne change pas : `Relay::run` passe avant `run_turn`.
+**Le chemin d'un message.** Le petit modèle reçoit ses consignes, quelques messages, la demande, et rien d'autre. S'il écrit `[PASS]`, s'il explique qu'il ne peut pas, se trompe de chemin ou tarde trop, la demande suit la sortie « S'il laisse la demande ». Le modèle du chat reçoit alors exactement ce qu'il aurait reçu : son cache reste bon. La boucle de l'agent ne change pas : `Relay::run` passe avant `run_turn`.
 
 **Ce qui est décidé.**
 - **Jamais dans l'autre sens.** Une conversation avec un modèle local n'est jamais envoyée en ligne.
 - **Ni outils, ni réflexion.** Lire les outils du chat coûte des minutes sans carte graphique, et les petits modèles s'y perdent. Réfléchir avant de répondre dure plus longtemps que la demande n'en vaut la peine.
-- **Pas dans Taff, ni dans le chat RLM, ni en mode Plan ou Goal, ni à la voix.**
+- **Un tri lit les 20 premiers mots, hors guillemets.** « Traduis « le projet avance » » parle de traduire, pas du projet.
+- **Pas dans Taff, ni dans le chat RLM, ni en mode Plan ou Goal, ni à la voix, ni avec une pièce jointe.**
 - **Tout est dit.** La réponse locale est signalée, le passage de main aussi. « Refaire avec… » compte comme une réponse insuffisante.
+- **Un essai n'appelle pas le modèle du chat.** La comparaison, elle, l'appelle, quand la personne le demande.
 - **Les résultats restent sur l'ordinateur** (300 derniers) et ne gardent pas le texte des chats, seulement celui des essais.
 
 ### Ce qu'il faut savoir pour créer un harness
 
 1. **Un modèle local lit avant d'écrire, et lire est lent.** Sans carte graphique, un 4B lit environ 25 tokens par seconde (sur une machine de GitHub). Le chat complet lui en fait lire plus de 7 000 : c'est l'attente. Un harness local commence donc par retirer.
 2. **Moins il y a de choix, mieux il travaille.** Retirer un outil trompeur et donner les noms des documents a fait passer nos questions de Taff de 9 bonnes ouvertures de fichier sur 14 à 24 sur 24, deux fois plus vite.
-3. **Il ne sait pas qu'il se trompe.** Il faut une sortie facile (`[PASS]`), et une vérification qui ne dépend pas de lui : une règle, un test, un outil.
-4. **Il ne calcule pas, il devine.** Les sommes faites de tête étaient fausses deux fois sur trois ; avec Python, justes.
+3. **Il ne sait pas qu'il se trompe.** Il faut une sortie facile (`[PASS]`), et un contrôle qui ne dépend pas de lui : un tri, un test, un outil. Le tableau ci-dessous le montre : le 9B réussit toutes les tâches simples, mais ne laisse que 2 demandes impossibles sur 10. Il expliquait pourquoi il ne pouvait pas, ou inventait un numéro de téléphone. D'où le tri placé avant lui, et les phrases de refus reconnues par Claake.
+4. **Il ne calcule pas, il devine.** Les additions doivent passer par Python.
 5. **Il peut tourner en rond.** Un modèle a refait 51 fois la même erreur : toujours une limite.
 6. **On n'améliore que ce qu'on mesure.** Garder les mêmes demandes, changer une seule chose, comparer.
+
+Mesuré le 27/12/2026 sur 24 demandes, avec les mêmes consignes, sur des machines de GitHub sans carte graphique : 14 tâches simples (traduire, reformuler, corriger, résumer, définir), et 10 demandes qu'il faut laisser (météo, document absent, code du projet).
+
+| Modèle | Tâches réussies | Demandes laissées | Durée médiane d'une tâche |
+|---|---|---|---|
+| Qwen 3.5 0,8B | 6 sur 14 | 4 sur 10 | 3 s |
+| LFM3 1,7B | 11 sur 14 | 10 sur 10 | 7 s |
+| Qwen 3.5 2B | 10 sur 14 | 4 sur 10 | 1,4 s |
+| Qwen 3.5 4B | 14 sur 14 | 6 sur 10 | 8 s |
+| Qwen 3.5 9B | 14 sur 14 | 2 sur 10 | 13 s |
 
 ## Conseiller un modèle
 

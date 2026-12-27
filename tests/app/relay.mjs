@@ -56,20 +56,29 @@ let app = await openApp(program, "shots");
 try {
   await app.startWith(choices);
   await app.until("the app", () => app.count('[title="Réglages"]'), 60_000);
-  await app.run("return window.__TAURI_INTERNALS__.invoke('local_ai_use', { engine: 'ollama', name: arguments[0], context: null })", SMALL);
+  await app.invoke("local_ai_use", { engine: "ollama", name: SMALL, context: null });
   await app.tap('//*[@title="Réglages"]');
   await app.tap('//*[contains(@class, "settings-pane__nav-item")][contains(., "Orchestrateur")]');
-  await app.sees("Essayer une demande");
+  await app.tap('//button[contains(., "Ouvrir le schéma")]');
+  await app.sees("Hors de sa portée ?");
 
   // A trial, before anything changes in the chat.
-  await app.enter('.relay textarea[rows="3"]', REQUEST);
-  await app.tap('//button[normalize-space(.)="Essayer"]');
-  await app.sees("La réponse locale suffit ?");
-  await app.sees("règle « Traduire »");
+  await app.enter(".relay-dialog__trial textarea", REQUEST);
+  await app.sees("Cette réponse suffit ?");
+  await app.sees("Traduire : mot « tradui »");
   await app.tap('//button[normalize-space(.)="Oui"]');
-  await app.sees("1 sur 1");
   await app.shot("relay-1-trial");
-  await app.tap('//label[contains(., "Donner les demandes simples")]//input');
+
+  // A wire is drawn with the mouse, then taken back.
+  const wires = async () => (await app.invoke("relay_plan", { french: true })).saved?.wires.find((wire) => wire.case === "define")?.to;
+  await app.drag('[data-box="task"] [data-way="define"] i', '[data-box="chat"]');
+  await app.until("the wire", async () => (await wires()) === "chat");
+  await app.shot("relay-1-wire");
+  await app.tap('//button[normalize-space(.)="Annuler"]');
+  await app.until("the first wire", async () => (await wires()) === "small");
+  await app.tap('//button[@aria-label="Fermer"]');
+  await app.sees("1 sur 1");
+  await app.tap('//label[contains(., "Suivre ce chemin")]//input');
 
   // The small model answers alone. It reads neither the tools nor the project.
   await app.say(REQUEST);
@@ -88,7 +97,7 @@ try {
   // The small model leaves the request, then a request has no rule.
   await app.say("Traduis le contrat en anglais");
   await app.sees("Voici le contrat traduit.", 60_000);
-  await app.sees(`${SMALL} a laissé la demande au modèle du chat`);
+  await app.sees(`${SMALL} a laissé la demande`);
   assert.ok(!(await app.text()).includes("[PASS]"));
   const before = asked.length;
   await app.say("Range mes idées");
@@ -101,7 +110,7 @@ try {
   await app.close();
   app = await openApp(program, "shots");
   await app.startWith(choices);
-  await app.sees(`${SMALL} a laissé la demande au modèle du chat`, 60_000);
+  await app.sees(`${SMALL} a laissé la demande`, 60_000);
   console.log("ok");
 } finally {
   console.log(online.log.join("\n"), "\n", asked.length);

@@ -16,7 +16,7 @@ use serde_json::Value;
 
 use crate::engine::{local_client, Engine, EngineError, UsedModel};
 
-/// How many times in a row a model may make the same failing calls. One of them did it 51 times.
+/// How many times a model may make the same failing calls for one request. One of them did it 51 times.
 const SAME_FAILURES: usize = 5;
 
 fn lost() -> AppError {
@@ -68,10 +68,12 @@ impl Drop for Reading {
     }
 }
 
-/// True when the last answers all made the same calls, and all failed: so would the next one.
+/// True when the last calls failed as often as allowed since the user wrote, in a row or not: so would the next ones.
 fn stuck(transcript: &[ChatMessage]) -> bool {
-    let rounds: Vec<_> = transcript.rchunks_exact(2).take(SAME_FAILURES).map(failed_calls).collect();
-    rounds.len() == SAME_FAILURES && !rounds[0].is_empty() && rounds.iter().all(|calls| *calls == rounds[0])
+    let has_result = |round: &&[ChatMessage]| round[1].parts.iter().any(|part| matches!(part, Part::ToolResult { .. }));
+    let mut rounds = transcript.rchunks_exact(2).take_while(has_result).map(failed_calls);
+    let last = rounds.next().unwrap_or_default();
+    !last.is_empty() && rounds.filter(|calls| *calls == last).count() + 1 >= SAME_FAILURES
 }
 
 /// The calls of an answer when no result is a success, or else nothing.

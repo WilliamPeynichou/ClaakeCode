@@ -188,6 +188,9 @@ async fn a_model_that_makes_the_same_failing_call_without_end_is_stopped() {
     let failures = |count| vec![round("print(", true); count];
     assert_eq!(goes_on(failures(5), None).await.unwrap_err(), "provider error: this model repeats the same words without end");
     assert!(goes_on(failures(4), None).await.is_ok());
+    let among_others = |count| [vec![[round("print(", true), round("1", false)]; count].concat(), failures(1)].concat();
+    assert!(goes_on(among_others(4), None).await.is_err(), "other calls between them change nothing");
+    assert!(goes_on(among_others(3), None).await.is_ok());
     assert!(goes_on(vec![round("print(1)", false); 9], None).await.is_ok(), "the same call may wait for something");
     assert!(goes_on([failures(4), vec![round("print()", true)]].concat(), None).await.is_ok(), "it tried something else");
     assert!(goes_on(failures(5), Some(ChatMessage::user_text("Continue"))).await.is_ok(), "a new message is another try");

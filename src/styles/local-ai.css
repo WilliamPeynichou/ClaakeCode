@@ -74,7 +74,7 @@
   justify-items: start;
   gap: 8px;
   padding: 16px;
-  border: 1px solid var(--line-1);
+  border: 1px solid var(--line);
   border-radius: var(--r-med);
   background: var(--bg-1);
 }
@@ -160,10 +160,11 @@
 }
 
 .local-ai__length select,
+.relay-dialog select,
 .local-ai__add input {
   height: 26px;
   padding: 0 8px;
-  border: 1px solid var(--line-1);
+  border: 1px solid var(--line);
   border-radius: var(--r-med);
   background: var(--bg-2);
   color: var(--text-0);
