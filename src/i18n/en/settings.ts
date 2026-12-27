@@ -81,6 +81,8 @@ export const settings = {
     xaiSignedIn: "xAI / Grok signed in",
     project: (id: string) => `Project ${id}`,
     connecting: "Connecting",
+    nothingOpens: "Nothing opens? Copy the link",
+    linkCopied: "Link copied: paste it in your browser",
     connected: "Connected",
     needsAttention: "Needs attention",
     notConnected: "Not connected",

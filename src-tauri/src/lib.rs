@@ -148,6 +148,7 @@ mod ide_hooks;
 mod ide_process;
 mod local_ai;
 mod models;
+mod opener;
 mod platform;
 mod prod;
 mod providers;

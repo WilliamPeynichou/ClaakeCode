@@ -1,5 +1,12 @@
 use super::*;
 
+#[tokio::test]
+async fn the_page_of_anthropic_opens_even_when_its_port_is_taken() {
+    let first = bind_anthropic_oauth_listener().await.unwrap();
+    let second = bind_anthropic_oauth_listener().await.unwrap();
+    assert_ne!(first.local_addr().unwrap().port(), second.local_addr().unwrap().port());
+}
+
 fn sample_plan_ready() -> PlanWorkflowState {
     PlanWorkflowState::PlanReady {
         artifact: PlanArtifactState {

@@ -338,47 +338,19 @@ pub(super) fn reveal_path(path: &Path) -> Result<()> {
         return Ok(());
     }
 
-    #[cfg(target_os = "windows")]
-    {
-        let target = reveal_directory(path);
-        let status = Command::new("explorer")
-            .arg(target)
-            .status()
-            .context("unable to open directory in Explorer")?;
-        if !status.success() {
-            anyhow::bail!(crate::i18n::tr(
-                "impossible d'ouvrir l'Explorateur",
-                "Explorer open failed"
-            ));
-        }
-        return Ok(());
-    }
-
-    #[cfg(all(unix, not(target_os = "macos")))]
-    {
-        let target = if path.is_dir() {
-            path
-        } else {
-            path.parent().unwrap_or(path)
-        };
-        let status = Command::new("xdg-open")
-            .arg(target)
-            .status()
-            .context("unable to open file manager")?;
-        if !status.success() {
-            anyhow::bail!(crate::i18n::tr(
-                "impossible d'ouvrir le gestionnaire de fichiers",
-                "file manager open failed"
-            ));
-        }
-        return Ok(());
+    #[cfg(not(target_os = "macos"))]
+    if !crate::opener::opens(reveal_directory(path).as_os_str()) {
+        anyhow::bail!(crate::i18n::tr(
+            "impossible d'ouvrir le gestionnaire de fichiers",
+            "file manager open failed"
+        ));
     }
 
     #[allow(unreachable_code)]
     Ok(())
 }
 
-#[cfg(any(target_os = "windows", all(unix, not(target_os = "macos")), test))]
+#[cfg(any(not(target_os = "macos"), test))]
 fn reveal_directory(path: &Path) -> &Path {
     if path.is_dir() {
         path
@@ -580,52 +552,9 @@ pub(super) fn open_external_url(raw_url: &str) -> Result<()> {
         ));
     }
 
-    #[cfg(target_os = "macos")]
-    {
-        let status = Command::new("open")
-            .arg(url)
-            .status()
-            .context("unable to open link")?;
-        if !status.success() {
-            anyhow::bail!(crate::i18n::tr(
-                "impossible d'ouvrir le lien",
-                "link open failed"
-            ));
-        }
-        return Ok(());
+    if !crate::opener::opens(url.as_ref()) {
+        anyhow::bail!(crate::i18n::tr("impossible d'ouvrir le lien", "link open failed"));
     }
-
-    #[cfg(target_os = "windows")]
-    {
-        let status = Command::new("rundll32")
-            .args(["url.dll,FileProtocolHandler", url])
-            .status()
-            .context("unable to open link")?;
-        if !status.success() {
-            anyhow::bail!(crate::i18n::tr(
-                "impossible d'ouvrir le lien",
-                "link open failed"
-            ));
-        }
-        return Ok(());
-    }
-
-    #[cfg(all(unix, not(target_os = "macos")))]
-    {
-        let status = Command::new("xdg-open")
-            .arg(url)
-            .status()
-            .context("unable to open link")?;
-        if !status.success() {
-            anyhow::bail!(crate::i18n::tr(
-                "impossible d'ouvrir le lien",
-                "link open failed"
-            ));
-        }
-        return Ok(());
-    }
-
-    #[allow(unreachable_code)]
     Ok(())
 }
 
@@ -637,54 +566,12 @@ pub(super) fn open_with_default_app(path: &Path) -> Result<()> {
         ));
     }
 
-    #[cfg(target_os = "macos")]
-    {
-        let status = Command::new("open")
-            .arg(path)
-            .status()
-            .context("unable to open file with default application")?;
-        if !status.success() {
-            anyhow::bail!(crate::i18n::tr(
-                "impossible d'ouvrir avec l'application par défaut",
-                "default application open failed"
-            ));
-        }
-        return Ok(());
+    if !crate::opener::opens(path.as_os_str()) {
+        anyhow::bail!(crate::i18n::tr(
+            "impossible d'ouvrir avec l'application par défaut",
+            "default application open failed"
+        ));
     }
-
-    #[cfg(target_os = "windows")]
-    {
-        // `start` is a cmd builtin; the second argument is the window title.
-        let status = Command::new("cmd")
-            .args(["/C", "start", ""])
-            .arg(path)
-            .status()
-            .context("unable to open file with default application")?;
-        if !status.success() {
-            anyhow::bail!(crate::i18n::tr(
-                "impossible d'ouvrir avec l'application par défaut",
-                "default application open failed"
-            ));
-        }
-        return Ok(());
-    }
-
-    #[cfg(all(unix, not(target_os = "macos")))]
-    {
-        let status = Command::new("xdg-open")
-            .arg(path)
-            .status()
-            .context("unable to open file with default application")?;
-        if !status.success() {
-            anyhow::bail!(crate::i18n::tr(
-                "impossible d'ouvrir avec l'application par défaut",
-                "default application open failed"
-            ));
-        }
-        return Ok(());
-    }
-
-    #[allow(unreachable_code)]
     Ok(())
 }
 
