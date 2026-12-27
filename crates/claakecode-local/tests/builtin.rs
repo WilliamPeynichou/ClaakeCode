@@ -47,6 +47,11 @@ fn good() -> Value {
     entry(NAME, json!({ "value": "unloaded" }), "cache")
 }
 
+/// The model, and its second name with the setting of Claake.
+fn used(status: Value) -> (u16, String) {
+    list(vec![good(), entry(&format!("claake/{NAME}"), status, "preset")])
+}
+
 fn list(entries: Vec<Value>) -> (u16, String) {
     (200, json!({ "data": entries }).to_string())
 }
@@ -61,21 +66,22 @@ async fn the_models_of_the_folder_are_described_by_the_engine() {
         list(vec![
             good(), voice, damaged,
             entry("maker/Half-GGUF:Q4_K_M", json!({ "value": "incomplete" }), "cache"),
-            entry("maker/Setting-Only-GGUF:Q4_K_M", json!({ "value": "unloaded" }), "preset"),
+            entry("claake/maker/Good-4B-GGUF:Q4_K_M", json!({ "value": "unloaded" }), "preset"),
         ])
     })
     .await;
     let folder = Folder::new("list");
     let engine = Builtin::played(&address, folder.0.clone());
     let models = engine.installed(&[]).await.unwrap();
-    assert_eq!(models.iter().map(|model| model.name.as_str()).collect::<Vec<_>>(), [NAME]);
+    // The last two can only be removed.
+    assert_eq!(models.iter().map(|model| (model.label.as_str(), model.fits_claake())).collect::<Vec<_>>(), [("Good-4B", true), ("Voice Q8_0", false), ("Damaged", false)]);
     let model = &models[0];
     assert_eq!((model.size_bytes, model.base_bytes, model.token_bytes, model.max_context), (2_500, 2_500 + 400 + 50, 10, 131_072));
     assert_eq!((model.label.as_str(), model.memory_bytes(32_768)), ("Good-4B", 2_950 + 327_680));
     assert_eq!(engine.unfinished().await.unwrap(), ["maker/Half-GGUF:Q4_K_M"]);
-    // What Claake knows of a model that it uses stays: the engine now measures it with the length chosen.
+    // What the model itself said when it was prepared is kept.
     let known = UsedModel { engine: EngineId::Local, model: LocalModel { supports_thinking: true, ..model.clone() }, context_window: 32_768, measure: None };
-    assert_eq!(engine.installed(std::slice::from_ref(&known)).await.unwrap(), [known.model]);
+    assert_eq!(engine.installed(std::slice::from_ref(&known)).await.unwrap()[0], known.model);
     assert_eq!(&engine.model("MAKER/good-4b-gguf").await.unwrap(), model, "the variant may be left out");
     assert_eq!(engine.model("maker/Half-GGUF").await, Err(EngineError::UnknownModel));
 }
@@ -123,9 +129,9 @@ async fn a_length_of_conversation_is_tried_before_it_is_kept() {
     let (address, seen) = play(move |route, _| {
         let long = std::fs::read_to_string(&settings).is_ok_and(|text| text.contains("65536"));
         match route {
-            "GET /models" if long => list(vec![entry(NAME, json!({ "value": "unloaded", "failed": true }), "cache")]),
-            "GET /models" => list(vec![entry(NAME, json!({ "value": "loaded" }), "cache")]),
-            "GET /props?model=maker/Good-4B-GGUF:Q4_K_M" => (200, json!({
+            "GET /models" if long => used(json!({ "value": "unloaded", "failed": true })),
+            "GET /models" => used(json!({ "value": "loaded" })),
+            "GET /props?model=claake/maker/Good-4B-GGUF:Q4_K_M" => (200, json!({
                 "chat_template": "{% if enable_thinking %}", "chat_template_caps": { "supports_tools": true },
             }).to_string()),
             _ => (200, "{}".into()),
@@ -136,7 +142,7 @@ async fn a_length_of_conversation_is_tried_before_it_is_kept() {
     let model = engine.model(NAME).await.unwrap();
     let known = engine.prepare(model.clone(), 32_768).await.unwrap();
     assert!(known.supports_tools && known.supports_thinking);
-    assert_eq!(folder.settings(), format!("version = 1\n\n[{NAME}]\nc = 32768\n"));
+    assert_eq!(folder.settings(), format!("version = 1\n\n[claake/{NAME}]\nhf-repo = {NAME}\noffline = true\nc = 32768\n"));
     assert!(routes(&seen).contains(&"GET /models?reload=1".to_string()));
 
     std::fs::write(folder.0.join("engine.log"), "failed to allocate buffer of size 9000000000").unwrap();
@@ -149,7 +155,7 @@ async fn a_length_of_conversation_is_tried_before_it_is_kept() {
 #[tokio::test]
 async fn the_measure_reads_the_speed_the_tool_and_the_memory() {
     let (address, seen) = play(|route, body| match route {
-        "GET /models" => list(vec![entry(NAME, json!({ "value": "loaded" }), "cache")]),
+        "GET /models" => used(json!({ "value": "loaded" })),
         _ if body["tools"].is_array() => (200, json!({
             "choices": [{ "message": { "tool_calls": [{ "function": { "name": "read_file", "arguments": "{\"path\":\"notes/plan.txt\"}" } }] } }],
             "timings": { "prompt_per_second": 400.5, "predicted_per_second": 1.0 },
@@ -163,5 +169,5 @@ async fn the_measure_reads_the_speed_the_tool_and_the_memory() {
     assert_eq!((measure.read_per_second, measure.write_per_second, measure.uses_tools), (400.5, 25.5, true));
     assert_eq!(measure.memory_bytes, 2_900 + 327_680);
     assert!(measure.on_graphics > 0.99 && measure.on_graphics < 1.0);
-    assert!(seen.lock().unwrap().iter().filter(|(route, _)| route.starts_with("POST")).all(|(_, body)| body["reasoning_effort"] == "none"));
+    assert!(seen.lock().unwrap().iter().filter(|(route, _)| route.starts_with("POST")).all(|(_, body)| body["reasoning_effort"] == "none" && body["model"] == format!("claake/{NAME}")));
 }

@@ -447,7 +447,9 @@ fn refuse_unfit(model: &LocalModel) -> std::result::Result<(), String> {
     if model.fits_claake() {
         return Ok(());
     }
-    Err(if model.supports_tools {
+    Err(if model.max_context == 0 {
+        tr("Ce modèle est installé, mais le moteur de Claake n'arrive pas à le lire. Il est peut-être trop récent pour lui.", "This model is installed, but the engine of Claake cannot read it. It may be too recent for it.")
+    } else if model.supports_tools {
         tr("Ce modèle est installé, mais il ne retient pas une conversation assez longue pour Claake.", "This model is installed, but it cannot hold a conversation long enough for Claake.")
     } else {
         tr("Ce modèle est installé, mais il ne sait pas se servir des outils de Claake.", "This model is installed, but it cannot use the tools of Claake.")

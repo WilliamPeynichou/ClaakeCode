@@ -109,8 +109,8 @@ pub trait Engine: Send + Sync {
     async fn measure(&self, model: &LocalModel) -> Result<Measure>;
 }
 
-/// A model installed on this computer.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+/// A model installed on this computer. Only its names are known when the engine cannot read it.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LocalModel {
     /// Its name in its engine, such as `ministral-3:8b` or `unsloth/Qwen3.5-4B-GGUF:Q4_K_M`.

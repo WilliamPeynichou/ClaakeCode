@@ -835,6 +835,7 @@ export const sections = {
     stopUsing: "Remove from Claake",
     noTools: "Cannot use tools: Claake cannot work with it.",
     tooShort: "Cannot hold a conversation long enough for Claake.",
+    unreadable: "The engine of Claake cannot read it. It may be too recent for it.",
     length: "Conversation length",
     lengthOption: (tokens: string, size: string) => `${tokens} tokens · about ${size} GB`,
     test: "Test",

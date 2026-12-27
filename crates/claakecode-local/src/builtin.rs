@@ -23,8 +23,11 @@ use crate::engine::{
 };
 use crate::machine::Machine;
 
-/// The lengths of conversation chosen in Claake, by model. The engine reads this file.
+/// Each model used in Claake, a second time under a name of its own, with the length of conversation chosen: a setting under
+/// the name of the model itself would make it impossible to remove. The engine reads this file. It then answers without
+/// asking Hugging Face for a newer model each time.
 const SETTINGS: &str = "models.ini";
+const VARIANT: &str = "claake/";
 const LOG: &str = "engine.log";
 
 /// A template that mentions one of these lets the model think before it answers.
@@ -110,7 +113,7 @@ impl Builtin {
         let mut contexts = BTreeMap::new();
         let mut name = "";
         for line in text.lines() {
-            if let Some(section) = line.strip_prefix('[').and_then(|rest| rest.strip_suffix(']')) {
+            if let Some(section) = line.strip_prefix('[').and_then(|rest| rest.strip_prefix(VARIANT)?.strip_suffix(']')) {
                 name = section;
             } else if let Some(tokens) = line.strip_prefix("c = ").and_then(|tokens| tokens.parse().ok()) {
                 contexts.insert(name.to_string(), tokens);
@@ -129,7 +132,7 @@ impl Builtin {
             Some(tokens) => contexts.insert(name.to_string(), tokens),
             None => contexts.remove(name),
         };
-        let sections: String = contexts.iter().map(|(name, tokens)| format!("\n[{name}]\nc = {tokens}\n")).collect();
+        let sections: String = contexts.iter().map(|(name, tokens)| format!("\n[{VARIANT}{name}]\nhf-repo = {name}\noffline = true\nc = {tokens}\n")).collect();
         std::fs::create_dir_all(&self.folder)
             .and_then(|()| std::fs::write(self.folder.join(SETTINGS), format!("version = 1\n{sections}")))
             .map_err(|error| EngineError::Refused(error.to_string()))?;
@@ -162,19 +165,24 @@ impl Builtin {
         }
     }
 
-    async fn entry(&self, name: &str) -> Result<Value> {
-        self.entries().await?.into_iter().find(|entry| entry["id"] == name).ok_or(EngineError::UnknownModel)
+    /// The variant of a model that is here.
+    async fn variant(&self, name: &str) -> Result<Value> {
+        let mut all = self.all().await?;
+        let place = |id: &str| all.iter().position(|entry| entry["id"] == id).ok_or(EngineError::UnknownModel);
+        place(name)?;
+        let variant = place(&self.wire_name(name))?;
+        Ok(all.swap_remove(variant))
     }
 
     /// Returns once the model can answer. A long wait for a large model on a slow disk.
     async fn load(&self, name: &str) -> Result<()> {
         let ready = |entry: &Value| is(entry, &["loaded", "sleeping"]);
-        if ready(&self.entry(name).await?) {
+        if ready(&self.variant(name).await?) {
             return Ok(());
         }
-        self.call(Method::POST, "/models/load", Some(json!({ "model": name }))).await?;
+        self.call(Method::POST, "/models/load", Some(json!({ "model": self.wire_name(name) }))).await?;
         loop {
-            let entry = self.entry(name).await?;
+            let entry = self.variant(name).await?;
             if ready(&entry) {
                 return Ok(());
             }
@@ -202,14 +210,14 @@ impl Builtin {
     async fn ask_two_questions(&self, model: &LocalModel) -> Result<Measure> {
         let mut answers = Vec::new();
         for (mut question, most) in questions().into_iter().zip(ANSWERS) {
-            question["model"] = json!(model.name);
+            question["model"] = json!(self.wire_name(&model.name));
             question["max_tokens"] = json!(most);
             question["temperature"] = json!(0);
             question["reasoning_effort"] = json!("none");
             answers.push(self.call(Method::POST, "/v1/chat/completions", Some(question)).await?);
         }
         let speed = |answer: &Value, step: &str| answer["timings"][step].as_f64().unwrap_or(0.0);
-        let entry = self.entry(&model.name).await?;
+        let entry = self.variant(&model.name).await?;
         let taken = |kind: Option<&str>| -> u64 {
             let devices = entry["memory"]["effective"]["devices"].as_array().into_iter().flatten();
             devices.filter(|device| kind.map_or(true, |kind| device["kind"] == kind)).map(|device| bytes(device, &["model", "context", "compute"])).sum()
@@ -257,7 +265,7 @@ impl Engine for Builtin {
     }
 
     fn wire_name(&self, name: &str) -> String {
-        name.to_string()
+        format!("{VARIANT}{name}")
     }
 
     async fn installed(&self, used: &[UsedModel]) -> Result<Vec<LocalModel>> {
@@ -270,7 +278,7 @@ impl Engine for Builtin {
         Ok(self.all().await?.iter().filter(|entry| is(entry, &["incomplete"])).filter_map(|entry| entry["id"].as_str().map(str::to_string)).collect())
     }
 
-    /// Without its variant (`:Q4_K_M`), a name means the first one that is here.
+    /// Without its compression (`:Q4_K_M`), a name means the first one that is here.
     async fn model(&self, name: &str) -> Result<LocalModel> {
         let wanted = name.trim().to_lowercase();
         let named = |id: &str| {
@@ -348,7 +356,7 @@ impl Engine for Builtin {
             self.set_context(&model.name, before).await?;
             return Err(error);
         }
-        let props = self.call(Method::GET, &format!("/props?model={}", model.name), None).await?;
+        let props = self.call(Method::GET, &format!("/props?model={}", self.wire_name(&model.name)), None).await?;
         let template = props["chat_template"].as_str().unwrap_or_default();
         Ok(LocalModel {
             supports_tools: props["chat_template_caps"]["supports_tools"] == true,
@@ -380,20 +388,26 @@ fn is(entry: &Value, states: &[&str]) -> bool {
     entry["status"]["value"].as_str().is_some_and(|state| states.contains(&state))
 }
 
-/// `unsloth/Qwen3.5-4B-GGUF:Q4_K_M` is `Qwen3.5-4B` for the screen. An unusual variant is told.
+/// `unsloth/Qwen3.5-4B-GGUF:Q4_K_M` is `Qwen3.5-4B` for the screen. An unusual compression is told.
 fn label(name: &str) -> String {
     let file = name.rsplit('/').next().unwrap_or(name);
-    let (model, variant) = file.split_once(':').unwrap_or((file, ""));
+    let (model, compression) = file.split_once(':').unwrap_or((file, ""));
     let model = model.trim_end_matches("-GGUF").trim_end_matches("-gguf");
-    if ["", "Q4_K_M"].contains(&variant) { model.to_string() } else { format!("{model} {variant}") }
+    if ["", "Q4_K_M"].contains(&compression) { model.to_string() } else { format!("{model} {compression}") }
 }
 
 fn bytes(of: &Value, keys: &[&str]) -> u64 {
     keys.iter().filter_map(|key| of[*key].as_u64()).sum()
 }
 
-/// `None` for a file that the engine cannot load, or that is not for a chat.
+/// `None` while the engine measures it.
 fn read(entry: &Value) -> Option<LocalModel> {
+    let name = entry["id"].as_str()?;
+    let named = LocalModel { name: name.to_string(), label: label(name), ..LocalModel::default() };
+    // A damaged file, or a model newer than the engine.
+    if entry["memory"]["status"] == "failed" {
+        return Some(named);
+    }
     // The memory with a short conversation, then with the longest one that fits.
     let measure = |key: &str| {
         let devices = entry["memory"][key]["devices"].as_array()?;
@@ -403,20 +417,14 @@ fn read(entry: &Value) -> Option<LocalModel> {
     let (short, model, near, compute) = measure("min")?;
     let (long, _, far, more) = measure("max")?;
     let token_bytes = if long > short { far.saturating_sub(near) / (long - short) } else { near / short };
-    let writes = entry["architecture"]["output_modalities"].as_array().is_some_and(|list| list.iter().any(|kind| kind == "text"));
-    let name = entry["id"].as_str()?;
-    writes.then(|| LocalModel {
-        name: name.to_string(),
-        label: label(name),
+    Some(LocalModel {
         size_bytes: model,
-        parameters: None,
         max_context: entry["context_length"].as_u64().and_then(|tokens| u32::try_from(tokens).ok()).unwrap_or(0),
         base_bytes: model + compute.max(more) + near.saturating_sub(token_bytes * short),
         token_bytes,
-        // `prepare` asks the model itself.
-        supports_tools: true,
-        supports_images: false,
-        supports_thinking: false,
+        // For the others, `prepare` asks the model itself.
+        supports_tools: entry["architecture"]["output_modalities"].as_array().is_some_and(|list| list.iter().any(|kind| kind == "text")),
+        ..named
     })
 }
 

@@ -284,7 +284,8 @@ function Model({ id, model, most, card, simple, running, busy, act }: {
   const { name, label, contextWindow, measure } = model;
   const used = contextWindow !== null;
   const locked = !running || busy !== null;
-  const facts = [simple ? null : model.parameters, t.size(gigabytes(model.sizeBytes, lang))];
+  const size = model.sizeBytes ? gigabytes(model.sizeBytes, lang) : null;
+  const facts = [simple ? null : model.parameters, size && t.size(size)];
   return (
     <li className="local-ai__model" data-used={used ? "" : undefined}>
       <div className="local-ai__line">
@@ -307,14 +308,14 @@ function Model({ id, model, most, card, simple, running, busy, act }: {
       </div>
       {removing && (
         <div className="local-ai__line" role="alertdialog" aria-label={t.remove(label)}>
-          <span className="local-ai__name">{t.removeAsk(gigabytes(model.sizeBytes, lang))}</span>
+          <span className="local-ai__name">{size ? t.removeAsk(size) : `${t.remove(label)} ?`}</span>
           <button type="button" className="settings-pane__btn" onClick={() => setRemoving(false)}>{common.cancel}</button>
           <button type="button" className="settings-pane__btn" data-tone="danger" disabled={locked} onClick={() => void act(`delete ${name}`, () => api.deleteLocalModel(id, name))}>
             {t.removeConfirm}
           </button>
         </div>
       )}
-      {!model.fitsClaake && <p className="local-ai__quiet">{model.supportsTools ? t.tooShort : t.noTools}</p>}
+      {!model.fitsClaake && <p className="local-ai__quiet">{size === null ? t.unreadable : model.supportsTools ? t.tooShort : t.noTools}</p>}
       {used && !simple && model.contexts.length > 1 && (
         <label className="local-ai__length">
           <span>{t.length}</span>

@@ -80,6 +80,7 @@ async fn builtin_downloads_a_model_uses_it_and_removes_it() {
     let mut last = None;
     engine.pull(&name, &mut |step| last = Some(step)).await.unwrap();
     println!("{last:?}");
+    engine.pull(&name, &mut |_| {}).await.expect("it is here already");
     let model = engine.model(&name).await.unwrap();
     println!("{model:?}");
     assert!(model.max_context >= MIN_CONTEXT && model.size_bytes > 100_000_000 && model.token_bytes > 0);
@@ -95,6 +96,14 @@ async fn builtin_downloads_a_model_uses_it_and_removes_it() {
     engine.prepare(tiny.clone(), 1_024).await.unwrap();
     engine.wake(&UsedModel { engine: engine.id(), model: model.clone(), context_window: MIN_CONTEXT, measure: None }).await.unwrap();
     assert_eq!(engine.pull("claake-does-not-exist/nothing-GGUF", &mut |_| {}).await, Err(EngineError::UnknownModel));
+
+    // Claake opened again: the models are still there, with their settings.
+    drop(engine);
+    let engine = engine_here("claake-engine-real");
+    let mut names: Vec<_> = engine.installed(&[]).await.unwrap().into_iter().map(|model| model.name).collect();
+    names.sort();
+    assert_eq!(names, [tiny.name.clone(), model.name.clone()]);
+    engine.prepare(model.clone(), 2 * MIN_CONTEXT).await.unwrap();
 
     for model in [&tiny, &model] {
         engine.remove(&model.name).await.unwrap();

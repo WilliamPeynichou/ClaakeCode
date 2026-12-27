@@ -76,12 +76,14 @@ test('Local AI: a stopped Ollama is opened from here', async ({ app, browser, sc
 
 test('Local AI: an installed model joins the choice of the chat, and says how fast it is', async ({ app, browser, screen }) => {
   const page = await openLocalAi(app, browser, screen, {
-    local: { state: 'running', models: [{ name: ADVISED.name, label: 'Qwen3.5-4B', gb: 2 }] },
+    local: { state: 'running', models: [{ name: ADVISED.name, label: 'Qwen3.5-4B', gb: 2 }, { name: 'maker/New-9B-GGUF:Q4_K_M', label: 'New-9B', gb: 0, tools: false }] },
     ollama: { state: 'running', models: MODELS },
     suggestions: [ADVISED],
   });
   await expect(screen.getByText('Ne sait pas se servir des outils', { exact: false })).toBeVisible();
   await expect(screen.getByText('Modèles conseillés')).not.toBeVisible();
+  // Its size is not known.
+  expect(await page.locator('.local-ai__model', { hasText: 'New-9B' }).innerText()).toMatch(/^New-9B\n8\.9B\n+Le moteur de Claake n'arrive pas à le lire/);
   const row = page.locator('.local-ai__model', { hasText: 'Qwen3.5-4B' });
   await row.getByText('Utiliser dans Claake').click();
   await row.getByText('Longueur de conversation').waitFor();

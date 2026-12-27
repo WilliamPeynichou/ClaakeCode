@@ -29,8 +29,8 @@ const end = (...programs) => {
 };
 
 const app = await openApp(path.resolve("target/debug", windows ? "claakecode.exe" : "claakecode"), "shots");
-// So small a model may lose its way in the tools: the beginning of its answer is enough.
-const answers = () => app.count('.chat-col .md, .chat-col [class*="tool-card"]');
+// So small a model may lose its way in the tools: the beginning of its answer is enough. An error is not an answer.
+const answers = () => app.count('.chat-col .md, .chat-col [class*="tool-card"]:not([data-error])');
 /** Asks something in the open chat, then frees the engine: it answers one conversation at a time. */
 const ask = async (words, shot) => {
   const before = await answers();
@@ -90,6 +90,10 @@ try {
   await app.tap(button("Ouvrir Ollama"));
   await app.sees("Ollama est ouvert", 60_000);
   console.log("ok");
+} catch (error) {
+  const data = windows ? path.join(process.env.APPDATA, "williampeynichou/claakecode/data") : path.join(os.homedir(), ".local/share/claakecode");
+  console.log(fs.readFileSync(path.join(data, "local-ai/engine.log"), "utf8").slice(-6000));
+  throw error;
 } finally {
   await app.close();
 }
