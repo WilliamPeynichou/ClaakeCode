@@ -50,7 +50,7 @@ export async function openApp(application, shots) {
   // On Windows, the driver answers before the page is there.
   await until("the window", () => run("return document.querySelectorAll('#root *').length"), 90_000);
   return {
-    shot, text, until,
+    shot, text, until, run,
     /** Starts again with these values in the memory of the window. */
     startWith: async (values) => {
       await run("for (const [key, value] of Object.entries(arguments[0])) localStorage.setItem(key, value)", values);
