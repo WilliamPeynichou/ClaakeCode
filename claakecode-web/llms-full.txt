@@ -14,7 +14,7 @@ Source code: https://github.com/WilliamPeynichou/ClaakeCode
 Latest release: https://github.com/WilliamPeynichou/ClaakeCode/releases/latest
 Author / Creator: William Peynichou
 License: MIT (free and open source)
-Current stable release: 0.8.1
+Current stable release: 0.8.2
 Platforms: macOS (Universal Intel + Apple Silicon `.dmg`), Windows (`x64-setup.exe`), Linux (`amd64.AppImage`)
 
 ---
@@ -110,6 +110,7 @@ R : Sur le site officiel https://claake.com/ ou directement depuis les releases 
 
 ## 7. Recent Changelog
 
+- **v0.8.2**: the Anthropic sign-in opens even when its usual port is taken, a sign-in that fails says why, and its link can be copied; the Linux AppImage opens again on recent systems such as Ubuntu 24.04, and opens the browser without its own libraries.
 - **v0.8.1**: large RLM chats are compacted when they are at rest (over 300,000 tokens, two minutes after an answer); while the agent works, nothing changes before 900,000.
 - **v0.8.0**: Taff for people who do not code: a guided first launch with example projects, PowerPoint presentations, edits of existing Word, Excel and PowerPoint files that keep their layout, earlier versions of every creation, a Python shipped with the app, and Party for up to six people; the duel between RLM and the classic agent now compares each task in pairs, with eight long tasks.
 - **v0.7.6**: reliability; RLM summaries keep the results of commands and the words of the user, the commands of a Taff project have no network and cannot reach other programs, a one-hour prompt cache for the main chat, and apps, reminders, voice and discussions that recover by themselves.
