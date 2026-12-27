@@ -235,8 +235,10 @@ pub(crate) fn setup(app: &AppHandle) -> Result<()> {
     if let Err(err) = apply_shortcut(app, &settings.shortcut) {
         tracing::warn!(error = %err, "companion shortcut unavailable");
     }
-    if let Err(err) = install_tray(app) {
-        tracing::warn!(error = %err, "companion tray unavailable");
+    // Sous Linux, l'absence de la bibliothèque de l'icône est une panique, pas une erreur.
+    let tray = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| install_tray(app)));
+    if !matches!(tray, Ok(Ok(()))) {
+        tracing::warn!(?tray, "companion tray unavailable");
     }
     if let Err(err) = companion_window::ensure_companion_window(app) {
         tracing::warn!(error = %err, "companion window unavailable");
