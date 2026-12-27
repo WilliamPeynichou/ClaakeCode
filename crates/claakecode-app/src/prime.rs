@@ -2488,13 +2488,6 @@ mod tests {
         let compacts_at = set_model(&sidecar.socket, &sid, "local", &wire_name).await.unwrap();
         assert_eq!(compacts_at, 40_960, "before the end of the conversation that the engine opened");
         set_thinking_level(&sidecar.socket, &sid, "off").await.unwrap();
-        // The first answer is stopped before a word.
-        let stop = async {
-            requests.recv().await.unwrap();
-            stop_session(&sidecar.socket, &sid).await.unwrap();
-        };
-        let _ = tokio::join!(run_prompt(&sidecar.socket, &sid, "wait", Duration::from_secs(wait + 60), |_| {}), stop);
-        call(&sidecar.socket, completion_barrier(&sid), Duration::from_secs(10), |_| {}).await.unwrap();
         let mut text = String::new();
         run_prompt(&sidecar.socket, &sid, "hi", Duration::from_secs(wait + 60), |event| {
             if let crate::AgentEvent::TextChunk { delta } = event { text.push_str(&delta); }
@@ -2503,13 +2496,20 @@ mod tests {
         let (key, request) = requests.recv().await.unwrap();
         assert_eq!(key, engine.key());
         assert_eq!((&request["model"], &request["max_tokens"], &request["reasoning_effort"]), (&json!(wire_name), &json!(8_192), &json!("none")));
-        let roles = request["messages"].as_array().unwrap().iter().map(|message| message["role"].as_str().unwrap()).collect::<Vec<_>>();
-        assert!(roles.starts_with(&["system", "user", "assistant", "user"]) && !roles.windows(2).any(|pair| pair == ["user", "user"]), "{roles:?}");
         assert_eq!(request["tools"][0]["function"]["name"], "ipython");
         // The length of conversation changed in the settings: the running daemon follows.
         let longer = UsedModel { context_window: 131_072, ..used };
         declare_local_models(&root.join("agent"), &engines, &[longer]).unwrap();
         assert_eq!(set_model(&sidecar.socket, &sid, "local", &wire_name).await.unwrap(), 106_496);
+        // The model of some servers refuses two messages of the user in a row, as after a stopped answer.
+        let ask = |text| json!({"type":"prompt","activeSessionId":sid,"message":text,"streamingBehavior":"followUp"});
+        call(&sidecar.socket, ask("stopped"), Duration::from_secs(30), |_| {}).await.unwrap();
+        requests.recv().await.unwrap();
+        stop_session(&sidecar.socket, &sid).await.unwrap();
+        call(&sidecar.socket, ask("again"), Duration::from_secs(30), |_| {}).await.unwrap();
+        let (_, request) = requests.recv().await.unwrap();
+        let roles = request["messages"].as_array().unwrap().iter().map(|message| message["role"].as_str().unwrap()).collect::<Vec<_>>();
+        assert!(roles.iter().filter(|role| **role == "user").count() > 2 && !roles.windows(2).any(|pair| pair == ["user", "user"]), "{roles:?}");
         sidecar.stop().await.unwrap();
         let _ = std::fs::remove_dir_all(dir);
     }
