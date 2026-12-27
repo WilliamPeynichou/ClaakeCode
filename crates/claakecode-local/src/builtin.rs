@@ -21,6 +21,7 @@ use crate::engine::{
     local_client, questions, uses_the_tool, Download, Engine, EngineError, EngineId, LocalModel, Measure, Result, UsedModel,
     ANSWERS, MEASURE_LIMIT,
 };
+use crate::machine::Machine;
 
 /// The lengths of conversation chosen in Claake, by model. The engine reads this file.
 const SETTINGS: &str = "models.ini";
@@ -62,7 +63,8 @@ impl Builtin {
             return Ok(());
         }
         *process = None;
-        let mut started = self.spawn(program).map_err(|_| EngineError::NoStart)?;
+        let graphics = tokio::task::spawn_blocking(|| Machine::detect().graphics.is_some()).await.unwrap_or(false);
+        let mut started = self.spawn(program, graphics).map_err(|_| EngineError::NoStart)?;
         let health = format!("{}/health", self.address);
         while started.runs() {
             if self.http.get(&health).send().await.is_ok_and(|answer| answer.status().is_success()) {
@@ -74,7 +76,7 @@ impl Builtin {
         Err(EngineError::NoStart)
     }
 
-    fn spawn(&self, program: &Path) -> std::io::Result<Process> {
+    fn spawn(&self, program: &Path, graphics: bool) -> std::io::Result<Process> {
         std::fs::create_dir_all(&self.folder)?;
         let settings = self.folder.join(SETTINGS);
         if !settings.exists() {
@@ -89,9 +91,12 @@ impl Builtin {
             .arg(settings)
             // The engine says how much memory each model takes.
             .args(["--models-memory-margin", "1"])
-            // A title or a summary must not make it forget the conversation it has read.
-            .args(["--parallel", "2", "--cache-ram", &kept_conversations_mib().to_string()])
+            // A title or a summary must not make it forget the conversation it has read. Both share
+            // the length chosen, instead of half of it each.
+            .args(["--parallel", "2", "--kv-unified", "--cache-ram", &kept_conversations_mib().to_string()])
             .args(["--sleep-idle-seconds", "1800"])
+            // The graphics of an ordinary processor are not always faster, nor always right.
+            .args(if graphics { &[][..] } else { &["--device", "none"] })
             .env("LLAMA_API_KEY", &self.key)
             .env("LLAMA_CACHE", self.folder.join("models"))
             .stdin(Stdio::null())

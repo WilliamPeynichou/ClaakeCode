@@ -19,12 +19,12 @@ use claakecode_local::{Builtin, Engine, EngineError, LocalModel, LocalProvider, 
 use futures::StreamExt;
 use serde_json::{json, Value};
 
-/// Longer than the 4 096 tokens that Ollama opens by default: the first words must not be lost.
+/// More than half of the conversation, and than the 4 096 tokens that Ollama opens by default: the first words must not be lost.
 async fn reads_everything_and_uses_a_tool(engine: Arc<dyn Engine>, model: &LocalModel) {
     let used = UsedModel { engine: engine.id(), model: model.clone(), context_window: MIN_CONTEXT, measure: None };
     let reference = used.reference();
     let provider = LocalProvider::new(engine.clone(), vec![used]);
-    let filler = "The project has rules about files, tests and style. Keep the changes small and check them. ".repeat(260);
+    let filler = "The project has rules about files, tests and style. Keep the changes small and check them. ".repeat(440);
     let tool = ToolDescriptor {
         name: "open_door".into(),
         description: "Opens the door with the password".into(),
@@ -41,7 +41,7 @@ async fn reads_everything_and_uses_a_tool(engine: Arc<dyn Engine>, model: &Local
     let arguments: String = events.iter().filter_map(|event| match event { StreamEvent::ToolJsonDelta { chunk, .. } => Some(chunk.as_str()), _ => None }).collect();
     let Some(StreamEvent::MessageStop { usage, .. }) = events.last() else { panic!("{events:?}") };
     println!("{usage:?} {arguments}");
-    assert!(usage.input_tokens > 4_096, "a part of the conversation was dropped: {usage:?}");
+    assert!(usage.input_tokens > MIN_CONTEXT / 2, "a part of the conversation was dropped: {usage:?}");
     let arguments: Value = serde_json::from_str(&arguments).unwrap_or_else(|_| panic!("no tool call: {events:?}"));
     assert!(arguments["password"].as_str().unwrap().to_uppercase().contains("TURQUOISE"), "{arguments}");
 
