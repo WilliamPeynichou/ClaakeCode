@@ -23,7 +23,8 @@ git("commit", "-qm", "début");
 const button = (label) => `//button[contains(normalize-space(.), "${label}")]`;
 const end = (name) => (windows ? execFileSync("taskkill", ["/F", "/T", "/IM", `${name}.exe`]) : execFileSync("pkill", ["-x", name]));
 
-const app = await openApp(path.resolve("target/debug", windows ? "claakecode.exe" : "claakecode"), "shots");
+const program = path.resolve("target/debug", windows ? "claakecode.exe" : "claakecode");
+let app = await openApp(program, "shots");
 // So small a model may lose its way in the tools: the beginning of its answer is enough. An error is not an answer.
 const answers = () => app.count('.chat-col .md, .chat-col [class*="tool-card"]:not([data-error])');
 /** Asks something in the open chat, then frees the engine: it answers one conversation at a time. */
@@ -36,15 +37,19 @@ const ask = async (words, shot) => {
   await app.shot(shot);
   if ((await app.text()).includes("Arrêter")) await app.tap(button("Arrêter")).catch(() => {});
 };
+const openLocalAi = async () => {
+  await app.until("the app", () => app.count('[title="Réglages"]'), 60_000);
+  await app.tap('//*[@title="Réglages"]');
+  await app.tap(`//*[contains(@class, "settings-pane__nav-item")][contains(., "IA locale")]`);
+};
+const bothModels = async () => (await app.text()).split("Retirer de Claake").length === 3;
 const add = async (model) => {
   await app.enter(".local-ai__add input", model);
   await app.sees(`Téléchargement de ${model}`);
 };
 try {
   await app.startWith({ "claakecode.language": "fr", "claake.mode": "code", "claakecode.lastWorkspace": project });
-  await app.until("the app", () => app.count('[title="Réglages"]'), 60_000);
-  await app.tap('//*[@title="Réglages"]');
-  await app.tap(`//*[contains(@class, "settings-pane__nav-item")][contains(., "IA locale")]`);
+  await openLocalAi();
 
   // With nothing to install: the engine of Claake.
   await app.sees("Aucun modèle sur cet ordinateur");
@@ -71,7 +76,7 @@ try {
   await app.tap(button("Ouvrir Ollama"));
   await app.sees("en marche", 60_000);
   await add(OLLAMA_MODEL);
-  await app.until("the model of Ollama", async () => (await app.text()).split("Retirer de Claake").length === 3, 600_000);
+  await app.until("the model of Ollama", bothModels, 600_000);
   await app.tap('//*[contains(@class, "composer__picker")][@data-kind="model"]//button');
   await app.tap(`//*[contains(@class, "composer__popover-row")][contains(., "${OLLAMA_MODEL}")]`);
   await ask("Say thank you in one word.", "local-6-ollama");
@@ -86,6 +91,22 @@ try {
   await app.shot("local-7-stopped");
   await app.tap(button("Ouvrir Ollama"));
   await app.sees("Ollama est ouvert", 60_000);
+
+  // The next day, everything is still in its place.
+  await app.close();
+  try {
+    end("claakecode");
+  } catch {
+    // It has ended with its window.
+  }
+  await wait(3000);
+  app = await openApp(program, "shots");
+  await openLocalAi();
+  await app.until("both models, after a new start", bothModels, 60_000);
+  await app.tap('//*[contains(@class, "chat-surface-tab")][@data-surface="rlm"]');
+  await app.sees("Say hello in one word.");
+  await wait(3000);
+  await ask("Say hello again in one word.", "local-8-next-day");
   console.log("ok");
 } catch (error) {
   console.log(error);
