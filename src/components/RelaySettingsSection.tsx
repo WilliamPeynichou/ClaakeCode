@@ -5,6 +5,7 @@ import { api } from "../lib/ipc";
 import { useLanguage, useT } from "../lib/i18n";
 import { modelIdFromRef, modelRefFromId, runsHere, type ModelEntry } from "../lib/models";
 import { lapse, summarize, wordsOf, type RelayChoice, type RelayModel, type RelayReply, type RelayResult, type RelayRule, type RelaySettings } from "../lib/relay";
+import type { ConversationEventPayload } from "../types";
 import "../styles/local-ai.css";
 import "../styles/relay.css";
 
@@ -27,6 +28,9 @@ export function RelaySettingsSection({ workspacePath, models, onOpenLocalAi }: {
   useEffect(() => {
     void api.relaySettings().then(setSaved, (e) => setError(String(e)));
     refresh();
+    // The chat, next to the settings, adds its own.
+    const finished = listen<ConversationEventPayload>("agent-event", ({ payload }) => payload.event.type === "turn_finished" && refresh());
+    return () => void finished.then((stop) => stop());
   }, [refresh]);
 
   // Until the user changes something, nothing is saved: these are the ones of the current language.

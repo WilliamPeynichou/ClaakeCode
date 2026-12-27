@@ -103,6 +103,14 @@ jobs:
           mkdir -p "$HOME"
           dbus-run-session -- xvfb-run -a --server-args="-screen 0 1440x900x24" node tests/app/programs.mjs
 
+      - name: The simple requests of the chat, to a small model
+        if: always()
+        timeout-minutes: 8
+        run: |
+          export HOME="$RUNNER_TEMP/relay" LANG=fr_FR.UTF-8 LC_ALL=fr_FR.UTF-8 LANGUAGE=fr
+          mkdir -p "$HOME"
+          dbus-run-session -- xvfb-run -a --server-args="-screen 0 1440x900x24" node tests/app/relay.mjs
+
       - name: A large RLM chat at rest
         if: always()
         timeout-minutes: 20
