@@ -568,7 +568,7 @@ dependencies = [
 
 [[package]]
 name = "claakecode"
-version = "0.8.1"
+version = "0.8.2"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -617,7 +617,7 @@ dependencies = [
 
 [[package]]
 name = "claakecode-anthropic"
-version = "0.8.1"
+version = "0.8.2"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
@@ -639,7 +639,7 @@ dependencies = [
 
 [[package]]
 name = "claakecode-app"
-version = "0.8.1"
+version = "0.8.2"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -678,7 +678,7 @@ dependencies = [
 
 [[package]]
 name = "claakecode-core"
-version = "0.8.1"
+version = "0.8.2"
 dependencies = [
  "async-trait",
  "futures",
@@ -689,7 +689,7 @@ dependencies = [
 
 [[package]]
 name = "claakecode-factory"
-version = "0.8.1"
+version = "0.8.2"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -704,7 +704,7 @@ dependencies = [
 
 [[package]]
 name = "claakecode-google"
-version = "0.8.1"
+version = "0.8.2"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
@@ -726,7 +726,7 @@ dependencies = [
 
 [[package]]
 name = "claakecode-kimi"
-version = "0.8.1"
+version = "0.8.2"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
@@ -745,7 +745,7 @@ dependencies = [
 
 [[package]]
 name = "claakecode-mistral"
-version = "0.8.1"
+version = "0.8.2"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
@@ -766,7 +766,7 @@ dependencies = [
 
 [[package]]
 name = "claakecode-openai"
-version = "0.8.1"
+version = "0.8.2"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
@@ -788,7 +788,7 @@ dependencies = [
 
 [[package]]
 name = "claakecode-openrouter"
-version = "0.8.1"
+version = "0.8.2"
 dependencies = [
  "async-trait",
  "bytes",
@@ -805,7 +805,7 @@ dependencies = [
 
 [[package]]
 name = "claakecode-party"
-version = "0.8.1"
+version = "0.8.2"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -819,7 +819,7 @@ dependencies = [
 
 [[package]]
 name = "claakecode-taff"
-version = "0.8.1"
+version = "0.8.2"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -844,7 +844,7 @@ dependencies = [
 
 [[package]]
 name = "claakecode-xai"
-version = "0.8.1"
+version = "0.8.2"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
