@@ -8,7 +8,7 @@ use std::{
 };
 
 use anyhow::Result;
-use claakecode_core::{ChatMessage, ModelRef, Part, Provider, ProviderRequest, Role, StreamEvent};
+use claakecode_core::{ChatMessage, Effort, ModelRef, Part, Provider, ProviderRequest, Role, StreamEvent};
 use futures_util::StreamExt;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -104,7 +104,7 @@ impl RelaySettings {
         too_long.unwrap_or(Choice::NoRule)
     }
 
-    /// All that the small model reads.
+    /// All that the small model reads. It does not think before it answers: that takes longer than the request is worth.
     pub fn request(&self, model: ModelRef, history: &[ChatMessage], text: &str) -> ProviderRequest {
         let said = history.iter().rev().filter_map(|message| Some((message.role, visible_text(message)?)));
         let mut transcript: Vec<ChatMessage> = said
@@ -113,7 +113,7 @@ impl RelaySettings {
             .collect();
         transcript.reverse();
         transcript.push(ChatMessage::user_text(text));
-        ProviderRequest::new(model, transcript).with_system(self.instructions.clone())
+        ProviderRequest::new(model, transcript).with_system(self.instructions.clone()).with_effort(Effort::None)
     }
 }
 

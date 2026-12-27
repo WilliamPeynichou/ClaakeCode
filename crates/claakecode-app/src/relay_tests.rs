@@ -59,6 +59,7 @@ fn the_small_model_reads_the_words_of_the_last_messages_only() {
     assert_eq!(read, ["Voilà.", "Merci", "Traduis « merci »"]);
     assert_eq!(request.system_prompt.as_deref(), Some("Réponds court."));
     assert!(request.tools.is_empty());
+    assert_eq!(request.effective_effort(), Some(Effort::None));
 }
 
 #[test]

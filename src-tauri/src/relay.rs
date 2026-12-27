@@ -50,7 +50,11 @@ pub(super) fn relay_weights(state: State<'_, DesktopState>, settings: RelaySetti
 #[tauri::command]
 pub(super) async fn relay_try(app: AppHandle, state: State<'_, DesktopState>, settings: RelaySettings, model: ModelRef, prompt: String) -> std::result::Result<Reply, String> {
     let provider = provider_from_registry(&state, &model.provider)?;
-    let request = settings.request(model.clone(), &[], &prompt);
+    let mut request = settings.request(model.clone(), &[], &prompt);
+    if claakecode_local::EngineId::of(&model.provider).is_none() {
+        // Some online models always think.
+        request.effort = None;
+    }
     let tell = |delta: &str| drop(app.emit(TRIAL_EVENT, TrialText { model: &model, delta }));
     tokio::select! {
         reply = ask(&*provider, request, TRIAL_PATIENCE, tell) => reply,

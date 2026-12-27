@@ -43,6 +43,35 @@ Des modèles qui tournent sur l'ordinateur de l'utilisateur, avec le moteur livr
 - **Pas d'Ollama dans l'installeur** : 243 Mo sur Mac, 2,1 Go sur Windows. Il reste utile pour une carte NVIDIA : il se sert de CUDA, que le moteur de Claake n'a pas.
 - **La mesure fait foi.** L'analyse de l'ordinateur donne une première idée ; le bouton « Tester » pose deux vraies questions et mesure la lecture, l'écriture, l'usage d'un outil et la part du modèle sur la carte graphique.
 
+## L'orchestrateur, un bac à sable
+
+Réglages › Orchestrateur, éteint au départ. Des règles donnent les demandes simples du chat à un modèle local ; tout le reste va au modèle choisi dans le chat. Le but est d'essayer : quelles tâches un petit modèle fait-il assez bien, et avec quel harness ?
+
+| Fichier | Rôle |
+|---|---|
+| `crates/claakecode-app/src/relay.rs` | règles, demande légère, passage de main, résultats |
+| `src-tauri/src/relay.rs` | commandes de l'écran, et le choix fait à chaque message |
+| `src/components/RelaySettingsSection.tsx`, `src/components/chat/RelayNoteBlock.tsx`, `src/lib/relay.ts` | l'écran, la mention dans le chat, les calculs |
+| `tests/app/relay.mjs` | la vraie app, avec les deux modèles joués |
+
+**Le chemin d'un message.** Une règle correspond (début de mot, longueur) et rien ne l'interdit (mot interdit, fichier ou adresse cités, pièce jointe) : le modèle local reçoit ses consignes, quelques messages, la demande, et rien d'autre. S'il répond, c'est fini. S'il écrit `[PASS]`, se trompe de chemin ou tarde trop, le modèle du chat répond comme si de rien n'était, avec exactement la demande qu'il aurait reçue : son cache reste bon. La boucle de l'agent ne change pas : `Relay::run` passe avant `run_turn`.
+
+**Ce qui est décidé.**
+- **Jamais dans l'autre sens.** Une conversation avec un modèle local n'est jamais envoyée en ligne.
+- **Ni outils, ni réflexion.** Lire les outils du chat coûte des minutes sans carte graphique, et les petits modèles s'y perdent. Réfléchir avant de répondre dure plus longtemps que la demande n'en vaut la peine.
+- **Pas dans Taff, ni dans le chat RLM, ni en mode Plan ou Goal, ni à la voix.**
+- **Tout est dit.** La réponse locale est signalée, le passage de main aussi. « Refaire avec… » compte comme une réponse insuffisante.
+- **Les résultats restent sur l'ordinateur** (300 derniers) et ne gardent pas le texte des chats, seulement celui des essais.
+
+### Ce qu'il faut savoir pour créer un harness
+
+1. **Un modèle local lit avant d'écrire, et lire est lent.** Sans carte graphique, un 4B lit environ 25 tokens par seconde (sur une machine de GitHub). Le chat complet lui en fait lire plus de 7 000 : c'est l'attente. Un harness local commence donc par retirer.
+2. **Moins il y a de choix, mieux il travaille.** Retirer un outil trompeur et donner les noms des documents a fait passer nos questions de Taff de 9 bonnes ouvertures de fichier sur 14 à 24 sur 24, deux fois plus vite.
+3. **Il ne sait pas qu'il se trompe.** Il faut une sortie facile (`[PASS]`), et une vérification qui ne dépend pas de lui : une règle, un test, un outil.
+4. **Il ne calcule pas, il devine.** Les sommes faites de tête étaient fausses deux fois sur trois ; avec Python, justes.
+5. **Il peut tourner en rond.** Un modèle a refait 51 fois la même erreur : toujours une limite.
+6. **On n'améliore que ce qu'on mesure.** Garder les mêmes demandes, changer une seule chose, comparer.
+
 ## Conseiller un modèle
 
 Ajouter une entrée à `local-models.json` sur `main`. Les apps lisent ce fichier à l'ouverture de l'écran, sans nouvelle version. Il est séparé de `models.json`, qu'une version déjà installée refuserait en entier.
