@@ -102,6 +102,20 @@ mod tests {
         }
     }
 
+    /// The user writes « le tableau des inscriptions », and the file is `Inscriptions.xlsx`.
+    #[tokio::test]
+    async fn a_document_is_found_whatever_its_capitals() {
+        let projects = Projects::new();
+        std::fs::write(projects.a.join("Documents/Inscriptions.xlsx"), "").unwrap();
+        let find = |policy| {
+            let tool = GlobTool::new(&projects.a).with_policy(policy);
+            async move { tool.run(json!({ "pattern": "**/inscription*", "limit": 10 })).await.content }
+        };
+        let found = find(projects.policy.clone()).await;
+        assert!(found.contains("Documents/Inscriptions.xlsx"), "{found}");
+        assert!(find(None).await.contains("matches: 0"), "Claake Code keeps the usual rule");
+    }
+
     #[test]
     fn claake_code_workspaces_have_no_limits() {
         let projects = Projects::new();

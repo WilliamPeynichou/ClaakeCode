@@ -180,6 +180,8 @@ impl GlobTool {
             .arg("--no-messages")
             .arg("--sort")
             .arg("path")
+            // Documents, unlike code, are named from memory.
+            .args(self.policy.is_some().then_some("--glob-case-insensitive"))
             .arg("-g")
             .arg("!.git/**")
             .arg("-g")
