@@ -2491,9 +2491,10 @@ mod tests {
         // The first answer is stopped before a word.
         let stop = async {
             requests.recv().await.unwrap();
-            abort_session(&sidecar.socket, &sid).await.unwrap();
+            stop_session(&sidecar.socket, &sid).await.unwrap();
         };
         let _ = tokio::join!(run_prompt(&sidecar.socket, &sid, "wait", Duration::from_secs(wait + 60), |_| {}), stop);
+        call(&sidecar.socket, completion_barrier(&sid), Duration::from_secs(10), |_| {}).await.unwrap();
         let mut text = String::new();
         run_prompt(&sidecar.socket, &sid, "hi", Duration::from_secs(wait + 60), |event| {
             if let crate::AgentEvent::TextChunk { delta } = event { text.push_str(&delta); }
