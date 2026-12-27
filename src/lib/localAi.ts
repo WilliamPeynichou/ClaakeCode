@@ -75,6 +75,9 @@ export const FIRST_READING = { questions: 2_200, work: 7_000, rlm: 15_000 } as c
 /** Same limit as the backend (`RLM_MIN_CONTEXT`). */
 export const RLM_MIN_CONTEXT = 131_072;
 
+/** A larger file writes only about three words per second on the processor alone: measured with 5.7 GB on four cores. */
+export const HEAVY_WITHOUT_CARD = 4e9;
+
 export type Pace = "good" | "slow" | "tooSlow";
 
 /** Time before the first answer of a new conversation. The next ones are faster: only what is new is read. */

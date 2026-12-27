@@ -40,13 +40,16 @@ async function openLocalAi(app: any, browser: any, screen: any, localAi: SeedLoc
 
 test('Local AI: with nothing to install, an advised model is downloaded and used', async ({ app, browser, screen }) => {
   const tooBig = { ...ADVISED, name: 'unsloth/Big-70B-GGUF:Q4_K_M', label: 'Big 70B', memoryBytes: 60 * 2 ** 30 };
-  const page = await openLocalAi(app, browser, screen, { suggestions: [ADVISED, tooBig] });
+  const heavy = { ...ADVISED, name: 'unsloth/Qwen3.5-9B-GGUF:Q4_K_M', label: 'Qwen 3.5 9B', downloadBytes: 5.7e9, memoryBytes: 8e9 };
+  const page = await openLocalAi(app, browser, screen, { suggestions: [ADVISED, heavy, tooBig] });
   await expect(screen.getByText('16 Go de mémoire', { exact: false })).toBeVisible();
   await expect(screen.getByText('environ 11 Go ici', { exact: false })).toBeVisible();
   await expect(screen.getByText('Trop grand pour cet ordinateur')).toBeVisible();
+  // Without a graphics card, a model can fit and still be of no use.
+  expect(await page.locator('.local-ai__model', { hasText: 'très lent ici' }).innerText()).toMatch(/^Qwen 3.5 9B/);
   await expect(screen.getByText('Claake se sert aussi de ses modèles', { exact: false })).toBeVisible();
   await shots(page, 'advised');
-  await screen.getByRole('button', 'Télécharger').tap();
+  await screen.getByRole('button', 'Télécharger').first().tap();
   await expect(screen.getByText('50 % · 3,3 sur 6,6 Go')).toBeVisible();
   await expect(screen.getByText('Préparation…')).toBeVisible();
   await expect(screen.getByText('Retirer de Claake')).toBeVisible();

@@ -827,6 +827,7 @@ export const sections = {
     room: (size: string) => `Un modèle et sa conversation peuvent occuper environ ${size} Go ici.`,
     roomOnCard: (size: string) => `Un modèle et sa conversation tiennent dans ${size} Go sur la carte graphique. Au-delà, ils débordent sur la mémoire de l'ordinateur et ralentissent.`,
     beyondCard: "lent ici, dépasse la carte graphique",
+    withoutCard: "très lent ici, sans carte graphique",
     slowChip: "Le processeur fera tout le travail : les réponses seront lentes.",
     models: "Modèles",
     noModel: "Aucun modèle sur cet ordinateur pour l'instant.",

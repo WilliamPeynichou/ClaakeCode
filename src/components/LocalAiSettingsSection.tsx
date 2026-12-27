@@ -4,6 +4,7 @@ import { listen } from "@tauri-apps/api/event";
 import { api } from "../lib/ipc";
 import { useLanguage, useT } from "../lib/i18n";
 import {
+  HEAVY_WITHOUT_CARD,
   RLM_MIN_CONTEXT,
   firstAnswer,
   gigabytes,
@@ -209,12 +210,14 @@ function Advice({ state, suggestions, simple, onAdd }: { state: LocalAiState; su
             {advised.map((suggestion) => {
               const disk = state.machine.freeDiskBytes ?? Infinity;
               const refusal = suggestion.memoryBytes > state.most ? t.tooBig : suggestion.downloadBytes > disk ? t.noDisk : null;
+              const slow = suggestion.memoryBytes > state.room ? t.beyondCard : !state.machine.graphics && suggestion.downloadBytes > HEAVY_WITHOUT_CARD ? t.withoutCard : null;
+              const facts = [suggestion.uses.map((use) => t.goodFor[use]).join(", "), t.size(gigabytes(suggestion.downloadBytes, lang)), refusal ? null : slow];
               return (
                 <li key={suggestion.name} className="local-ai__model" data-off={refusal ? "" : undefined}>
                   <div className="local-ai__line">
                     <span className="local-ai__name">
                       <strong>{suggestion.label}</strong>
-                      <small>{suggestion.uses.map((use) => t.goodFor[use]).join(", ")} · {t.size(gigabytes(suggestion.downloadBytes, lang))}{!refusal && suggestion.memoryBytes > state.room && ` · ${t.beyondCard}`}</small>
+                      <small>{facts.filter(Boolean).join(" · ")}</small>
                     </span>
                     {refusal ? (
                       <small>{refusal}</small>
