@@ -510,7 +510,7 @@ fn shell_command_builder(workspace_root: &std::path::Path, command: String) -> C
 }
 
 /// Without what an AppImage adds to the environment.
-pub fn of_the_computer(mut builder: CommandBuilder) -> CommandBuilder {
+pub fn of_the_computer(mut builder: portable_pty::CommandBuilder) -> portable_pty::CommandBuilder {
     for (name, value) in claakecode_core::computer::environment() {
         match value {
             Some(value) => builder.env(name, value),
