@@ -106,6 +106,8 @@ pub enum AgentEvent {
         #[serde(skip_serializing_if = "Option::is_none")]
         duration_ms: Option<i64>,
     },
+    /// A small model of this computer tries the request first, or has just finished.
+    Relay(crate::relay::RelayNote),
     /// The project's verify command after an RLM turn that changed files.
     TurnVerification {
         state: crate::turn_grade::VerifyState,

@@ -34,6 +34,7 @@ pub mod python;
 pub mod rlm_turn;
 pub mod question;
 pub mod read;
+pub mod relay;
 pub mod run_engine;
 pub mod sandbox;
 pub mod sandbox_exec;

@@ -1080,6 +1080,7 @@ impl RemoteRuntime {
                         revert_workspace_changes: false,
                         use_1m_context: None,
                         voice,
+                        relay: None,
                         unattended: false,
                     },
                 )

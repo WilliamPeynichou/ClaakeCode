@@ -1,5 +1,5 @@
 use crate::*;
-use claakecode_app::read::detect_image_media_type;
+use claakecode_app::{read::detect_image_media_type, relay::RelayResult};
 
 #[tauri::command]
 pub(super) async fn check_rewrite_workspace_restore(
@@ -99,6 +99,9 @@ pub(super) async fn send_message(
             return Err("rewrite index must point to a rewritable user message".into());
         }
         state.store.mark_model_turns_rewritten(&conversation.id, index).map_err(error_to_string)?;
+        if input.relay == Some(false) {
+            RelayResult::not_enough(&state.store, &conversation.id, index).map_err(error_to_string)?;
+        }
         if input.revert_workspace_changes {
             restore_workspace_for_rewrite(
                 &app,
@@ -144,6 +147,7 @@ pub(super) async fn send_message(
         input.voice.then(|| crate::voice::turn_note(&workspace_root)),
         party_digest.as_deref(),
     );
+    let plain = relay::is_plain(&input);
     let mut mode_model_settings = conversation.mode_model_settings.clone();
     let selected_model = model_with_optional_selection(
         mode_model_settings.get(policy.mode),
@@ -158,6 +162,7 @@ pub(super) async fn send_message(
     provider
         .capabilities(&conversation.model)
         .ok_or_else(|| format!("model `{}` is not supported", conversation.model.name))?;
+    let relay = plain.then(|| relay::for_turn(&state, &workspace_root, policy.mode, &conversation.model, text)).flatten();
     let mcp_settings = crate::taff::apps::mcp_settings_for(&state, &workspace_root).map_err(error_to_string)?;
     let sub_agent_settings = state
         .store
@@ -335,7 +340,10 @@ pub(super) async fn send_message(
 
     tauri::async_runtime::spawn(async move {
         let mut engine = Box::pin(tauri::async_runtime::spawn(async move {
-            let result = run_turn(context).await;
+            let result = match relay {
+                Some(relay) => relay.run(context).await,
+                None => run_turn(context).await,
+            };
             crate::taff::versions::keep(&workspace_root).await;
             result
         }));

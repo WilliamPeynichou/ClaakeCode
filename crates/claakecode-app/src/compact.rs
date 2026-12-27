@@ -511,9 +511,11 @@ fn collect_recent_user_messages(history: &[ChatMessage], retained_chars: usize) 
 }
 
 fn visible_user_text(message: &ChatMessage) -> Option<String> {
-    if message.role != Role::User {
-        return None;
-    }
+    (message.role == Role::User).then(|| visible_text(message)).flatten()
+}
+
+/// The words of a message that the user sees.
+pub(crate) fn visible_text(message: &ChatMessage) -> Option<String> {
     let parts = message
         .parts
         .iter()

@@ -153,6 +153,7 @@ mod platform;
 mod prod;
 mod providers;
 mod redact;
+mod relay;
 mod remote;
 mod factory;
 mod factory_git;
@@ -648,6 +649,14 @@ pub fn run() {
             local_ai::local_ai_stop_using,
             local_ai::local_ai_delete,
             local_ai::local_ai_measure,
+            relay::relay_settings,
+            relay::save_relay_settings,
+            relay::relay_choose,
+            relay::relay_try,
+            relay::relay_stop,
+            relay::relay_results,
+            relay::relay_judge,
+            relay::relay_forget,
             providers::search_openrouter_models,
             providers::add_openrouter_model,
             providers::remove_openrouter_model,
