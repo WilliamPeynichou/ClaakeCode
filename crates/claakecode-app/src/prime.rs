@@ -589,6 +589,15 @@ pub async fn resume_queue(socket: &std::path::Path, session_id: &str) {
     let _ = call(socket, json!({"type":"resume_queue","activeSessionId":session_id}), Duration::from_secs(10), |_| {}).await;
 }
 
+/// Gives a message to a chat, which answers it now or after the running turn. A stopped turn holds the
+/// queue back while it ends: without `resume_queue`, a message sent in that moment would wait forever.
+pub async fn send_message(socket: &std::path::Path, session_id: &str, text: &str) -> Result<()> {
+    let prompt = json!({"type":"prompt","activeSessionId":session_id,"message":text,"streamingBehavior":"followUp"});
+    call(socket, prompt, Duration::from_secs(30), |_| {}).await?;
+    resume_queue(socket, session_id).await;
+    Ok(())
+}
+
 /// Stops the turn, what waits behind it, and a compaction: an aborted turn leaves that one running,
 /// for minutes on a large chat.
 pub async fn stop_session(socket: &std::path::Path, session_id: &str) -> Result<()> {
@@ -2502,12 +2511,11 @@ mod tests {
         declare_local_models(&root.join("agent"), &engines, &[longer]).unwrap();
         assert_eq!(set_model(&sidecar.socket, &sid, "local", &wire_name).await.unwrap(), 106_496);
         // The model of some servers refuses two messages of the user in a row, as after a stopped answer.
-        let ask = |text| json!({"type":"prompt","activeSessionId":sid,"message":text,"streamingBehavior":"followUp"});
-        call(&sidecar.socket, ask("stopped"), Duration::from_secs(30), |_| {}).await.unwrap();
+        send_message(&sidecar.socket, &sid, "stopped").await.unwrap();
         requests.recv().await.unwrap();
         stop_session(&sidecar.socket, &sid).await.unwrap();
-        call(&sidecar.socket, ask("again"), Duration::from_secs(30), |_| {}).await.unwrap();
-        let (_, request) = requests.recv().await.unwrap();
+        send_message(&sidecar.socket, &sid, "again").await.unwrap();
+        let (_, request) = tokio::time::timeout(Duration::from_secs(30), requests.recv()).await.expect("the message waits forever").unwrap();
         let roles = request["messages"].as_array().unwrap().iter().map(|message| message["role"].as_str().unwrap()).collect::<Vec<_>>();
         assert!(roles.iter().filter(|role| **role == "user").count() > 2 && !roles.windows(2).any(|pair| pair == ["user", "user"]), "{roles:?}");
         sidecar.stop().await.unwrap();

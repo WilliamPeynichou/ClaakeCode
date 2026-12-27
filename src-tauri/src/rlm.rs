@@ -1097,8 +1097,7 @@ pub(super) async fn send_rlm_message(
     let party_block = party_turn_block(party_bridge_note, party_digest);
     let prompt = turn_prompt_with_party(&text_for_mode, learning, &lessons_update, party_block.as_deref());
     let prompt = prime::mark_user_words(&prompt, &text);
-    prime::call(&socket, serde_json::json!({"type":"prompt","activeSessionId":session_id,"message":prompt,"streamingBehavior":"followUp"}),
-        Duration::from_secs(30), |_| {}).await.map_err(error_to_string)?;
+    prime::send_message(&socket, &session_id, &prompt).await.map_err(error_to_string)?;
     if learning {
         let sent = state.rlm.lock().await.lessons_sent.clone();
         let mut sent = sent.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
@@ -1111,9 +1110,7 @@ pub(super) async fn send_rlm_message(
     if input.mode == Some(AgentModeInput::Goal) {
         // Goal mode: after the user turn, Prime continues natively within this token budget and stops when idle.
         let objective = text.chars().take(3_900).collect::<String>().replace('\n', " ");
-        prime::call(&socket, serde_json::json!({"type":"prompt","activeSessionId":session_id,
-            "message":format!("/goal --budget 200000 {objective}"),"streamingBehavior":"followUp"}),
-            Duration::from_secs(30), |_| {}).await.map_err(error_to_string)?;
+        prime::send_message(&socket, &session_id, &format!("/goal --budget 200000 {objective}")).await.map_err(error_to_string)?;
     }
     state.store.append_conversation_message(&workspace_id, &input.conversation_id,
         &claakecode_core::ChatMessage::user_text(text)).map_err(error_to_string)?;
