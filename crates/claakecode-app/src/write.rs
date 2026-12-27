@@ -163,6 +163,13 @@ fn validate_write_target(
     target: &ResolvedWriteTarget,
     read_fingerprints: &HashMap<String, ReadFingerprint>,
 ) -> Result<bool> {
+    let extension = target.absolute_path.extension().unwrap_or_default().to_ascii_lowercase();
+    if ["docx", "xlsx", "pptx", "pdf"].iter().any(|document| extension == *document) {
+        bail!(
+            "{} is not a text file: written here, it would not open. Use `create_document` or `edit_document` if you have them, or else a program",
+            target.relative_path
+        );
+    }
     let existed = target.absolute_path.exists();
     if existed {
         let metadata = fs::metadata(&target.absolute_path)
@@ -426,6 +433,25 @@ mod tests {
         );
         assert!(result.content.contains("overwrote existing file"));
         assert_eq!(result.file_changes.len(), 1);
+        fs::remove_dir_all(root).ok();
+    }
+
+    /// Small local models do it: the document would not open.
+    #[tokio::test]
+    async fn an_office_document_is_not_written_as_text() {
+        let root = unique_temp_dir();
+        fs::create_dir_all(&root).expect("create temp workspace");
+        let tool = WriteFileTool::new(&root);
+
+        for path in ["Courrier.docx", "Comptes.XLSX", "Creations/Fiche.pdf"] {
+            let error = tool
+                .write(json!({ "path": path, "content": "Madame," }), &HashMap::new())
+                .await
+                .expect_err("a document is not text");
+            assert!(error.to_string().contains("create_document"), "{error}");
+            assert!(tool.preflight_path(path, &HashMap::new()).is_err());
+        }
+        assert_eq!(fs::read_dir(&root).unwrap().count(), 0);
         fs::remove_dir_all(root).ok();
     }
 
