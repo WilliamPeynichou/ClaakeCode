@@ -222,7 +222,7 @@ pub(super) async fn local_ai_suggestions(state: State<'_, DesktopState>) -> std:
     kept.map_or_else(|| claakecode_ollama::parse_suggested(SUGGESTED_HERE), Ok)
 }
 
-/// Starts Ollama and waits until it answers.
+/// Starts Ollama, without its window, and waits until it answers.
 #[tauri::command]
 pub(super) async fn local_ai_open_ollama() -> std::result::Result<(), String> {
     let mut command = match (ollama_app(), ollama_program()) {
@@ -231,7 +231,16 @@ pub(super) async fn local_ai_open_ollama() -> std::result::Result<(), String> {
             open.args(["-g", "-j"]).arg(app);
             open
         }
-        (Some(app), _) => std::process::Command::new(app),
+        (Some(app), _) => {
+            let mut open = std::process::Command::new(&app);
+            open.arg("hidden");
+            // On Windows, the application finds its own program by the PATH. Ours is too old when Ollama was installed while
+            // Claake was open.
+            let path = std::env::var_os("PATH").unwrap_or_default();
+            let folders = app.parent().map(PathBuf::from).into_iter().chain(std::env::split_paths(&path));
+            open.env("PATH", std::env::join_paths(folders).map_err(error_to_string)?);
+            open
+        }
         (None, Some(program)) => {
             let mut serve = std::process::Command::new(program);
             serve.arg("serve");
@@ -242,7 +251,8 @@ pub(super) async fn local_ai_open_ollama() -> std::result::Result<(), String> {
     let quiet = std::process::Stdio::null;
     command.stdin(quiet()).stdout(quiet()).stderr(quiet()).spawn().map_err(error_to_string)?;
     let server = server();
-    for _ in 0..40 {
+    let start = std::time::Instant::now();
+    while start.elapsed() < Duration::from_secs(60) {
         if server.version().await.is_some() {
             return Ok(());
         }
