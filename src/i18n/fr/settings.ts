@@ -81,6 +81,8 @@ export const settings: typeof en = {
     xaiSignedIn: "xAI / Grok connecté",
     project: (id: string) => `Projet ${id}`,
     connecting: "Connexion en cours",
+    nothingOpens: "Rien ne s'ouvre ? Copier le lien",
+    linkCopied: "Lien copié, à coller dans le navigateur",
     connected: "Connecté",
     needsAttention: "À vérifier",
     notConnected: "Non connecté",

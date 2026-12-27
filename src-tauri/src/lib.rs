@@ -147,6 +147,7 @@ mod i18n;
 mod ide_hooks;
 mod ide_process;
 mod models;
+mod opener;
 mod platform;
 mod prod;
 mod providers;

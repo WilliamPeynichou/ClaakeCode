@@ -3720,6 +3720,20 @@ button.settings-pane__about-link:disabled {
   overflow-wrap: anywhere;
 }
 
+.settings-pane__provider-help {
+  justify-self: start;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-2);
+  font-family: var(--font-ui);
+  font-size: var(--fs-xs);
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
 .settings-pane__provider-actions {
   flex: 0 0 auto;
   display: flex;
@@ -4643,6 +4657,9 @@ button.settings-pane__about-link:disabled {
   }
 }
 @container settingsmain (max-width: 460px) {
+  .settings-pane__provider-card {
+    flex-wrap: wrap;
+  }
   .settings-pane__header {
     flex-direction: column;
     align-items: flex-start;

@@ -612,6 +612,7 @@ dependencies = [
  "url",
  "webkit2gtk",
  "whisper-rs",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

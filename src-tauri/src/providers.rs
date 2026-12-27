@@ -551,10 +551,21 @@ pub(super) async fn handle_openai_oauth_request(
 }
 
 pub(super) async fn bind_xai_oauth_listener() -> Result<tokio::net::TcpListener> {
-    const CALLBACK_PORT: u16 = 56121;
-    tokio::net::TcpListener::bind(("127.0.0.1", CALLBACK_PORT))
-        .await
-        .context("unable to bind xAI OAuth callback port 56121")
+    bind_only_port(56121).await
+}
+
+/// For a provider that accepts no other port.
+async fn bind_only_port(port: u16) -> Result<tokio::net::TcpListener> {
+    tokio::net::TcpListener::bind(("127.0.0.1", port)).await.map_err(|error| {
+        tracing::warn!(port, %error, "the callback port is taken");
+        anyhow::anyhow!(
+            "{} ({port})",
+            crate::i18n::tr(
+                "Cette connexion a besoin d'un port de l'ordinateur qui est déjà pris. Redémarrer l'ordinateur, puis réessayer.",
+                "This sign-in needs a port of the computer that is already taken. Restart the computer, then try again."
+            )
+        )
+    })
 }
 
 pub(super) async fn run_xai_oauth_server(
@@ -681,11 +692,12 @@ pub(super) async fn handle_xai_oauth_request(
     }
 }
 
+/// On any free port, like the login of Claude Code itself: Windows may keep a given one for its virtual
+/// machines.
 pub(super) async fn bind_anthropic_oauth_listener() -> Result<tokio::net::TcpListener> {
-    const CALLBACK_PORT: u16 = 53692;
-    tokio::net::TcpListener::bind(("127.0.0.1", CALLBACK_PORT))
+    tokio::net::TcpListener::bind(("127.0.0.1", 0))
         .await
-        .context("unable to bind Anthropic OAuth callback port 53692")
+        .context("unable to bind the Anthropic OAuth callback port")
 }
 
 pub(super) async fn run_anthropic_oauth_server(
@@ -815,11 +827,8 @@ pub(super) async fn handle_anthropic_oauth_request(
 }
 
 pub(super) async fn bind_google_oauth_listener() -> Result<tokio::net::TcpListener> {
-    // Antigravity expects the redirect URI http://localhost:51121/oauth-callback,
-    // so we must bind that exact port (not a random one).
-    tokio::net::TcpListener::bind(("127.0.0.1", 51121))
-        .await
-        .context("unable to bind Google OAuth callback port")
+    // Antigravity expects the redirect URI http://localhost:51121/oauth-callback.
+    bind_only_port(51121).await
 }
 
 pub(super) async fn run_google_oauth_server(

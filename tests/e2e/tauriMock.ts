@@ -7,6 +7,8 @@
  * against the real `prime-agent` binary.
  */
 export type MockOptions = {
+  /** What stops the sign-in of Anthropic: it cannot start, or the computer opens no browser. */
+  login?: "noPort" | "noBrowser";
   /** When true, create_rlm_conversation fails like a non-git workspace. */
   rlmCreateFails?: boolean;
   /** Seeds an existing RLM conversation with history, as after an app restart. */
@@ -74,6 +76,7 @@ export type SeedRepository = {
 export function installTauriMock(options: MockOptions) {
   const WS = "/tmp/e2e-workspace";
   const model = { provider: "anthropic", name: "claude-sonnet-5" };
+  let signingIn = false;
   const modes = { act: model, ask: model, plan: model, goal: model };
   const now = Date.now();
   const conv = (id: string, title: string, harness: "classic" | "rlm") => ({
@@ -259,6 +262,14 @@ export function installTauriMock(options: MockOptions) {
     set_ui_language: () => null,
     check_for_update: () => ({ available: false }),
     updater_check: () => ({ available: false }),
+    start_anthropic_oauth_login: () => {
+      if (options.login === "noPort") throw "Cette connexion a besoin d'un port de l'ordinateur qui est déjà pris.";
+      signingIn = true;
+      return { loginId: "login-1", authUrl: "https://claude.ai/oauth/authorize?state=essai" };
+    },
+    get_anthropic_provider_status: () => (signingIn ? { connected: false, connectionState: "connecting", loginId: "login-1" } : { connected: false, connectionState: "disconnected" }),
+    cancel_anthropic_oauth_login: () => { signingIn = false; return { connected: false, connectionState: "disconnected" }; },
+    open_external_url_command: () => { if (options.login === "noBrowser") throw "impossible d'ouvrir le lien"; return null; },
     list_active_turns: () => [],
     list_configured_model_providers: () => ["anthropic"],
     list_installed_skills_command: () => [],

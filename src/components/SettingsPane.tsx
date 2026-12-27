@@ -250,6 +250,8 @@ export function SettingsPane({ workspacePath, simple }: Props) {
   const [geminiApiLoading, setGeminiApiLoading] = useState(false);
   const [xAiStatus, setXAiStatus] = useState<XAiProviderStatus | null>(null);
   const [kimiStatus, setKimiStatus] = useState<KimiProviderStatus | null>(null);
+  /** The page of each sign-in that was started. */
+  const [loginLinks, setLoginLinks] = useState<Record<string, string>>({});
   const [mistralStatus, setMistralStatus] = useState<MistralProviderStatus | null>(null);
   const [openRouterStatus, setOpenRouterStatus] = useState<OpenRouterProviderStatus | null>(null);
   const [openRouterModels, setOpenRouterModels] = useState<OpenRouterModel[]>([]);
@@ -978,8 +980,8 @@ export function SettingsPane({ workspacePath, simple }: Props) {
     try {
       const status = await api.getOpenAiProviderStatus();
       setOpenAiStatus(status);
-      setProvidersMessage(status.error ?? null);
       if (status.connectionState !== "connecting") {
+        setProvidersMessage(status.error ?? null);
         void loadConfiguredProviders();
         window.dispatchEvent(new CustomEvent(PROVIDERS_CHANGED_EVENT));
       }
@@ -995,8 +997,8 @@ export function SettingsPane({ workspacePath, simple }: Props) {
     try {
       const status = await api.getAnthropicProviderStatus();
       setAnthropicStatus(status);
-      setProvidersMessage(status.error ?? null);
       if (status.connectionState !== "connecting") {
+        setProvidersMessage(status.error ?? null);
         void loadConfiguredProviders();
         window.dispatchEvent(new CustomEvent(PROVIDERS_CHANGED_EVENT));
       }
@@ -1012,8 +1014,8 @@ export function SettingsPane({ workspacePath, simple }: Props) {
     try {
       const status = await api.getGoogleProviderStatus();
       setGoogleStatus(status);
-      setProvidersMessage(status.error ?? null);
       if (status.connectionState !== "connecting") {
+        setProvidersMessage(status.error ?? null);
         void loadConfiguredProviders();
         window.dispatchEvent(new CustomEvent(PROVIDERS_CHANGED_EVENT));
       }
@@ -1047,8 +1049,8 @@ export function SettingsPane({ workspacePath, simple }: Props) {
     try {
       const status = await api.getXAiProviderStatus();
       setXAiStatus(status);
-      setProvidersMessage(status.error ?? null);
       if (status.connectionState !== "connecting") {
+        setProvidersMessage(status.error ?? null);
         void loadConfiguredProviders();
         window.dispatchEvent(new CustomEvent(PROVIDERS_CHANGED_EVENT));
       }
@@ -1064,8 +1066,8 @@ export function SettingsPane({ workspacePath, simple }: Props) {
     try {
       const status = await api.getKimiProviderStatus();
       setKimiStatus(status);
-      setProvidersMessage(status.error ?? null);
       if (status.connectionState !== "connecting") {
+        setProvidersMessage(status.error ?? null);
         void loadConfiguredProviders();
         window.dispatchEvent(new CustomEvent(PROVIDERS_CHANGED_EVENT));
       }
@@ -1081,8 +1083,8 @@ export function SettingsPane({ workspacePath, simple }: Props) {
     try {
       const status = await api.getMistralProviderStatus();
       setMistralStatus(status);
-      setProvidersMessage(status.error ?? null);
       if (status.connectionState !== "connecting") {
+        setProvidersMessage(status.error ?? null);
         void loadConfiguredProviders();
         window.dispatchEvent(new CustomEvent(PROVIDERS_CHANGED_EVENT));
       }
@@ -1191,26 +1193,27 @@ export function SettingsPane({ workspacePath, simple }: Props) {
     loadMistralStatus,
   ]);
 
-  const connectOpenAi = useCallback(async () => {
+  /** Asks the computer to open the page of a provider. What goes wrong stays on its card. */
+  const signIn = useCallback(async <Login extends { loginId: string; authUrl: string }>(
+    start: () => Promise<Login>,
+    show: (status: Pick<OpenAiProviderStatus, "connected" | "connectionState" | "loginId" | "error">) => void,
+    waiting: (login: Login) => string = () => messages().settings.pane.waitingBrowser,
+  ) => {
     setProvidersBusy(true);
     setProvidersMessage(null);
     try {
-      const login = await api.startOpenAiOAuthLogin();
-      const connecting: OpenAiProviderStatus = {
-        connected: false,
-        connectionState: "connecting",
-        loginId: login.loginId,
-      };
-      setOpenAiStatus(connecting);
-      await api.openExternalUrl(login.authUrl);
-      setProvidersMessage(messages().settings.pane.waitingBrowser);
+      const login = await start();
+      setLoginLinks((links) => ({ ...links, [login.loginId]: login.authUrl }));
+      show({ connected: false, connectionState: "connecting", loginId: login.loginId });
+      setProvidersMessage(waiting(login));
+      // When nothing opens, the card has the link.
+      void api.openExternalUrl(login.authUrl).catch(() => {});
     } catch (err) {
-      setProvidersMessage(err instanceof Error ? err.message : String(err));
-      void loadOpenAiStatus();
+      show({ connected: false, connectionState: "error", error: err instanceof Error ? err.message : String(err) });
     } finally {
       setProvidersBusy(false);
     }
-  }, [loadOpenAiStatus]);
+  }, []);
 
   const cancelOpenAi = useCallback(async () => {
     setProvidersBusy(true);
@@ -1239,27 +1242,6 @@ export function SettingsPane({ workspacePath, simple }: Props) {
     }
   }, [loadConfiguredProviders]);
 
-  const connectAnthropic = useCallback(async () => {
-    setProvidersBusy(true);
-    setProvidersMessage(null);
-    try {
-      const login = await api.startAnthropicOAuthLogin();
-      const connecting: AnthropicProviderStatus = {
-        connected: false,
-        connectionState: "connecting",
-        loginId: login.loginId,
-      };
-      setAnthropicStatus(connecting);
-      await api.openExternalUrl(login.authUrl);
-      setProvidersMessage(messages().settings.pane.waitingBrowser);
-    } catch (err) {
-      setProvidersMessage(err instanceof Error ? err.message : String(err));
-      void loadAnthropicStatus();
-    } finally {
-      setProvidersBusy(false);
-    }
-  }, [loadAnthropicStatus]);
-
   const cancelAnthropic = useCallback(async () => {
     setProvidersBusy(true);
     setProvidersMessage(null);
@@ -1286,27 +1268,6 @@ export function SettingsPane({ workspacePath, simple }: Props) {
       setProvidersBusy(false);
     }
   }, [loadConfiguredProviders]);
-
-  const connectGoogle = useCallback(async () => {
-    setProvidersBusy(true);
-    setProvidersMessage(null);
-    try {
-      const login = await api.startGoogleOAuthLogin();
-      const connecting: GoogleProviderStatus = {
-        connected: false,
-        connectionState: "connecting",
-        loginId: login.loginId,
-      };
-      setGoogleStatus(connecting);
-      await api.openExternalUrl(login.authUrl);
-      setProvidersMessage(messages().settings.pane.waitingBrowser);
-    } catch (err) {
-      setProvidersMessage(err instanceof Error ? err.message : String(err));
-      void loadGoogleStatus();
-    } finally {
-      setProvidersBusy(false);
-    }
-  }, [loadGoogleStatus]);
 
   const cancelGoogle = useCallback(async () => {
     setProvidersBusy(true);
@@ -1335,27 +1296,6 @@ export function SettingsPane({ workspacePath, simple }: Props) {
     }
   }, [loadConfiguredProviders]);
 
-  const connectXAi = useCallback(async () => {
-    setProvidersBusy(true);
-    setProvidersMessage(null);
-    try {
-      const login = await api.startXAiOAuthLogin();
-      const connecting: XAiProviderStatus = {
-        connected: false,
-        connectionState: "connecting",
-        loginId: login.loginId,
-      };
-      setXAiStatus(connecting);
-      await api.openExternalUrl(login.authUrl);
-      setProvidersMessage(messages().settings.pane.waitingBrowserXai);
-    } catch (err) {
-      setProvidersMessage(err instanceof Error ? err.message : String(err));
-      void loadXAiStatus();
-    } finally {
-      setProvidersBusy(false);
-    }
-  }, [loadXAiStatus]);
-
   const cancelXAi = useCallback(async () => {
     setProvidersBusy(true);
     setProvidersMessage(null);
@@ -1382,27 +1322,6 @@ export function SettingsPane({ workspacePath, simple }: Props) {
       setProvidersBusy(false);
     }
   }, [loadConfiguredProviders]);
-
-  const connectKimi = useCallback(async () => {
-    setProvidersBusy(true);
-    setProvidersMessage(null);
-    try {
-      const login = await api.startKimiOAuthLogin();
-      const connecting: KimiProviderStatus = {
-        connected: false,
-        connectionState: "connecting",
-        loginId: login.loginId,
-      };
-      setKimiStatus(connecting);
-      await api.openExternalUrl(login.authUrl);
-      setProvidersMessage(messages().settings.pane.waitingBrowserCode(login.userCode));
-    } catch (err) {
-      setProvidersMessage(err instanceof Error ? err.message : String(err));
-      void loadKimiStatus();
-    } finally {
-      setProvidersBusy(false);
-    }
-  }, [loadKimiStatus]);
 
   const cancelKimi = useCallback(async () => {
     setProvidersBusy(true);
@@ -2083,7 +2002,7 @@ export function SettingsPane({ workspacePath, simple }: Props) {
             type="button"
             className="settings-pane__nav-item"
             data-active={section === id ? "true" : "false"}
-            title={title}
+            title={title ?? label}
             onClick={() => setSection(id)}
           >
             {icon === null ? (
@@ -2113,6 +2032,7 @@ export function SettingsPane({ workspacePath, simple }: Props) {
         ) : section === "providers" ? (
           <ProvidersSection
             simple={simple?.providers}
+            loginLinks={loginLinks}
             openAiStatus={openAiStatus}
             anthropicStatus={anthropicStatus}
             googleStatus={googleStatus}
@@ -2138,19 +2058,19 @@ export function SettingsPane({ workspacePath, simple }: Props) {
               void loadMistralStatus();
               void loadOpenRouterStatus();
             }}
-            onConnect={() => void connectOpenAi()}
+            onConnect={() => void signIn(api.startOpenAiOAuthLogin, setOpenAiStatus)}
             onCancel={() => void cancelOpenAi()}
             onDisconnect={() => void disconnectOpenAi()}
-            onConnectAnthropic={() => void connectAnthropic()}
+            onConnectAnthropic={() => void signIn(api.startAnthropicOAuthLogin, setAnthropicStatus)}
             onCancelAnthropic={() => void cancelAnthropic()}
             onDisconnectAnthropic={() => void disconnectAnthropic()}
-            onConnectGoogle={() => void connectGoogle()}
+            onConnectGoogle={() => void signIn(api.startGoogleOAuthLogin, setGoogleStatus)}
             onCancelGoogle={() => void cancelGoogle()}
             onDisconnectGoogle={() => void disconnectGoogle()}
-            onConnectXAi={() => void connectXAi()}
+            onConnectXAi={() => void signIn(api.startXAiOAuthLogin, setXAiStatus, () => messages().settings.pane.waitingBrowserXai)}
             onCancelXAi={() => void cancelXAi()}
             onDisconnectXAi={() => void disconnectXAi()}
-            onConnectKimi={() => void connectKimi()}
+            onConnectKimi={() => void signIn(api.startKimiOAuthLogin, setKimiStatus, (login) => messages().settings.pane.waitingBrowserCode(login.userCode))}
             onCancelKimi={() => void cancelKimi()}
             onDisconnectKimi={() => void disconnectKimi()}
             onDisconnectMistral={() => void disconnectMistral()}
@@ -2473,6 +2393,7 @@ function UpdateCheckPanel() {
 
 type ProvidersSectionProps = {
   simple?: SimpleSettings["providers"];
+  loginLinks: Record<string, string>;
   openAiStatus: OpenAiProviderStatus | null;
   anthropicStatus: AnthropicProviderStatus | null;
   googleStatus: GoogleProviderStatus | null;
@@ -2515,6 +2436,7 @@ type ProvidersSectionProps = {
 
 function ProvidersSection({
   simple,
+  loginLinks,
   openAiStatus,
   anthropicStatus,
   googleStatus,
@@ -2591,6 +2513,7 @@ function ProvidersSection({
           icon="simple-icons:anthropic"
           description={simple?.claude ?? t.settings.providers.anthropicDesc}
           status={anthropicStatus}
+          loginLinks={loginLinks}
           connectedMeta={simple ? [] : ["Claude OAuth"]}
           loading={loading}
           busy={busy}
@@ -2603,6 +2526,7 @@ function ProvidersSection({
           icon="simple-icons:openai"
           description={simple?.chatgpt ?? t.settings.providers.openaiDesc}
           status={openAiStatus}
+          loginLinks={loginLinks}
           connectedMeta={[
             openAiStatus?.email || t.settings.providers.signedIn,
             openAiStatus?.planType ?? null,
@@ -2618,6 +2542,7 @@ function ProvidersSection({
           icon="simple-icons:google"
           description={simple?.gemini ?? t.settings.providers.googleDesc}
           status={googleStatus}
+          loginLinks={loginLinks}
           connectedMeta={[
             googleStatus?.email || t.settings.providers.signedIn,
             googleStatus?.userTier ?? null,
@@ -2645,6 +2570,7 @@ function ProvidersSection({
               icon="simple-icons:x"
               description={t.settings.providers.xaiDesc}
               status={xAiStatus}
+              loginLinks={loginLinks}
               connectedMeta={[
                 xAiStatus?.email || t.settings.providers.xaiSignedIn,
                 xAiStatus?.subscriptionType ?? null,
@@ -2661,6 +2587,7 @@ function ProvidersSection({
               icon="local:kimi"
               description={t.settings.providers.kimiDesc}
               status={kimiStatus}
+              loginLinks={loginLinks}
               connectedMeta={["Kimi OAuth"]}
               loading={loading}
               busy={busy}
@@ -2708,6 +2635,7 @@ type ProviderCardProps = {
   icon: string;
   description: string;
   status: ProviderCardStatus;
+  loginLinks: Record<string, string>;
   connectedMeta: (string | null | undefined)[];
   loading: boolean;
   busy: boolean;
@@ -2721,6 +2649,7 @@ function ProviderCard({
   icon,
   description,
   status,
+  loginLinks,
   connectedMeta,
   loading,
   busy,
@@ -2733,6 +2662,8 @@ function ProviderCard({
   const connected = Boolean(status?.connected);
   const connecting = state === "connecting";
   const error = state === "error" ? status?.error : null;
+  const link = loginLinks[status?.loginId ?? ""];
+  const [copied, setCopied] = useState<string | null>(null);
   const statusLabel = connecting
     ? t.settings.providers.connecting
 : connected
@@ -2772,6 +2703,15 @@ function ProviderCard({
             </div>
           )}
           {error && <div className="settings-pane__provider-error">{error}</div>}
+          {connecting && link && (
+            <button
+              type="button"
+              className="settings-pane__provider-help"
+              onClick={() => void navigator.clipboard.writeText(link).then(() => setCopied(link))}
+            >
+              {copied === link ? t.settings.providers.linkCopied : t.settings.providers.nothingOpens}
+            </button>
+          )}
         </div>
       </div>
       <div className="settings-pane__provider-actions">
