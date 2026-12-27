@@ -31,8 +31,13 @@ pub struct EditRequest {
 #[derive(Debug, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Change {
-    /// Everywhere in the file, headers and footers included.
-    Replace { find: String, by: String },
+    /// Everywhere in the file, headers and footers included. The other lines of `by` become paragraphs
+    /// after the first one.
+    Replace {
+        find: String,
+        #[serde(alias = "text")]
+        by: String,
+    },
     /// New paragraphs, with the look of the paragraph `like`, or else of `after`.
     Insert {
         after: String,
@@ -402,21 +407,21 @@ fn text_parts(file: &Package) -> Result<Vec<String>> {
     Ok(parts)
 }
 
-fn one_line(text: &str) -> Result<String> {
-    if text.contains('\n') {
-        bail!("a text goes on one line: use `insert` for new paragraphs.");
-    }
-    Ok(tie_signs(text))
+/// The paragraphs of a text, without the empty ones: the look of a paragraph has its own space.
+fn lines(text: &str) -> impl Iterator<Item = String> + '_ {
+    text.lines().filter(|line| !line.trim().is_empty()).map(tie_signs)
 }
 
 fn change_text(file: &mut Package, change: &Change) -> Result<String> {
     match change {
         Change::Replace { find, by } => {
-            let by = one_line(by)?;
+            let mut by = lines(by);
+            let first = by.next().unwrap_or_default();
+            let others: Vec<String> = by.collect();
             let mut count = 0;
             for part in text_parts(file)? {
                 let mut xml = file.xml(&part)?;
-                let here = replace(&mut xml, find, &by);
+                let here = replace(&mut xml, find, &first, &others)?;
                 if here > 0 {
                     file.put(&part, &xml)?;
                 }
@@ -439,17 +444,11 @@ fn change_text(file: &mut Package, change: &Change) -> Result<String> {
                 }
                 None => copy_look(&xml, place.start, place.end),
             };
-            let new: Vec<Event> = texts
-                .iter()
-                .map(|text| Ok(model.paragraph(&one_line(text)?)))
-                .collect::<Result<Vec<_>>>()?
-                .concat();
-            xml.events.splice(place.end + 1..place.end + 1, new);
+            let new: Vec<_> = texts.iter().flat_map(|text| lines(text)).map(|line| model.paragraph(&line)).collect();
+            let count = new.len();
+            xml.events.splice(place.end + 1..place.end + 1, new.concat());
             file.put(&part, &xml)?;
-            Ok(format!(
-                "{} paragraph(s) added after \"{after}\"",
-                texts.len()
-            ))
+            Ok(format!("{count} paragraph(s) added after \"{after}\""))
         }
         Change::Remove { text } => {
             let (part, mut xml, place) = paragraph_with(file, text)?;
@@ -530,15 +529,21 @@ fn change_text(file: &mut Package, change: &Change) -> Result<String> {
     }
 }
 
-fn replace(xml: &mut Xml, find: &str, by: &str) -> usize {
+fn replace(xml: &mut Xml, find: &str, by: &str, others: &[String]) -> Result<usize> {
     let mut count = 0;
     let length = find.chars().count();
     let mut texts: BTreeMap<usize, String> = BTreeMap::new();
+    let mut ends = Vec::new();
     for paragraph in paragraphs(xml, 0, xml.events.len()) {
         let places = paragraph.places(find);
         count += places.len();
-        if places.is_empty() {
-            continue;
+        let Some(last) = places.last() else { continue };
+        if !others.is_empty() {
+            let after = &paragraph.chars[last + length..];
+            if places.len() > 1 || after.iter().any(|(c, _)| !c.is_whitespace()) {
+                bail!("a text goes on one line in the middle of a paragraph: use `insert` for new paragraphs.");
+            }
+            ends.push((paragraph.start, paragraph.end));
         }
         for (at, (c, from)) in paragraph.chars.iter().enumerate() {
             let Some(from) = from else { continue };
@@ -559,7 +564,14 @@ fn replace(xml: &mut Xml, find: &str, by: &str) -> usize {
         xml.events[index] = Event::Text(BytesText::new(&text).into_owned());
         keep_spaces(&mut xml.events[index - 1]);
     }
-    count
+    // From the end, so that the places before stay right.
+    ends.sort_unstable_by_key(|(_, end)| *end);
+    for (start, end) in ends.into_iter().rev() {
+        let look = copy_look(xml, start, end);
+        let new: Vec<_> = others.iter().map(|line| look.paragraph(line)).collect();
+        xml.events.splice(end + 1..end + 1, new.concat());
+    }
+    Ok(count)
 }
 
 /// Word forgets the spaces at both ends of a text without this.

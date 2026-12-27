@@ -93,6 +93,7 @@ pub enum Block {
         #[serde(default = "first_level")]
         level: u8,
     },
+    #[serde(alias = "text")]
     Paragraph {
         text: Text,
     },

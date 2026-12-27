@@ -139,7 +139,7 @@ cells. Read the file first. A file of Documents/ never changes: the result is a 
                 "save_as": { "type": "string", "description": "Name of the result in Creations/. Without it, a creation changes in place and a document keeps its name." },
                 "changes": {
                     "type": "array",
-                    "description": "Word and PowerPoint: replace (find, by) everywhere in the file; insert (after, texts, like) paragraphs after the one that holds `after`, \
+                    "description": "Word and PowerPoint: replace (find, by) everywhere in the file, where `by` may have several paragraphs; insert (after, texts, like) paragraphs after the one that holds `after`, \
 with the look of the one that holds `like`; remove (text) the paragraph that holds it; cell (table, row, column, text); rows (table, after: number of a row, rows of texts). \
 Excel: set (sheet, cells); append (sheet, rows of cells) under the last row. Tables, rows and columns count from 1.",
                     "items": {

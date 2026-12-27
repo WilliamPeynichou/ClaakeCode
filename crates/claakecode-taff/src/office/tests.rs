@@ -681,6 +681,28 @@ fn a_letter_is_filled_in_a_copy_that_keeps_its_look() {
     );
 }
 
+/// A template has one place for the message, and a message has several paragraphs.
+#[test]
+fn a_place_of_a_template_takes_several_paragraphs() {
+    let space = space();
+    letter(space.path());
+    let fill = |change: Value, name: &str| edit(space.path(), json!({ "path": "Documents/Lettre.docx", "save_as": name, "changes": [change] }));
+
+    // `text` instead of `by`: a common mistake of small models.
+    let filled = fill(json!({ "type": "replace", "find": "bonjour.", "text": "bonjour.\n\nIl manque un document.\nMerci." }), "Un.docx").unwrap();
+    let xml = part(space.path(), &filled.path, "word/document.xml");
+    assert_eq!(xml.matches(r#"<w:jc w:val="both"/>"#).count(), 3, "each paragraph has the look of the place: {xml}");
+    let text = read(space.path(), &filled.path).unwrap();
+    assert!(text.contains("bonjour.\nIl manque un document.\nMerci.\n"), "{text}");
+
+    let added = fill(json!({ "type": "insert", "after": "bonjour", "texts": ["Un.\n\nDeux."] }), "Deux.docx").unwrap();
+    assert!(read(space.path(), &added.path).unwrap().contains("\nUn.\nDeux.\n"));
+
+    // What follows the place would end up in the middle of the message.
+    let refused = fill(json!({ "type": "replace", "find": "Mme Dupont", "by": "Un.\nDeux." }), "Trois.docx").err().unwrap();
+    assert!(format!("{refused:#}").contains("use `insert`"), "{refused:#}");
+}
+
 #[test]
 fn changes_are_all_made_or_none_and_nothing_is_overwritten() {
     let space = space();
