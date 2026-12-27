@@ -3,11 +3,15 @@
   margin-top: 8px;
 }
 
+.settings-pane__body.local-ai {
+  gap: 26px;
+  padding-right: max(18px, calc(100% - 698px));
+  overflow-y: auto;
+}
+
 .local-ai {
   display: grid;
   align-content: start;
-  gap: 26px;
-  max-width: 680px;
   color: var(--text-1);
   font-family: var(--font-ui);
   font-size: var(--fs-sm);
@@ -31,8 +35,9 @@
   font-size: var(--fs-xs);
 }
 
-.local-ai a.settings-pane__btn {
+.local-ai .settings-pane__btn {
   text-decoration: none;
+  white-space: nowrap;
 }
 
 .local-ai__block {
@@ -65,6 +70,7 @@
 
 .local-ai__model {
   display: grid;
+  min-width: 0;
   gap: 10px;
   padding: 12px 0;
   border-top: 1px solid var(--divider);
@@ -76,6 +82,7 @@
 
 .local-ai__line {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   min-width: 0;
@@ -83,7 +90,7 @@
 
 .local-ai__name {
   display: grid;
-  flex: 1;
+  flex: 1 1 160px;
   min-width: 0;
 }
 
@@ -119,6 +126,7 @@
 
 .local-ai__length {
   display: flex;
+  min-width: 0;
   flex-wrap: wrap;
   align-items: center;
   gap: 10px;
@@ -138,6 +146,10 @@
   color: var(--text-0);
   font: inherit;
   font-size: var(--fs-xs);
+}
+
+.local-ai__length select {
+  max-width: 100%;
 }
 
 .local-ai__speed {

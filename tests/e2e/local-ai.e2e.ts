@@ -165,3 +165,14 @@ test('Local AI in Taff: a stopped Ollama is opened from the message that failed'
   await page.locator('.taff-trouble button').click();
   await expect(screen.getByText('Cet ordinateur')).toBeVisible();
 });
+
+test('Local AI: in the smallest window, the end of the screen is reached by scrolling', async ({ app, browser, screen }) => {
+  const page = await openLocalAi(app, browser, screen, MODELS);
+  await page.setViewportSize({ width: 1100, height: 720 });
+  await page.mouse.move(580, 400);
+  await page.mouse.wheel(0, 3000);
+  await page.waitForTimeout(400);
+  const { y, height } = await page.locator('.local-ai__add a').boundingBox();
+  expect(y + height).toBeLessThan(720);
+  await shots(page, 'small');
+});
