@@ -13,14 +13,13 @@ use crate::spaces;
 
 /// Tools of a Taff space, besides the connected applications. Any other tool, now or later, stays in
 /// Claake Code: databases, agent teams and Party are for developers, and `skill` opens files for the
-/// agent without the limits below.
-const TOOLS: [&str; 22] = [
+/// agent without the limits below. `grep` does not read Office files: it says that a name is nowhere.
+const TOOLS: [&str; 21] = [
     "bash",
     "bash_input",
     "python",
     "read",
     "glob",
-    "grep",
     "edit_file",
     "write_file",
     "read_document",
@@ -209,6 +208,7 @@ mod tests {
             "agent",
             "party_post",
             "skill",
+            "grep",
             "a_tool_of_tomorrow",
         ] {
             assert!(!policy.allows_tool(name), "{name}");
