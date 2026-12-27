@@ -9,7 +9,7 @@ const FORMAT: u32 = 1;
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Suggestion {
-    /// Its name in Ollama.
+    /// Its name on Hugging Face, for the engine of Claake.
     pub name: String,
     pub label: String,
     pub download_bytes: u64,

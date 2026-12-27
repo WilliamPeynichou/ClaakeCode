@@ -521,7 +521,7 @@ pub(super) fn declare_to_rlm(store: &AppStore, agent_dir: &Path) -> std::result:
     Ok(!models.is_empty())
 }
 
-/// The name of a model for RLM: Ollama has a variant of its own for Claake.
+/// The name of a model for RLM: its engine knows it under a second name, with the setting of Claake.
 pub(super) fn wire_name(provider: &str, name: &str) -> String {
     EngineId::of(provider).and_then(engine).map_or_else(|| name.to_string(), |engine| engine.wire_name(name))
 }
