@@ -1,13 +1,13 @@
-//! Settings › Local AI: Ollama, this computer, and the models chosen for Claake.
+//! Settings › Local AI: this computer, the two engines, and the models chosen for Claake.
 //!
-//! Ollama holds the models. Claake only keeps the list of those it uses, to know them when Ollama
-//! is stopped.
+//! The engines hold the models. Claake only keeps the list of those it uses, to know them when an
+//! engine is stopped.
 
-use std::path::PathBuf;
+use std::{path::PathBuf, sync::OnceLock};
 
-use claakecode_ollama::{
-    default_context, Download, LocalModel, Machine, Measure, OllamaProvider, Server, ServerError, Suggestion, UsedModel,
-    CONTEXTS, MIN_CONTEXT, PROVIDER_ID,
+use claakecode_local::{
+    default_context, Builtin, Download, Engine, EngineError, EngineId, LocalModel, LocalProvider, Machine, Measure, Ollama,
+    Suggestion, UsedModel, CONTEXTS, MIN_CONTEXT,
 };
 
 use crate::{i18n::tr, *};
@@ -23,12 +23,15 @@ const PROGRESS_EVENT: &str = "local-ai-progress";
 /// a margin of 24 000: with a shorter conversation it would spend its time compacting.
 const RLM_MIN_CONTEXT: u32 = 131_072;
 
+/// The engine that ships with Claake; `None` in a build made without it.
+static BUILTIN: OnceLock<Option<Arc<Builtin>>> = OnceLock::new();
 /// One download at a time.
 static DOWNLOAD: StdMutex<Option<Downloading>> = StdMutex::new(None);
 /// One change of the list at a time.
 static LIST: StdMutex<()> = StdMutex::new(());
 
 struct Downloading {
+    engine: EngineId,
     name: String,
     progress: Download,
     stop: Arc<Notify>,
@@ -37,6 +40,7 @@ struct Downloading {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct DownloadRow {
+    engine: EngineId,
     name: String,
     #[serde(flatten)]
     progress: Download,
@@ -45,19 +49,29 @@ struct DownloadRow {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct LocalAi {
-    ollama: Ollama,
-    version: Option<String>,
     machine: Machine,
     /// Memory a model can take at full speed, then at all.
     room: u64,
     most: u64,
-    models: Vec<ModelRow>,
+    local: EngineRow,
+    ollama: EngineRow,
     download: Option<DownloadRow>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct EngineRow {
+    state: EngineState,
+    /// Only Ollama says it: the other one is that of Claake.
+    version: Option<String>,
+    models: Vec<ModelRow>,
+    /// Names of the models whose download can go on.
+    unfinished: Vec<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
-enum Ollama {
+enum EngineState {
     Missing,
     Stopped,
     Running,
@@ -83,23 +97,60 @@ struct ContextChoice {
     memory_bytes: u64,
 }
 
-/// `CLAAKECODE_OLLAMA_URL` lets the tests play Ollama.
-fn address() -> String {
-    std::env::var("CLAAKECODE_OLLAMA_URL").unwrap_or_else(|_| claakecode_ollama::ADDRESS.into())
+/// Once the folder of the resources is known. `CLAAKECODE_ENGINE` lets the tests choose the program.
+pub(super) fn install(state: &DesktopState, resources: Option<&Path>) {
+    let program = if cfg!(windows) { "llama-server.exe" } else { "llama-server" };
+    let program = std::env::var_os("CLAAKECODE_ENGINE")
+        .map(PathBuf::from)
+        .or_else(|| Some(resources?.join("engine").join(std::env::consts::ARCH).join(program)))
+        .filter(|program| program.is_file());
+    let builtin = program.and_then(|program| Builtin::new(program, AppStore::default_data_dir().ok()?.join("local-ai")).ok());
+    let _ = BUILTIN.set(builtin.map(Arc::new));
+    let _ = refresh_providers(state);
 }
 
-fn server() -> Server {
-    Server::new(address())
+/// `CLAAKECODE_OLLAMA_URL` lets the tests play Ollama.
+fn ollama() -> Ollama {
+    Ollama::new(std::env::var("CLAAKECODE_OLLAMA_URL").unwrap_or_else(|_| claakecode_local::OLLAMA_ADDRESS.into()))
+}
+
+fn engine(id: EngineId) -> Option<Arc<dyn Engine>> {
+    match id {
+        EngineId::Local => BUILTIN.get().cloned().flatten().map(|engine| engine as Arc<dyn Engine>),
+        EngineId::Ollama => Some(Arc::new(ollama())),
+    }
+}
+
+fn working(id: EngineId) -> std::result::Result<Arc<dyn Engine>, String> {
+    engine(id).ok_or_else(|| say(EngineError::NoStart))
 }
 
 pub(super) fn used_models(store: &AppStore) -> Vec<UsedModel> {
     store.load_json_setting(MODELS_KEY).ok().flatten().unwrap_or_default()
 }
 
-/// The provider of the chat, or `None` without any model.
-pub(super) fn provider(store: &AppStore) -> Option<Arc<dyn Provider>> {
-    let models = used_models(store);
-    (!models.is_empty()).then(|| Arc::new(OllamaProvider::new(&address(), models)) as Arc<dyn Provider>)
+fn used_with(store: &AppStore, id: EngineId) -> Vec<UsedModel> {
+    used_models(store).into_iter().filter(|used| used.engine == id).collect()
+}
+
+/// The provider of the chat for the models of an engine, or `None` without any.
+fn provider(store: &AppStore, id: EngineId) -> Option<Arc<dyn Provider>> {
+    let models = used_with(store, id);
+    if models.is_empty() {
+        return None;
+    }
+    Some(Arc::new(LocalProvider::new(engine(id)?, models)))
+}
+
+fn refresh_providers(state: &DesktopState) -> std::result::Result<(), String> {
+    let mut providers = state.providers.lock().map_err(error_to_string)?;
+    for id in EngineId::ALL {
+        match provider(&state.store, id) {
+            Some(provider) => providers.insert(id.as_str().into(), provider),
+            None => providers.remove(id.as_str()),
+        };
+    }
+    Ok(())
 }
 
 fn change(app: &AppHandle, state: &DesktopState, edit: impl FnOnce(&mut Vec<UsedModel>)) -> std::result::Result<(), String> {
@@ -111,34 +162,38 @@ fn change(app: &AppHandle, state: &DesktopState, edit: impl FnOnce(&mut Vec<Used
         return Ok(());
     }
     state.store.save_json_setting(MODELS_KEY, &models).map_err(error_to_string)?;
-    let mut providers = state.providers.lock().map_err(error_to_string)?;
-    match provider(&state.store) {
-        Some(provider) => providers.insert(PROVIDER_ID.into(), provider),
-        None => providers.remove(PROVIDER_ID),
-    };
-    drop(providers);
+    refresh_providers(state)?;
     let _ = app.emit(CHANGED_EVENT, models);
     Ok(())
 }
 
-pub(super) fn say(error: ServerError) -> String {
+pub(super) fn say(error: EngineError) -> String {
     match error {
-        ServerError::Stopped => tr("Ollama ne répond pas : il faut l'ouvrir, puis réessayer.", "Ollama does not answer: open it, then try again."),
-        ServerError::UnknownModel => tr("Ollama ne connaît pas ce modèle : le nom est à vérifier.", "Ollama does not know this model: check its name."),
-        ServerError::Remote => tr(
+        EngineError::Stopped => tr("Ollama ne répond pas : il faut l'ouvrir, puis réessayer.", "Ollama does not answer: open it, then try again."),
+        EngineError::NoStart if cfg!(target_os = "macos") => tr(
+            "Le moteur de Claake n'a pas pu démarrer. Il demande macOS 13.3 ou plus récent.",
+            "The engine of Claake could not start. It needs macOS 13.3 or later.",
+        ),
+        EngineError::NoStart => tr("Le moteur de Claake n'a pas pu démarrer sur cet ordinateur.", "The engine of Claake could not start on this computer."),
+        EngineError::UnknownModel => tr("Ce modèle est introuvable : le nom est à vérifier.", "This model cannot be found: check its name."),
+        EngineError::Cut => tr(
+            "Le téléchargement n'a pas pu continuer : la connexion à Internet est à vérifier. Il reprendra là où il en était.",
+            "The download could not go on: check the internet connection. It will continue from there.",
+        ),
+        EngineError::Remote => tr(
             "Ce modèle tourne sur les serveurs d'Ollama, pas sur cet ordinateur : Claake ne l'utilise pas.",
             "This model runs on the servers of Ollama, not on this computer: Claake does not use it.",
         ),
-        ServerError::DiskFull => tr("Il n'y a plus assez de place sur le disque.", "There is not enough space left on the disk."),
-        ServerError::TooBig => tr(
+        EngineError::DiskFull => tr("Il n'y a plus assez de place sur le disque.", "There is not enough space left on the disk."),
+        EngineError::TooBig => tr(
             "Ce modèle prend trop de mémoire pour cet ordinateur. Une conversation plus courte ou un modèle plus petit peut suffire.",
             "This model takes too much memory for this computer. A shorter conversation or a smaller model may be enough.",
         ),
-        ServerError::TooSlow => tr(
+        EngineError::TooSlow => tr(
             "Pas de réponse en 5 minutes : ce modèle est trop lent pour cet ordinateur.",
             "No answer within 5 minutes: this model is too slow for this computer.",
         ),
-        ServerError::Refused(message) => return message,
+        EngineError::Refused(message) => return message,
     }
     .to_string()
 }
@@ -167,27 +222,52 @@ fn ollama_program() -> Option<PathBuf> {
 
 #[tauri::command]
 pub(super) async fn local_ai(app: AppHandle, state: State<'_, DesktopState>) -> std::result::Result<LocalAi, String> {
-    let server = server();
-    let (machine, version) = tokio::join!(tokio::task::spawn_blocking(Machine::detect), server.version());
+    let machine = tokio::task::spawn_blocking(Machine::detect);
+    let (machine, local, ollama) = tokio::join!(machine, look_at_builtin(&app, &state), look_at_ollama(&app, &state));
     let machine = machine.map_err(error_to_string)?;
-    let installed = if version.is_some() {
-        let installed = server.installed(&used_models(&state.store)).await.map_err(say)?;
-        // Removed outside Claake.
-        change(&app, &state, |used| used.retain(|used| installed.iter().any(|model| model.name == used.model.name)))?;
-        installed
-    } else {
-        used_models(&state.store).into_iter().map(|used| used.model).collect()
-    };
-    let used = used_models(&state.store);
-    let models = installed.into_iter().map(|model| row(model, &used)).collect();
-    let ollama = match version {
-        Some(_) => Ollama::Running,
-        None if ollama_app().or_else(ollama_program).is_some() => Ollama::Stopped,
-        None => Ollama::Missing,
-    };
     let download = DOWNLOAD.lock().map_err(error_to_string)?;
-    let download = download.as_ref().map(|current| DownloadRow { name: current.name.clone(), progress: current.progress });
-    Ok(LocalAi { ollama, version, room: machine.room(), most: machine.most(), machine, models, download })
+    let download = download.as_ref().map(|current| DownloadRow { engine: current.engine, name: current.name.clone(), progress: current.progress });
+    Ok(LocalAi { room: machine.room(), most: machine.most(), machine, local: local?, ollama: ollama?, download })
+}
+
+async fn look_at_builtin(app: &AppHandle, state: &DesktopState) -> std::result::Result<EngineRow, String> {
+    let Some(engine) = engine(EngineId::Local) else { return Ok(asleep(state, EngineId::Local, EngineState::Missing)) };
+    match engine.installed(&used_models(&state.store)).await {
+        Ok(models) => awake(app, state, &*engine, models, None).await,
+        Err(EngineError::NoStart) => Ok(asleep(state, EngineId::Local, EngineState::Stopped)),
+        Err(error) => Err(say(error)),
+    }
+}
+
+async fn look_at_ollama(app: &AppHandle, state: &DesktopState) -> std::result::Result<EngineRow, String> {
+    let ollama = ollama();
+    match ollama.version().await {
+        Some(version) => {
+            let models = ollama.installed(&used_models(&state.store)).await.map_err(say)?;
+            awake(app, state, &ollama, models, Some(version)).await
+        }
+        None if ollama_app().or_else(ollama_program).is_some() => Ok(asleep(state, EngineId::Ollama, EngineState::Stopped)),
+        None => Ok(asleep(state, EngineId::Ollama, EngineState::Missing)),
+    }
+}
+
+async fn awake(app: &AppHandle, state: &DesktopState, engine: &dyn Engine, models: Vec<LocalModel>, version: Option<String>) -> std::result::Result<EngineRow, String> {
+    let id = engine.id();
+    // Removed outside Claake.
+    change(app, state, |used| used.retain(|used| used.engine != id || models.iter().any(|model| model.name == used.model.name)))?;
+    let used = used_with(&state.store, id);
+    Ok(EngineRow {
+        state: EngineState::Running,
+        version,
+        models: models.into_iter().map(|model| row(model, &used)).collect(),
+        unfinished: engine.unfinished().await.map_err(say)?,
+    })
+}
+
+/// Only the models that Claake knows.
+fn asleep(state: &DesktopState, id: EngineId, how: EngineState) -> EngineRow {
+    let used = used_with(&state.store, id);
+    EngineRow { state: how, version: None, models: used.iter().map(|one| row(one.model.clone(), &used)).collect(), unfinished: Vec::new() }
 }
 
 fn row(model: LocalModel, used: &[UsedModel]) -> ModelRow {
@@ -212,14 +292,14 @@ pub(super) fn local_ai_models(state: State<'_, DesktopState>) -> Vec<UsedModel> 
 #[tauri::command]
 pub(super) async fn local_ai_suggestions(state: State<'_, DesktopState>) -> std::result::Result<Vec<Suggestion>, String> {
     if let Ok(text) = claakecode_app::model_catalog::download(SUGGESTED_URL).await {
-        if let Ok(list) = claakecode_ollama::parse_suggested(&text) {
+        if let Ok(list) = claakecode_local::parse_suggested(&text) {
             state.store.save_json_setting(SUGGESTED_KEY, &text).map_err(error_to_string)?;
             return Ok(list);
         }
     }
     let kept = state.store.load_json_setting::<String>(SUGGESTED_KEY).ok().flatten();
-    let kept = kept.and_then(|text| claakecode_ollama::parse_suggested(&text).ok());
-    kept.map_or_else(|| claakecode_ollama::parse_suggested(SUGGESTED_HERE), Ok)
+    let kept = kept.and_then(|text| claakecode_local::parse_suggested(&text).ok());
+    kept.map_or_else(|| claakecode_local::parse_suggested(SUGGESTED_HERE), Ok)
 }
 
 /// Starts Ollama, without its window, and waits until it answers.
@@ -250,20 +330,20 @@ pub(super) async fn local_ai_open_ollama() -> std::result::Result<(), String> {
     };
     let quiet = std::process::Stdio::null;
     command.stdin(quiet()).stdout(quiet()).stderr(quiet()).spawn().map_err(error_to_string)?;
-    let server = server();
+    let ollama = ollama();
     let start = std::time::Instant::now();
     while start.elapsed() < Duration::from_secs(60) {
-        if server.version().await.is_some() {
+        if ollama.version().await.is_some() {
             return Ok(());
         }
         tokio::time::sleep(Duration::from_millis(500)).await;
     }
-    Err(say(ServerError::Stopped))
+    Err(say(EngineError::Stopped))
 }
 
 /// Downloads a model when it is not here yet, then uses it in Claake.
 #[tauri::command]
-pub(super) async fn local_ai_add(app: AppHandle, state: State<'_, DesktopState>, name: String) -> std::result::Result<(), String> {
+pub(super) async fn local_ai_add(app: AppHandle, state: State<'_, DesktopState>, engine: EngineId, name: String) -> std::result::Result<(), String> {
     /// Frees the place of the download and says so, whatever its end.
     struct Place(AppHandle);
     impl Drop for Place {
@@ -275,22 +355,22 @@ pub(super) async fn local_ai_add(app: AppHandle, state: State<'_, DesktopState>,
         }
     }
 
-    let name = name.trim().to_string();
-    let server = server();
-    let model = match server.model(&name).await {
+    let (id, name) = (engine, name.trim().to_string());
+    let engine = working(id)?;
+    let model = match engine.model(&name).await {
         Ok(model) => model,
-        Err(ServerError::UnknownModel) => {
+        Err(EngineError::UnknownModel) => {
             let stop = Arc::new(Notify::new());
             let place = {
                 let mut current = DOWNLOAD.lock().map_err(error_to_string)?;
                 if current.is_some() {
                     return Err(tr("Un téléchargement est déjà en cours.", "A download is already running.").into());
                 }
-                *current = Some(Downloading { name: name.clone(), progress: Download::default(), stop: stop.clone() });
+                *current = Some(Downloading { engine: id, name: name.clone(), progress: Download::default(), stop: stop.clone() });
                 Place(app.clone())
             };
             let mut told: Option<std::time::Instant> = None;
-            let pull = server.pull(&name, |progress| {
+            let mut tell = |progress| {
                 if let Ok(mut current) = DOWNLOAD.lock() {
                     if let Some(current) = current.as_mut() {
                         current.progress = progress;
@@ -299,19 +379,22 @@ pub(super) async fn local_ai_add(app: AppHandle, state: State<'_, DesktopState>,
                 // Ollama says it many times per second.
                 if told.is_none_or(|told| told.elapsed() > Duration::from_millis(250)) {
                     told = Some(std::time::Instant::now());
-                    let _ = app.emit(PROGRESS_EVENT, DownloadRow { name: name.clone(), progress });
+                    let _ = app.emit(PROGRESS_EVENT, DownloadRow { engine: id, name: name.clone(), progress });
                 }
-            });
+            };
             tokio::select! {
-                result = pull => result.map_err(say)?,
+                result = engine.pull(&name, &mut tell) => result.map_err(say)?,
                 () = stop.notified() => return Ok(()),
             }
+            let model = engine.model(&name).await.map_err(say)?;
+            // The row stays until the model is ready: the engine of Claake then loads it once.
+            let used = use_model(&app, &state, &*engine, model, None).await;
             drop(place);
-            server.model(&name).await.map_err(say)?
+            return used;
         }
         Err(error) => return Err(say(error)),
     };
-    use_model(&app, &state, model, None).await
+    use_model(&app, &state, &*engine, model, None).await
 }
 
 #[tauri::command]
@@ -325,28 +408,33 @@ pub(super) fn local_ai_stop_download() {
 
 /// Uses an installed model in Claake, or changes the length of its conversations.
 #[tauri::command]
-pub(super) async fn local_ai_use(app: AppHandle, state: State<'_, DesktopState>, name: String, context: Option<u32>) -> std::result::Result<(), String> {
-    let model = server().model(&name).await.map_err(say)?;
-    use_model(&app, &state, model, context).await
+pub(super) async fn local_ai_use(app: AppHandle, state: State<'_, DesktopState>, engine: EngineId, name: String, context: Option<u32>) -> std::result::Result<(), String> {
+    let engine = working(engine)?;
+    let model = engine.model(&name).await.map_err(say)?;
+    use_model(&app, &state, &*engine, model, context).await
 }
 
-async fn use_model(app: &AppHandle, state: &DesktopState, model: LocalModel, context: Option<u32>) -> std::result::Result<(), String> {
-    if !model.fits_claake() {
-        return Err(if model.supports_tools {
-            tr("Ce modèle est installé, mais il ne retient pas une conversation assez longue pour Claake.", "This model is installed, but it cannot hold a conversation long enough for Claake.")
-        } else {
-            tr("Ce modèle est installé, mais il ne sait pas se servir des outils de Claake.", "This model is installed, but it cannot use the tools of Claake.")
-        }
-        .into());
-    }
+async fn use_model(app: &AppHandle, state: &DesktopState, engine: &dyn Engine, model: LocalModel, context: Option<u32>) -> std::result::Result<(), String> {
+    refuse_unfit(&model)?;
+    let id = engine.id();
     let machine = tokio::task::spawn_blocking(Machine::detect).await.map_err(error_to_string)?;
     let context_window = context.unwrap_or_else(|| default_context(&model, machine.room())).clamp(MIN_CONTEXT, model.max_context);
-    server().prepare(&model.name, context_window).await.map_err(say)?;
+    // Ollama refuses by itself. The engine of Claake would take the memory of the other applications.
+    if id == EngineId::Local && model.memory_bytes(context_window) > machine.most() {
+        return Err(say(EngineError::TooBig));
+    }
+    let model = engine.prepare(model, context_window).await.map_err(say)?;
+    if let Err(unfit) = refuse_unfit(&model) {
+        engine.forget(&model.name).await.map_err(say)?;
+        return Err(unfit);
+    }
     change(app, state, |used| {
-        let measure = used.iter().find(|used| used.model.name == model.name && used.context_window == context_window).and_then(|used| used.measure.clone());
-        let new = UsedModel { model, context_window, measure };
-        match used.iter_mut().find(|used| used.model.name == new.model.name) {
-            Some(old) => *old = new,
+        let same = |used: &UsedModel| used.engine == id && used.model.name == model.name;
+        let measure = used.iter().find(|used| same(used) && used.context_window == context_window).and_then(|used| used.measure.clone());
+        let place = used.iter().position(same);
+        let new = UsedModel { engine: id, model, context_window, measure };
+        match place {
+            Some(place) => used[place] = new,
             None => used.push(new),
         }
     })?;
@@ -355,47 +443,63 @@ async fn use_model(app: &AppHandle, state: &DesktopState, model: LocalModel, con
     Ok(())
 }
 
+fn refuse_unfit(model: &LocalModel) -> std::result::Result<(), String> {
+    if model.fits_claake() {
+        return Ok(());
+    }
+    Err(if model.supports_tools {
+        tr("Ce modèle est installé, mais il ne retient pas une conversation assez longue pour Claake.", "This model is installed, but it cannot hold a conversation long enough for Claake.")
+    } else {
+        tr("Ce modèle est installé, mais il ne sait pas se servir des outils de Claake.", "This model is installed, but it cannot use the tools of Claake.")
+    }
+    .into())
+}
+
+fn drop_model(app: &AppHandle, state: &DesktopState, id: EngineId, name: &str) -> std::result::Result<(), String> {
+    change(app, state, |used| used.retain(|used| used.engine != id || used.model.name != name))
+}
+
 /// The model stays on the computer.
 #[tauri::command]
-pub(super) async fn local_ai_stop_using(app: AppHandle, state: State<'_, DesktopState>, name: String) -> std::result::Result<(), String> {
-    change(&app, &state, |used| used.retain(|used| used.model.name != name))?;
-    match server().forget(&name).await {
-        // The variant takes no room; it goes away with the model.
-        Ok(()) | Err(ServerError::Stopped) => Ok(()),
+pub(super) async fn local_ai_stop_using(app: AppHandle, state: State<'_, DesktopState>, engine: EngineId, name: String) -> std::result::Result<(), String> {
+    drop_model(&app, &state, engine, &name)?;
+    match working(engine)?.forget(&name).await {
+        // The variant of Ollama takes no room; it goes away with the model.
+        Ok(()) | Err(EngineError::Stopped | EngineError::NoStart) => Ok(()),
         Err(error) => Err(say(error)),
     }
 }
 
-/// Removes the model from the computer.
+/// Removes the model from the computer, or what was downloaded of it.
 #[tauri::command]
-pub(super) async fn local_ai_delete(app: AppHandle, state: State<'_, DesktopState>, name: String) -> std::result::Result<(), String> {
-    server().remove(&name).await.map_err(say)?;
-    change(&app, &state, |used| used.retain(|used| used.model.name != name))
+pub(super) async fn local_ai_delete(app: AppHandle, state: State<'_, DesktopState>, engine: EngineId, name: String) -> std::result::Result<(), String> {
+    working(engine)?.remove(&name).await.map_err(say)?;
+    drop_model(&app, &state, engine, &name)
 }
 
 /// Asks the model two short questions, to know its speed and whether it uses tools.
 #[tauri::command]
-pub(super) async fn local_ai_measure(app: AppHandle, state: State<'_, DesktopState>, name: String) -> std::result::Result<(), String> {
-    let used = used_models(&state.store).into_iter().find(|used| used.model.name == name);
-    let used = used.ok_or_else(|| say(ServerError::UnknownModel))?;
-    let server = server();
-    server.wake(&used).await.map_err(say)?;
-    let measure = server.measure(&used.model).await.map_err(say)?;
+pub(super) async fn local_ai_measure(app: AppHandle, state: State<'_, DesktopState>, engine: EngineId, name: String) -> std::result::Result<(), String> {
+    let id = engine;
+    let used = used_with(&state.store, id).into_iter().find(|used| used.model.name == name);
+    let used = used.ok_or_else(|| say(EngineError::UnknownModel))?;
+    let engine = working(id)?;
+    engine.wake(&used).await.map_err(say)?;
+    let measure = engine.measure(&used.model).await.map_err(say)?;
     change(&app, &state, |models| {
-        if let Some(model) = models.iter_mut().find(|model| model.model.name == name && model.context_window == used.context_window) {
+        let same = |model: &&mut UsedModel| model.engine == id && model.model.name == name && model.context_window == used.context_window;
+        if let Some(model) = models.iter_mut().find(same) {
             model.measure = Some(measure);
         }
     })
 }
 
-/// Before each message of an RLM chat: the engine calls Ollama by itself, and cannot say in the
+/// Before each message of an RLM chat: RLM calls the engine by itself, and cannot say in the
 /// language of the user what is missing. Does nothing for the other models. `words` writes a
-/// refusal of Ollama: with `say`, or as it is for the chat, which shows its own way out.
-pub(super) async fn ready_for_rlm(store: &AppStore, provider: &str, name: &str, words: fn(ServerError) -> String) -> std::result::Result<(), String> {
-    if provider != PROVIDER_ID {
-        return Ok(());
-    }
-    let used = used_models(store).into_iter().find(|used| used.model.name == name);
+/// refusal of the engine: with `say`, or as it is for the chat, which shows its own way out.
+pub(super) async fn ready_for_rlm(store: &AppStore, provider: &str, name: &str, words: fn(EngineError) -> String) -> std::result::Result<(), String> {
+    let Some(id) = EngineId::of(provider) else { return Ok(()) };
+    let used = used_with(store, id).into_iter().find(|used| used.model.name == name);
     let used = used.ok_or_else(|| tr("Ce modèle n'est plus dans Claake : il se rajoute dans Réglages › IA locale.", "This model is no longer in Claake: add it in Settings › Local AI."))?;
     if used.context_window < RLM_MIN_CONTEXT {
         return Err(tr(
@@ -404,14 +508,20 @@ pub(super) async fn ready_for_rlm(store: &AppStore, provider: &str, name: &str, 
         )
         .into());
     }
-    server().wake(&used).await.map_err(words)
+    engine(id).ok_or(EngineError::NoStart).map_err(words)?.wake(&used).await.map_err(words)
 }
 
-/// Gives the models of this computer to the RLM engine. Returns whether there is one.
+/// Gives the models of this computer to RLM. Returns whether there is one.
 pub(super) fn declare_to_rlm(store: &AppStore, agent_dir: &Path) -> std::result::Result<bool, String> {
+    let engines = EngineId::ALL.into_iter().filter_map(engine).collect::<Vec<_>>();
     let models = used_models(store);
-    claakecode_app::prime::declare_local_models(agent_dir, &address(), &models).map_err(error_to_string)?;
+    claakecode_app::prime::declare_local_models(agent_dir, &engines, &models).map_err(error_to_string)?;
     Ok(!models.is_empty())
+}
+
+/// The name of a model for RLM: Ollama has a variant of its own for Claake.
+pub(super) fn wire_name(provider: &str, name: &str) -> String {
+    EngineId::of(provider).and_then(engine).map_or_else(|| name.to_string(), |engine| engine.wire_name(name))
 }
 
 /// The same models for the phone, in the shape of the catalog.
@@ -420,7 +530,7 @@ pub(super) fn phone_entries(store: &AppStore) -> Vec<Value> {
         .into_iter()
         .map(|used| {
             let thinking: &[&str] = if used.model.supports_thinking { &["off", "low", "medium", "high"] } else { &["off"] };
-            json!({ "provider": PROVIDER_ID, "id": used.model.name, "label": used.model.name, "thinking": thinking, "defaultThinking": "off" })
+            json!({ "provider": used.engine.as_str(), "id": used.model.name, "label": used.model.label, "thinking": thinking, "defaultThinking": "off" })
         })
         .collect()
 }
@@ -431,14 +541,15 @@ mod tests {
 
     fn model(name: &str, max_context: u32, supports_tools: bool) -> LocalModel {
         LocalModel {
-            name: name.into(), size_bytes: 6_000_000_000, parameters: None, max_context, token_bytes: 100_000,
+            name: name.into(), label: name.into(), size_bytes: 6_000_000_000, parameters: None, max_context,
+            base_bytes: 6_600_000_000, token_bytes: 100_000,
             supports_tools, supports_images: false, supports_thinking: true,
         }
     }
 
     fn store_with(context_window: u32) -> AppStore {
         let store = AppStore::in_memory().unwrap();
-        let used = UsedModel { model: model("m:8b", 262_144, true), context_window, measure: None };
+        let used = UsedModel { engine: EngineId::Ollama, model: model("m:8b", 262_144, true), context_window, measure: None };
         store.save_json_setting(MODELS_KEY, &[used]).unwrap();
         store
     }
@@ -456,8 +567,9 @@ mod tests {
 
     #[test]
     fn the_provider_exists_only_with_a_model() {
-        assert!(provider(&AppStore::in_memory().unwrap()).is_none());
-        let provider = provider(&store_with(32_768)).unwrap();
+        assert!(provider(&AppStore::in_memory().unwrap(), EngineId::Ollama).is_none());
+        assert!(provider(&store_with(32_768), EngineId::Local).is_none());
+        let provider = provider(&store_with(32_768), EngineId::Ollama).unwrap();
         assert_eq!(provider.capabilities(&ModelRef::new("ollama", "m:8b")).unwrap().context_window, 32_768);
         assert!(provider.capabilities(&ModelRef::new("anthropic", "m:8b")).is_none());
     }
@@ -465,9 +577,9 @@ mod tests {
     #[tokio::test]
     async fn the_rlm_chat_says_what_is_missing_before_it_starts() {
         assert_eq!(ready_for_rlm(&store_with(32_768), "anthropic", "claude", say).await, Ok(()), "the other models are not concerned");
-        let short = ready_for_rlm(&store_with(65_536), PROVIDER_ID, "m:8b", say).await.unwrap_err();
+        let short = ready_for_rlm(&store_with(65_536), "ollama", "m:8b", say).await.unwrap_err();
         assert!(short.contains("128"), "{short}");
-        let gone = ready_for_rlm(&store_with(131_072), PROVIDER_ID, "other:1b", say).await.unwrap_err();
+        let gone = ready_for_rlm(&store_with(131_072), "ollama", "other:1b", say).await.unwrap_err();
         assert!(gone.contains("Claake"), "{gone}");
     }
 

@@ -9,7 +9,7 @@ members = [
     "crates/claakecode-openai",
     "crates/claakecode-xai",
     "crates/claakecode-openrouter",
-    "crates/claakecode-ollama",
+    "crates/claakecode-local",
     "crates/claakecode-app",
     "crates/claakecode-factory",
     "crates/claakecode-party",
@@ -35,7 +35,7 @@ claakecode-mistral = { path = "crates/claakecode-mistral" }
 claakecode-openai = { path = "crates/claakecode-openai" }
 claakecode-xai = { path = "crates/claakecode-xai" }
 claakecode-openrouter = { path = "crates/claakecode-openrouter" }
-claakecode-ollama = { path = "crates/claakecode-ollama" }
+claakecode-local = { path = "crates/claakecode-local" }
 claakecode-app = { path = "crates/claakecode-app" }
 
 tokio = { version = "1.40", features = ["full"] }

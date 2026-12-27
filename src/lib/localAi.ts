@@ -1,4 +1,8 @@
-/** Models that run on this computer, through Ollama (Settings › Local AI). */
+/** Models that run on this computer (Settings › Local AI): with the engine of Claake, or with Ollama. */
+
+export type LocalEngine = "local" | "ollama";
+
+export const isLocalEngine = (provider: string): provider is LocalEngine => provider === "local" || provider === "ollama";
 
 export type LocalAiMeasure = {
   readPerSecond: number;
@@ -11,6 +15,7 @@ export type LocalAiMeasure = {
 
 export type LocalAiModel = {
   name: string;
+  label: string;
   sizeBytes: number;
   parameters?: string | null;
   supportsTools: boolean;
@@ -27,6 +32,18 @@ export type LocalAiRow = LocalAiModel & {
   contexts: { tokens: number; memoryBytes: number }[];
 };
 
+/** A model chosen for Claake. */
+export type LocalAiUsed = LocalAiModel & { engine: LocalEngine };
+
+export type LocalAiEngine = {
+  state: "missing" | "stopped" | "running";
+  /** Only for Ollama. */
+  version?: string | null;
+  models: LocalAiRow[];
+  /** Names of the models whose download can go on. */
+  unfinished: string[];
+};
+
 export type LocalAiUse = "questions" | "documents" | "code";
 
 export type LocalAiSuggestion = {
@@ -37,11 +54,11 @@ export type LocalAiSuggestion = {
   uses: LocalAiUse[];
 };
 
-export type LocalAiDownload = { name: string; received: number; total: number };
+export type LocalAiDownload = { engine: LocalEngine; name: string; received: number; total: number };
 
 export type LocalAiState = {
-  ollama: "missing" | "stopped" | "running";
-  version?: string | null;
+  local: LocalAiEngine;
+  ollama: LocalAiEngine;
   machine: {
     chip: string;
     memoryBytes: number;
@@ -51,7 +68,6 @@ export type LocalAiState = {
   /** Memory a model can take at full speed, then at all. */
   room: number;
   most: number;
-  models: LocalAiRow[];
   download?: LocalAiDownload | null;
 };
 
@@ -70,13 +86,14 @@ export function firstAnswer(measure: LocalAiMeasure, use: keyof typeof FIRST_REA
   return { seconds, pace: seconds <= 20 && measure.writePerSecond >= 15 ? "good" : "slow" };
 }
 
-/** The end of an error of Ollama, in the words of the backend (`ServerError`). */
-export function localTroubleOf(message: string): "stopped" | "memory" | "model" | "repeats" | null {
+/** What an error of an engine means. Its words are those of the backend (`EngineError`). */
+export function localTroubleOf(message: string): "stopped" | "engine" | "memory" | "model" | "repeats" | null {
   if (message.includes("Ollama is not running")) return "stopped";
+  if (message.includes("the local engine does not start") || message.includes("this model does not start here")) return "engine";
   if (message.includes("not enough memory for this model")) return "memory";
   if (message.includes("this model repeats the same words without end")) return "repeats";
   // The second one: no model of this computer is left in Claake.
-  if (message.includes("this model does not exist") || message.includes("provider `ollama` is not configured")) return "model";
+  if (message.includes("this model does not exist") || /provider `(local|ollama)` is not configured/.test(message)) return "model";
   return null;
 }
 

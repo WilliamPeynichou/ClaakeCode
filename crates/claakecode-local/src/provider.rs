@@ -1,5 +1,7 @@
 //! The chat with a model of this computer. Same format as OpenRouter, without account nor cost.
 
+use std::sync::Arc;
+
 use async_trait::async_trait;
 use claakecode_core::{
     AppError, EffortMode, ModelCapabilities, ModelRef, Provider, ProviderRequest, ProviderStream, Result, StreamEvent,
@@ -8,34 +10,31 @@ use claakecode_core::{
 use claakecode_openrouter::{map_stream, plain_chat_request, read_http_error, rough_token_estimate};
 use futures::StreamExt;
 
-use crate::{
-    server::{local_client, prepared_name, Server, ServerError, UsedModel},
-    PROVIDER_ID,
-};
+use crate::engine::{local_client, Engine, EngineError, UsedModel};
 
 /// The end of an answer that is watched, in bytes.
 const WATCHED: usize = 4_000;
 
-pub struct OllamaProvider {
-    address: String,
+pub struct LocalProvider {
+    engine: Arc<dyn Engine>,
     http: reqwest::Client,
-    server: Server,
     models: Vec<UsedModel>,
 }
 
-impl OllamaProvider {
-    pub fn new(address: &str, models: Vec<UsedModel>) -> Self {
-        Self { address: address.to_string(), http: local_client(), server: Server::new(address), models }
+impl LocalProvider {
+    /// `models`: those of this engine.
+    pub fn new(engine: Arc<dyn Engine>, models: Vec<UsedModel>) -> Self {
+        Self { engine, http: local_client(), models }
     }
 
     /// Three and a half characters per token: right for code and French, a little high for English.
-    /// Counting too little would let Ollama drop the beginning of the conversation.
+    /// Counting too little would let the engine drop the beginning of the conversation.
     fn count(request: &ProviderRequest) -> u32 {
         (u64::from(rough_token_estimate(request)) * 8 / 7) as u32
     }
 
     fn find(&self, model: &ModelRef) -> Option<&UsedModel> {
-        self.models.iter().find(|used| model.provider == PROVIDER_ID && used.model.name == model.name)
+        self.models.iter().find(|used| model.provider == self.engine.id().as_str() && used.model.name == model.name)
     }
 }
 
@@ -54,6 +53,10 @@ impl End {
 }
 
 impl UsedModel {
+    pub fn reference(&self) -> ModelRef {
+        ModelRef::new(self.engine.as_str(), &self.model.name)
+    }
+
     /// Room kept for one answer.
     pub fn max_output(&self) -> u32 {
         (self.context_window / 4).clamp(2_048, 8_192)
@@ -61,7 +64,7 @@ impl UsedModel {
 
     pub fn capabilities(&self) -> ModelCapabilities {
         ModelCapabilities {
-            model: ModelRef::new(PROVIDER_ID, &self.model.name),
+            model: self.reference(),
             context_window: self.context_window,
             preferred_window: self.context_window / 10 * 9,
             max_output_tokens: self.max_output(),
@@ -75,9 +78,9 @@ impl UsedModel {
 }
 
 #[async_trait]
-impl Provider for OllamaProvider {
+impl Provider for LocalProvider {
     fn name(&self) -> &str {
-        PROVIDER_ID
+        self.engine.id().as_str()
     }
 
     fn capabilities(&self, model: &ModelRef) -> Option<ModelCapabilities> {
@@ -91,7 +94,7 @@ impl Provider for OllamaProvider {
     async fn stream(&self, request: ProviderRequest) -> Result<ProviderStream> {
         let used = self
             .find(&request.model)
-            .ok_or_else(|| AppError::Provider(ServerError::UnknownModel.to_string()))?;
+            .ok_or_else(|| AppError::Provider(EngineError::UnknownModel.to_string()))?;
         // Ollama would answer all the same, without a word about what it left out. The answer takes
         // its room in the same conversation.
         if Self::count(&request) + used.max_output() > used.context_window {
@@ -99,12 +102,13 @@ impl Provider for OllamaProvider {
         }
         let name = used.model.name.clone();
         // An error here is never tried again: the user has something to do.
-        self.server.wake(used).await.map_err(|error| AppError::Provider(error.to_string()))?;
-        let wire_name = prepared_name(&name);
+        self.engine.wake(used).await.map_err(|error| AppError::Provider(error.to_string()))?;
+        let wire_name = self.engine.wire_name(&name);
         // No time limit: a slow computer may need minutes before the first word.
         let response = self
             .http
-            .post(format!("{}/v1/chat/completions", self.address))
+            .post(format!("{}/v1/chat/completions", self.engine.address()))
+            .bearer_auth(self.engine.key())
             .json(&plain_chat_request(&request, &used.capabilities(), &wire_name)?)
             .send()
             .await
@@ -113,7 +117,7 @@ impl Provider for OllamaProvider {
             return Err(read_http_error(response).await);
         }
         let mut end = End::default();
-        let events = map_stream(response.bytes_stream(), name.clone(), PROVIDER_ID).map(move |event| match event? {
+        let events = map_stream(response.bytes_stream(), name.clone(), self.engine.id().as_str()).map(move |event| match event? {
             // The user knows the model by its own name, and it costs nothing.
             StreamEvent::MessageStart { .. } => Ok(StreamEvent::MessageStart { model: name.clone() }),
             StreamEvent::MessageStop { stop_reason, usage } => {

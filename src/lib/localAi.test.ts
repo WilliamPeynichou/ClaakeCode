@@ -15,15 +15,16 @@ test("the wait before the first answer follows the measured speed", () => {
 
 test("the models of this computer join the list only when their provider is there", () => {
   applyLocalModels([
-    { name: "qwen3.5:9b", sizeBytes: 1, supportsTools: true, supportsImages: false, supportsThinking: true, contextWindow: 32_768 },
-    { name: "llama3.2:latest", sizeBytes: 1, supportsTools: true, supportsImages: false, supportsThinking: false, contextWindow: 16_384 },
+    { engine: "local", name: "unsloth/Qwen3.5-9B-GGUF:Q4_K_M", label: "Qwen3.5-9B", sizeBytes: 1, supportsTools: true, supportsImages: false, supportsThinking: true, contextWindow: 32_768 },
+    { engine: "ollama", name: "llama3.2:latest", label: "llama3.2", sizeBytes: 1, supportsTools: true, supportsImages: false, supportsThinking: false, contextWindow: 16_384 },
   ]);
-  const local = availableModelsForProviders(["ollama"]);
+  const local = availableModelsForProviders(["local", "ollama"]);
   assert.deepEqual(local.map((model) => [model.value, model.label, model.thinking.length, model.defaultThinking]), [
-    ["ollama:qwen3.5:9b", "qwen3.5:9b", 4, "off"],
+    ["local:unsloth/Qwen3.5-9B-GGUF:Q4_K_M", "Qwen3.5-9B", 4, "off"],
     ["ollama:llama3.2:latest", "llama3.2", 1, "off"],
   ]);
-  assert.deepEqual(modelRefFromId(local[0].value), { provider: "ollama", name: "qwen3.5:9b" });
+  assert.deepEqual(modelRefFromId(local[0].value), { provider: "local", name: "unsloth/Qwen3.5-9B-GGUF:Q4_K_M" });
+  assert.deepEqual(availableModelsForProviders(["ollama"]).map((model) => model.provider), ["ollama"]);
   assert.deepEqual(availableModelsForProviders([]), []);
   applyLocalModels([]);
   assert.deepEqual(availableModelsForProviders(["ollama"]), []);
@@ -33,6 +34,7 @@ test("a conversation with a model of this computer never moves to an online mode
   const online = availableModelsForProviders(["anthropic"]);
   assert.ok(online.length > 0);
   assert.equal(fallbackModelEntry(online, "ollama:qwen3.5:9b"), undefined);
+  assert.equal(fallbackModelEntry(online, "local:unsloth/Qwen3.5-9B-GGUF:Q4_K_M"), undefined);
   assert.equal(fallbackModelEntry(online, "openai:gone")?.provider, "anthropic");
   const other = { ...online[0], value: "ollama:m:1b", provider: "ollama" as const };
   assert.equal(fallbackModelEntry([...online, other], "ollama:qwen3.5:9b"), other);
@@ -40,6 +42,9 @@ test("a conversation with a model of this computer never moves to an online mode
 
 test("the errors of Ollama are recognised", () => {
   assert.equal(localTroubleOf("provider error: Ollama is not running"), "stopped");
+  assert.equal(localTroubleOf("provider error: the local engine does not start"), "engine");
+  assert.equal(localTroubleOf("provider error: this model does not start here"), "engine");
+  assert.equal(localTroubleOf("provider `local` is not configured or missing credentials"), "model");
   assert.equal(localTroubleOf("provider error: not enough memory for this model"), "memory");
   assert.equal(localTroubleOf("stream error: provider error: this model repeats the same words without end"), "repeats");
   assert.equal(localTroubleOf("provider error: overloaded"), null);

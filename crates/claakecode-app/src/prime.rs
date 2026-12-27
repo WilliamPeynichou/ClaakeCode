@@ -1,8 +1,9 @@
 //! Boundary for Prime Agent daemon v7 (pin f24bcccebcfc).
 //! No Prime crates are linked; wire identifiers deliberately retain upstream names.
 use anyhow::{bail, Context, Result};
+use claakecode_local::{Engine, EngineId, UsedModel};
 use serde_json::{json, Value};
-use std::time::Duration;
+use std::{sync::Arc, time::Duration};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 
 pub const PROTOCOL_VERSION: u32 = 7;
@@ -667,35 +668,39 @@ pub fn declare_model(agent_dir: &std::path::Path, model: &ModelDeclaration) -> R
     })
 }
 
-/// The models of this computer. Prime talks to Ollama directly, at `address`; it takes this file as
-/// it is, so a running daemon needs no restart. The whole list is replaced, to follow the changes
-/// made in the settings.
-pub fn declare_local_models(agent_dir: &std::path::Path, address: &str, models: &[claakecode_ollama::UsedModel]) -> Result<()> {
-    let list = models.iter().map(|used| {
-        declaration_json(&ModelDeclaration {
-            provider: claakecode_ollama::PROVIDER_ID.into(),
-            id: claakecode_ollama::prepared_name(&used.model.name),
-            name: used.model.name.clone(),
-            reasoning: used.model.supports_thinking,
-            max_effort: "high".into(),
-            images: used.model.supports_images,
-            context_window: u64::from(used.context_window),
-            max_tokens: u64::from(used.max_output()),
-        })
-    });
-    let provider = json!({
-        "baseUrl": format!("{address}/v1"),
-        "api": "openai-completions",
-        // Prime wants a key for every provider; Ollama ignores it.
-        "apiKey": "local",
-        "compat": { "supportsStore": false, "supportsDeveloperRole": false, "maxTokensField": "max_tokens" },
-        "models": list.collect::<Vec<_>>(),
-    });
+/// The models of this computer. Prime talks to each engine directly; it takes this file as it is, so
+/// a running daemon needs no restart. The whole list is replaced, to follow the changes made in the
+/// settings.
+pub fn declare_local_models(agent_dir: &std::path::Path, engines: &[Arc<dyn Engine>], models: &[UsedModel]) -> Result<()> {
+    let provider = |engine: &Arc<dyn Engine>| {
+        let models = models.iter().filter(|used| used.engine == engine.id()).map(|used| {
+            declaration_json(&ModelDeclaration {
+                provider: engine.id().as_str().into(),
+                id: engine.wire_name(&used.model.name),
+                name: used.model.label.clone(),
+                reasoning: used.model.supports_thinking,
+                max_effort: "high".into(),
+                images: used.model.supports_images,
+                context_window: u64::from(used.context_window),
+                max_tokens: u64::from(used.max_output()),
+            })
+        });
+        let models = models.collect::<Vec<_>>();
+        (!models.is_empty()).then(|| json!({
+            "baseUrl": format!("{}/v1", engine.address()),
+            "api": "openai-completions",
+            "apiKey": engine.key(),
+            "compat": { "supportsStore": false, "supportsDeveloperRole": false, "maxTokensField": "max_tokens" },
+            "models": models,
+        }))
+    };
     edit_models_file(agent_dir, |providers| {
-        if models.is_empty() {
-            providers.as_object_mut().expect("providers is an object").remove(claakecode_ollama::PROVIDER_ID);
-        } else {
-            providers[claakecode_ollama::PROVIDER_ID] = provider;
+        let providers = providers.as_object_mut().expect("providers is an object");
+        for id in EngineId::ALL {
+            match engines.iter().find(|engine| engine.id() == id).and_then(provider) {
+                Some(provider) => providers.insert(id.as_str().into(), provider),
+                None => providers.remove(id.as_str()),
+            };
         }
     })
 }
@@ -2340,21 +2345,27 @@ mod tests {
         let _ = std::fs::remove_dir_all(dir);
     }
 
+    fn local_model(engine: EngineId, name: &str) -> UsedModel {
+        let model = claakecode_local::LocalModel {
+            name: name.into(), label: "M".into(), size_bytes: 1, parameters: None, max_context: 262_144, base_bytes: 1, token_bytes: 1,
+            supports_tools: true, supports_images: false, supports_thinking: true,
+        };
+        UsedModel { engine, model, context_window: 65_536, measure: None }
+    }
+
     #[test]
     fn models_file_follows_the_local_models_and_keeps_the_others() {
         let dir = std::env::temp_dir().join(format!("cc-prime-local-{}", uuid::Uuid::new_v4()));
         let path = dir.join("models.json");
         let read = || serde_json::from_slice::<Value>(&std::fs::read(&path).unwrap()).unwrap();
-        let mut used = claakecode_ollama::UsedModel {
-            model: claakecode_ollama::LocalModel {
-                name: "qwen3.5:9b".into(), size_bytes: 1, parameters: None, max_context: 262_144, token_bytes: 1,
-                supports_tools: true, supports_images: false, supports_thinking: true,
-            },
-            context_window: 65_536,
-            measure: None,
-        };
+        let builtin = Arc::new(claakecode_local::Builtin::played("http://127.0.0.1:5000", dir.clone()));
+        let engines: [Arc<dyn Engine>; 2] = [builtin.clone(), Arc::new(claakecode_local::Ollama::new("http://127.0.0.1:11434"))];
+        let mut used = local_model(EngineId::Ollama, "qwen3.5:9b");
         declare_model(&dir, &declaration("mistral", "devstral-2", false)).unwrap();
-        declare_local_models(&dir, "http://127.0.0.1:11434", std::slice::from_ref(&used)).unwrap();
+        declare_local_models(&dir, &engines, &[used.clone(), local_model(EngineId::Local, "maker/M-1B-GGUF:Q4_K_M")]).unwrap();
+        let local = &read()["providers"]["local"];
+        assert_eq!((&local["baseUrl"], &local["apiKey"]), (&json!("http://127.0.0.1:5000/v1"), &json!(builtin.key())));
+        assert_eq!((local["models"].as_array().unwrap().len(), &local["models"][0]["id"]), (1, &json!("maker/M-1B-GGUF:Q4_K_M")));
         let ollama = &read()["providers"]["ollama"];
         assert_eq!(ollama["baseUrl"], "http://127.0.0.1:11434/v1");
         let model = &ollama["models"][0];
@@ -2364,9 +2375,10 @@ mod tests {
         assert_eq!(model["thinkingLevelMap"]["xhigh"], "high");
 
         used.context_window = 131_072;
-        declare_local_models(&dir, "http://127.0.0.1:11434", std::slice::from_ref(&used)).unwrap();
+        declare_local_models(&dir, &engines, std::slice::from_ref(&used)).unwrap();
         assert_eq!(read()["providers"]["ollama"]["models"][0]["contextWindow"], 131_072);
-        declare_local_models(&dir, "http://127.0.0.1:11434", &[]).unwrap();
+        assert!(read()["providers"].get("local").is_none());
+        declare_local_models(&dir, &engines, &[]).unwrap();
         assert!(read()["providers"].get("ollama").is_none());
         assert_eq!(read()["providers"]["mistral"]["models"][0]["id"], "devstral-2");
         let _ = std::fs::remove_dir_all(dir);
@@ -2435,14 +2447,16 @@ mod tests {
         tokio::spawn(async move {
             while let Ok((socket, _)) = listener.accept().await {
                 let mut socket = BufReader::new(socket);
-                let (mut length, mut line) = (0, String::new());
+                let (mut length, mut key, mut line) = (0, String::new(), String::new());
                 while socket.read_line(&mut line).await.unwrap_or(0) > 2 {
-                    if let Some(value) = line.to_ascii_lowercase().strip_prefix("content-length:") { length = value.trim().parse().unwrap(); }
+                    let header = line.trim().to_ascii_lowercase();
+                    if let Some(value) = header.strip_prefix("content-length:") { length = value.trim().parse().unwrap(); }
+                    if let Some(value) = header.strip_prefix("authorization: bearer ") { key = value.into(); }
                     line.clear();
                 }
                 let mut body = vec![0; length];
                 tokio::io::AsyncReadExt::read_exact(&mut socket, &mut body).await.unwrap();
-                seen.send(serde_json::from_slice::<Value>(&body).unwrap()).unwrap();
+                seen.send((key, serde_json::from_slice::<Value>(&body).unwrap())).unwrap();
                 tokio::time::sleep(Duration::from_secs(wait)).await;
                 let chunks = [
                     json!({"choices":[{"index":0,"delta":{"role":"assistant","content":"LOCAL-TEXT"}}]}),
@@ -2457,34 +2471,31 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("cc-prime-ollama-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
         let root = std::fs::canonicalize(&dir).unwrap();
-        let used = claakecode_ollama::UsedModel {
-            model: claakecode_ollama::LocalModel {
-                name: "m:1b".into(), size_bytes: 1, parameters: None, max_context: 262_144, token_bytes: 1,
-                supports_tools: true, supports_images: false, supports_thinking: true,
-            },
-            context_window: 65_536,
-            measure: None,
-        };
-        declare_local_models(&root.join("agent"), &address, std::slice::from_ref(&used)).unwrap();
+        const NAME: &str = "maker/M-1B-GGUF:Q4_K_M";
+        let engine = Arc::new(claakecode_local::Builtin::played(&address, root.clone()));
+        let engines: [Arc<dyn Engine>; 1] = [engine.clone()];
+        let used = local_model(EngineId::Local, NAME);
+        declare_local_models(&root.join("agent"), &engines, std::slice::from_ref(&used)).unwrap();
         let sidecar = Sidecar::start(&SidecarConfig {
             binary: binary.into(), data_dir: root.clone(), uv_dir: None, credentials: vec![], compaction: CompactionProfile::Standard,
         }).await.unwrap();
         let sid = create_session(&sidecar.socket, &root, "local", None).await.unwrap();
-        let compacts_at = set_model(&sidecar.socket, &sid, "ollama", "claake/m:1b").await.unwrap();
-        assert_eq!(compacts_at, 40_960, "before the end of the conversation that Ollama opened");
+        let compacts_at = set_model(&sidecar.socket, &sid, "local", NAME).await.unwrap();
+        assert_eq!(compacts_at, 40_960, "before the end of the conversation that the engine opened");
         set_thinking_level(&sidecar.socket, &sid, "off").await.unwrap();
         let mut text = String::new();
         run_prompt(&sidecar.socket, &sid, "hi", Duration::from_secs(wait + 60), |event| {
             if let crate::AgentEvent::TextChunk { delta } = event { text.push_str(&delta); }
         }).await.unwrap();
         assert_eq!(text, "LOCAL-TEXT");
-        let request = requests.recv().await.unwrap();
-        assert_eq!((&request["model"], &request["max_tokens"], &request["reasoning_effort"]), (&json!("claake/m:1b"), &json!(8_192), &json!("none")));
+        let (key, request) = requests.recv().await.unwrap();
+        assert_eq!(key, engine.key());
+        assert_eq!((&request["model"], &request["max_tokens"], &request["reasoning_effort"]), (&json!(NAME), &json!(8_192), &json!("none")));
         assert_eq!(request["tools"][0]["function"]["name"], "ipython");
         // The length of conversation changed in the settings: the running daemon follows.
-        let longer = claakecode_ollama::UsedModel { context_window: 131_072, ..used };
-        declare_local_models(&root.join("agent"), &address, &[longer]).unwrap();
-        assert_eq!(set_model(&sidecar.socket, &sid, "ollama", "claake/m:1b").await.unwrap(), 106_496);
+        let longer = UsedModel { context_window: 131_072, ..used };
+        declare_local_models(&root.join("agent"), &engines, &[longer]).unwrap();
+        assert_eq!(set_model(&sidecar.socket, &sid, "local", NAME).await.unwrap(), 106_496);
         sidecar.stop().await.unwrap();
         let _ = std::fs::remove_dir_all(dir);
     }

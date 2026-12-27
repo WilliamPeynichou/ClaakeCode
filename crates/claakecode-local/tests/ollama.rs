@@ -1,54 +1,14 @@
 //! Claake against a played Ollama.
 
+mod played;
+
 use std::sync::{Arc, Mutex};
 
 use claakecode_core::{ChatMessage, Effort, ModelRef, Provider, ProviderRequest, StreamEvent, ToolDescriptor};
-use claakecode_ollama::{default_context, Download, LocalModel, OllamaProvider, Server, ServerError, UsedModel};
+use claakecode_local::{default_context, Download, Engine, EngineError, EngineId, LocalModel, LocalProvider, Ollama, UsedModel};
 use futures::StreamExt;
-use serde_json::{json, Value};
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
-
-type Seen = Arc<Mutex<Vec<(String, Value)>>>;
-
-/// Answers each request with what `play` returns: a status and a body.
-async fn ollama(play: impl Fn(&str, &Value) -> (u16, String) + Send + Sync + 'static) -> (String, Seen) {
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let address = format!("http://{}", listener.local_addr().unwrap());
-    let (seen, play) = (Seen::default(), Arc::new(play));
-    let log = seen.clone();
-    tokio::spawn(async move {
-        while let Ok((mut socket, _)) = listener.accept().await {
-            let (log, play) = (log.clone(), play.clone());
-            tokio::spawn(async move {
-                let mut data = Vec::new();
-                let (head, body) = loop {
-                    let mut part = [0; 4096];
-                    let read = socket.read(&mut part).await.unwrap_or(0);
-                    if read == 0 {
-                        return;
-                    }
-                    data.extend_from_slice(&part[..read]);
-                    let text = String::from_utf8_lossy(&data).into_owned();
-                    let Some((head, body)) = text.split_once("\r\n\r\n") else { continue };
-                    let length = head
-                        .lines()
-                        .find_map(|line| line.to_ascii_lowercase().strip_prefix("content-length:")?.trim().parse().ok())
-                        .unwrap_or(0);
-                    if body.len() >= length {
-                        break (head.to_string(), body.to_string());
-                    }
-                };
-                let route = head.split(' ').take(2).collect::<Vec<_>>().join(" ");
-                let body = serde_json::from_str(&body).unwrap_or(Value::Null);
-                let (status, answer) = play(&route, &body);
-                log.lock().unwrap().push((route, body));
-                let head = format!("HTTP/1.1 {status} -\r\ncontent-length: {}\r\nconnection: close\r\n\r\n", answer.len());
-                let _ = socket.write_all(format!("{head}{answer}").as_bytes()).await;
-            });
-        }
-    });
-    (address, seen)
-}
+use played::{play, routes};
+use serde_json::json;
 
 fn show(capabilities: &[&str]) -> String {
     json!({
@@ -65,19 +25,20 @@ fn show(capabilities: &[&str]) -> String {
 
 fn used(name: &str) -> UsedModel {
     let model = LocalModel {
-        name: name.into(), size_bytes: 6_000_000_000, parameters: None, max_context: 262_144, token_bytes: 139_264,
+        name: name.into(), label: name.into(), size_bytes: 6_000_000_000, parameters: None, max_context: 262_144,
+        base_bytes: 6_600_000_000, token_bytes: 139_264,
         supports_tools: true, supports_images: false, supports_thinking: true,
     };
-    UsedModel { model, context_window: 32_768, measure: None }
+    UsedModel { engine: EngineId::Ollama, model, context_window: 32_768, measure: None }
 }
 
-fn routes(seen: &Seen) -> Vec<String> {
-    seen.lock().unwrap().iter().map(|(route, _)| route.clone()).collect()
+fn provider(address: &str, models: Vec<UsedModel>) -> LocalProvider {
+    LocalProvider::new(Arc::new(Ollama::new(address)), models)
 }
 
 #[tokio::test]
 async fn only_the_models_of_this_computer_are_listed() {
-    let (address, _) = ollama(|route, body| match route {
+    let (address, _) = play(|route, body| match route {
         "GET /api/tags" => (200, json!({ "models": [
             { "name": "ministral-3:8b", "size": 6_022_236_616_u64 },
             { "name": "claake/ministral-3:8b", "size": 6_022_236_616_u64 },
@@ -92,10 +53,10 @@ async fn only_the_models_of_this_computer_are_listed() {
         _ => (200, show(&["completion", "vision", "tools"])),
     })
     .await;
-    let models = Server::new(&address).installed(&[]).await.unwrap();
+    let models = Ollama::new(&address).installed(&[]).await.unwrap();
     assert_eq!(models.iter().map(|model| (model.name.as_str(), model.fits_claake())).collect::<Vec<_>>(), [("ministral-3:8b", true), ("llama2:latest", false)]);
     // Used in Claake, a model that Ollama cannot describe any more stays in the list.
-    let known = Server::new(&address).installed(&[used("damaged:1b"), used("gone:1b")]).await.unwrap();
+    let known = Ollama::new(&address).installed(&[used("damaged:1b"), used("gone:1b")]).await.unwrap();
     assert_eq!(known.iter().map(|model| model.name.as_str()).collect::<Vec<_>>(), ["ministral-3:8b", "damaged:1b", "llama2:latest"]);
     let ministral = &models[0];
     assert_eq!((ministral.max_context, ministral.token_bytes, ministral.parameters.as_deref()), (262_144, 139_264, Some("8.9B")));
@@ -115,7 +76,7 @@ fn the_conversation_is_as_long_as_the_memory_allows() {
 
 #[tokio::test]
 async fn a_download_adds_its_parts_up_and_reports_a_refusal() {
-    let (address, _) = ollama(|_, body| {
+    let (address, _) = play(|_, body| {
         let lines = match body["model"].as_str().unwrap() {
             "good" => vec![
                 json!({ "status": "pulling manifest" }),
@@ -130,19 +91,19 @@ async fn a_download_adds_its_parts_up_and_reports_a_refusal() {
         (200, lines.iter().map(|line| format!("{line}\n")).collect())
     })
     .await;
-    let server = Server::new(&address);
+    let server = Ollama::new(&address);
     let mut steps = Vec::new();
-    server.pull(" good ", |step| steps.push(step)).await.unwrap();
+    server.pull(" good ", &mut |step| steps.push(step)).await.unwrap();
     assert_eq!(steps.last(), Some(&Download { received: 100, total: 110 }));
-    assert_eq!(server.pull("cut", |_| {}).await, Err(ServerError::Stopped), "an unfinished download is not a success");
-    assert_eq!(server.pull("nope", |_| {}).await, Err(ServerError::UnknownModel));
-    assert_eq!(server.pull("gpt-oss:120b-cloud", |_| {}).await, Err(ServerError::Remote));
+    assert_eq!(server.pull("cut", &mut |_| {}).await, Err(EngineError::Stopped), "an unfinished download is not a success");
+    assert_eq!(server.pull("nope", &mut |_| {}).await, Err(EngineError::UnknownModel));
+    assert_eq!(server.pull("gpt-oss:120b-cloud", &mut |_| {}).await, Err(EngineError::Remote));
 }
 
 #[tokio::test]
 async fn a_message_opens_the_conversation_length_of_claake_and_costs_nothing() {
     let missing = Arc::new(Mutex::new(true));
-    let (address, seen) = ollama(move |route, _| match route {
+    let (address, seen) = play(move |route, _| match route {
         // The variant does not exist the first time.
         "POST /api/generate" if std::mem::take(&mut *missing.lock().unwrap()) => (404, json!({ "error": "model 'claake/x' not found" }).to_string()),
         "POST /v1/chat/completions" => (200, [
@@ -153,7 +114,7 @@ async fn a_message_opens_the_conversation_length_of_claake_and_costs_nothing() {
         _ => (200, "{}".into()),
     })
     .await;
-    let provider = OllamaProvider::new(&address, vec![used("org/m:8b")]);
+    let provider = provider(&address, vec![used("org/m:8b")]);
     let model = ModelRef::new("ollama", "org/m:8b").with_effort(Effort::Max);
     let caps = provider.capabilities(&model).unwrap();
     assert_eq!((caps.context_window, caps.max_output_tokens), (32_768, 8_192));
@@ -175,8 +136,8 @@ async fn a_message_opens_the_conversation_length_of_claake_and_costs_nothing() {
 
 #[tokio::test]
 async fn a_conversation_too_long_for_the_model_is_refused_before_ollama_cuts_it() {
-    let (address, seen) = ollama(|_, _| (200, "{}".into())).await;
-    let provider = OllamaProvider::new(&address, vec![used("m:8b")]);
+    let (address, seen) = play(|_, _| (200, "{}".into())).await;
+    let provider = provider(&address, vec![used("m:8b")]);
     let request = |chars: usize| ProviderRequest::new(ModelRef::new("ollama", "m:8b"), vec![ChatMessage::user_text("a".repeat(chars))]);
     // 8 192 of the 32 768 tokens are for the answer.
     let refused = provider.stream(request(24_576 * 7 / 2 + 100)).await.err().unwrap();
@@ -188,7 +149,7 @@ async fn a_conversation_too_long_for_the_model_is_refused_before_ollama_cuts_it(
 
 #[tokio::test]
 async fn a_model_that_repeats_itself_without_end_is_stopped() {
-    let (address, _) = ollama(|route, body| {
+    let (address, _) = play(|route, body| {
         // An empty table repeats itself too, but it ends.
         let (text, times) = if body["model"] == "claake/lost:1b" { ("\"type_id\":\"\",", 500) } else { ("|   |   |   |\n", 60) };
         let chunk = json!({ "choices": [{ "delta": { "content": text } }] });
@@ -199,7 +160,7 @@ async fn a_model_that_repeats_itself_without_end_is_stopped() {
         }
     })
     .await;
-    let provider = OllamaProvider::new(&address, vec![used("lost:1b"), used("fine:8b")]);
+    let provider = provider(&address, vec![used("lost:1b"), used("fine:8b")]);
     let answer = async |name: &str| {
         let request = ProviderRequest::new(ModelRef::new("ollama", name), vec![ChatMessage::user_text("Salut")]);
         provider.stream(request).await.unwrap().collect::<Vec<_>>().await
@@ -214,15 +175,15 @@ async fn a_model_that_repeats_itself_without_end_is_stopped() {
 #[tokio::test]
 async fn a_stopped_ollama_is_said_and_not_tried_again() {
     let address = "http://127.0.0.1:9";
-    assert_eq!(Server::new(address).version().await, None);
-    let provider = OllamaProvider::new(address, vec![used("m:8b")]);
+    assert_eq!(Ollama::new(address).version().await, None);
+    let provider = provider(address, vec![used("m:8b")]);
     let error = provider.stream(ProviderRequest::new(ModelRef::new("ollama", "m:8b"), vec![])).await.err().unwrap();
     assert_eq!(error.to_string(), "provider error: Ollama is not running");
 }
 
 #[tokio::test]
 async fn the_measure_reports_speed_tools_and_memory() {
-    let (address, seen) = ollama(|route, body| match route {
+    let (address, seen) = play(|route, body| match route {
         "GET /api/ps" => (200, json!({ "models": [{ "name": "claake/m:8b", "size": 8_000, "size_vram": 6_000 }] }).to_string()),
         _ if body["tools"].is_array() => (200, json!({
             "message": { "tool_calls": [{ "function": { "name": "read_file", "arguments": { "path": "notes/plan.txt" } } }] },
@@ -231,7 +192,7 @@ async fn the_measure_reports_speed_tools_and_memory() {
         _ => (200, json!({ "message": { "content": "1 2 3" }, "eval_count": 80, "eval_duration": 4_000_000_000_u64 }).to_string()),
     })
     .await;
-    let measure = Server::new(&address).measure(&used("m:8b").model).await.unwrap();
+    let measure = Ollama::new(&address).measure(&used("m:8b").model).await.unwrap();
     assert_eq!((measure.read_per_second, measure.write_per_second, measure.uses_tools), (300.0, 20.0, true));
     assert_eq!((measure.memory_bytes, measure.on_graphics), (8_000, 0.75));
     assert!(seen.lock().unwrap()[..2].iter().all(|(_, body)| body["model"] == "claake/m:8b" && body["think"] == false));
@@ -239,10 +200,10 @@ async fn the_measure_reports_speed_tools_and_memory() {
 
 #[tokio::test]
 async fn removing_a_model_also_removes_its_variant_even_if_it_is_already_gone() {
-    let (address, seen) = ollama(|_, body| {
+    let (address, seen) = play(|_, body| {
         if body["model"] == "claake/m:8b" { (404, json!({ "error": "model 'claake/m:8b' not found" }).to_string()) } else { (200, String::new()) }
     })
     .await;
-    Server::new(&address).remove("m:8b").await.unwrap();
+    Ollama::new(&address).remove("m:8b").await.unwrap();
     assert_eq!(routes(&seen), ["DELETE /api/delete", "DELETE /api/delete"]);
 }

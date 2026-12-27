@@ -1,10 +1,10 @@
 [package]
-name = "claakecode-ollama"
+name = "claakecode-local"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
-description = "Models that run on this computer, through Ollama"
+description = "Models that run on this computer: the engine of Claake, and Ollama"
 
 [dependencies]
 claakecode-core = { workspace = true }
@@ -18,6 +18,10 @@ serde_json = { workspace = true }
 sysinfo = { version = "0.40", default-features = false, features = ["system", "disk"] }
 thiserror = { workspace = true }
 tokio = { workspace = true }
+uuid = { workspace = true }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Security", "Win32_System_JobObjects", "Win32_System_Threading"] }
 
 [lints]
 workspace = true

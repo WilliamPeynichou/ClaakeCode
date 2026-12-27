@@ -25,8 +25,31 @@
   font-weight: 600;
 }
 
+.local-ai h3 {
+  margin: 8px 0 0;
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+}
+
 .local-ai p {
   margin: 0;
+}
+
+.local-ai__another {
+  justify-self: start;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.local-ai__another,
+.local-ai__quiet a {
+  color: var(--text-2);
+  font: inherit;
+  font-size: var(--fs-xs);
 }
 
 .local-ai small,

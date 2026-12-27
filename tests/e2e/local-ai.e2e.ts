@@ -4,14 +4,13 @@ import { engine } from './engine';
 import { installTauriMock, type SeedLocalAi } from './tauriMock';
 import { openTaff } from './taff/taffMock';
 
-const MODELS: SeedLocalAi = {
-  ollama: 'running',
-  models: [
-    { name: 'ministral-3:8b', gb: 6 },
-    { name: 'llama3.2:latest', gb: 2, context: 65_536 },
-    { name: 'llama2:latest', gb: 3.8, tools: false },
-  ],
-};
+const MODELS = [
+  { name: 'ministral-3:8b', gb: 6 },
+  { name: 'llama3.2:latest', gb: 2, context: 65_536 },
+  { name: 'llama2:latest', gb: 3.8, tools: false },
+];
+const OLLAMA: SeedLocalAi = { ollama: { state: 'running', models: MODELS } };
+const ADVISED = { name: 'unsloth/Qwen3.5-4B-GGUF:Q4_K_M', label: 'Qwen 3.5 4B', downloadBytes: 2.9e9, memoryBytes: 5e9, uses: ['questions', 'documents'] };
 
 const calls = (page: any, cmd: string) =>
   page.evaluate(`JSON.parse(JSON.stringify(window.__mock.calls.filter((c) => c.cmd === '${cmd}').map((c) => c.args)))`);
@@ -39,30 +38,56 @@ async function openLocalAi(app: any, browser: any, screen: any, localAi: SeedLoc
   return page;
 }
 
-test('Local AI: without Ollama, the computer is described and one step is proposed', async ({ app, browser, screen }) => {
-  const page = await openLocalAi(app, browser, screen, { ollama: 'missing' });
-  await expect(screen.getByText('Ollama n\'est pas installé')).toBeVisible();
+test('Local AI: with nothing to install, an advised model is downloaded and used', async ({ app, browser, screen }) => {
+  const tooBig = { ...ADVISED, name: 'unsloth/Big-70B-GGUF:Q4_K_M', label: 'Big 70B', memoryBytes: 60 * 2 ** 30 };
+  const page = await openLocalAi(app, browser, screen, { suggestions: [ADVISED, tooBig] });
   await expect(screen.getByText('16 Go de mémoire', { exact: false })).toBeVisible();
   await expect(screen.getByText('environ 11 Go ici', { exact: false })).toBeVisible();
-  expect(await page.locator('.local-ai__add').count()).toBe(0);
-  await shots(page, 'missing');
+  await expect(screen.getByText('Trop grand pour cet ordinateur')).toBeVisible();
+  await expect(screen.getByText('Claake se sert aussi de ses modèles', { exact: false })).toBeVisible();
+  await shots(page, 'advised');
+  await screen.getByRole('button', 'Télécharger').tap();
+  await expect(screen.getByText('50 % · 3,3 sur 6,6 Go')).toBeVisible();
+  await expect(screen.getByText('Préparation…')).toBeVisible();
+  await expect(screen.getByText('Retirer de Claake')).toBeVisible();
+  expect(await calls(page, 'local_ai_add')).toEqual([{ engine: 'local', name: ADVISED.name }]);
+  await shots(page, 'local');
+});
+
+test('Local AI: a stopped download goes on, or leaves nothing behind', async ({ app, browser, screen }) => {
+  const page = await openLocalAi(app, browser, screen, { suggestions: [{ ...ADVISED, name: 'unsloth/slow-GGUF:Q4_K_M' }] });
+  await screen.getByRole('button', 'Télécharger').tap();
+  await screen.getByRole('button', 'Arrêter').tap();
+  await expect(screen.getByText('Téléchargement interrompu')).toBeVisible();
+  await screen.getByRole('button', 'Reprendre').tap();
+  await screen.getByRole('button', 'Arrêter').tap();
+  await page.locator('.local-ai__trash').click();
+  await expect(screen.getByText('Téléchargement interrompu')).not.toBeVisible();
+  expect(await calls(page, 'local_ai_delete')).toEqual([{ engine: 'local', name: 'unsloth/slow-GGUF:Q4_K_M' }]);
 });
 
 test('Local AI: a stopped Ollama is opened from here', async ({ app, browser, screen }) => {
-  const page = await openLocalAi(app, browser, screen, { ...MODELS, ollama: 'stopped' });
+  const page = await openLocalAi(app, browser, screen, { ollama: { state: 'stopped', models: MODELS } });
   // The models already chosen stay in sight, but nothing can be changed.
   expect(await page.locator('.local-ai__model button:enabled').count()).toBe(0);
   await screen.getByRole('button', 'Ouvrir Ollama').tap();
-  await expect(screen.getByText('Ollama 0.40.25 en marche')).toBeVisible();
+  await expect(screen.getByText('0.40.25 en marche')).toBeVisible();
 });
 
 test('Local AI: an installed model joins the choice of the chat, and says how fast it is', async ({ app, browser, screen }) => {
-  const page = await openLocalAi(app, browser, screen, MODELS);
+  const page = await openLocalAi(app, browser, screen, {
+    local: { state: 'running', models: [{ name: ADVISED.name, label: 'Qwen3.5-4B', gb: 2 }] },
+    ollama: { state: 'running', models: MODELS },
+    suggestions: [ADVISED],
+  });
   await expect(screen.getByText('Ne sait pas se servir des outils', { exact: false })).toBeVisible();
-  const row = page.locator('.local-ai__model', { hasText: 'ministral-3:8b' });
+  await expect(screen.getByText('Modèles conseillés')).not.toBeVisible();
+  const row = page.locator('.local-ai__model', { hasText: 'Qwen3.5-4B' });
   await row.getByText('Utiliser dans Claake').click();
   await row.getByText('Longueur de conversation').waitFor();
   expect(await row.locator('select').inputValue()).toBe('32768');
+  // The engine of Claake would take the memory of the other applications.
+  expect(await row.locator('option:disabled').count()).toBe(1);
   await shots(page, 'used');
 
   await row.getByText('Tester', { exact: true }).click();
@@ -74,52 +99,38 @@ test('Local AI: an installed model joins the choice of the chat, and says how fa
   await shots(page, 'tested');
   await row.locator('select').selectOption('65536');
   await row.getByText('Tester', { exact: true }).waitFor();
-  expect(await calls(page, 'local_ai_use')).toEqual([{ name: 'ministral-3:8b' }, { name: 'ministral-3:8b', context: 65_536 }]);
+  const model = { engine: 'local', name: ADVISED.name };
+  expect(await calls(page, 'local_ai_use')).toEqual([model, { ...model, context: 65_536 }]);
 
   await browser.locator('[title="Réglages"]').first().tap();
   await page.locator('.composer__picker[data-kind="model"] button').first().click();
   const names = await page.locator('.composer__popover--models .composer__popover-row').allInnerTexts();
-  expect(names.slice(-2).map((name: string) => name.trim())).toEqual(['ministral-3:8b', 'llama3.2']);
+  expect(names.slice(-2).map((name: string) => name.trim())).toEqual(['Qwen3.5-4B', 'llama3.2']);
 });
 
-test('Local AI: a model is downloaded by its name, and the download can be stopped', async ({ app, browser, screen }) => {
-  const page = await openLocalAi(app, browser, screen, MODELS);
+test('Local AI: a model of Ollama is downloaded by its name, and the download can be stopped', async ({ app, browser, screen }) => {
+  const page = await openLocalAi(app, browser, screen, OLLAMA);
+  const field = page.locator('.local-ai__block').last().locator('.local-ai__add input');
   const add = async (name: string) => {
-    await page.locator('.local-ai__add input').fill(name);
-    await page.locator('.local-ai__add input').press('Enter');
+    await field.fill(name);
+    await field.press('Enter');
   };
   await add('nope');
   await expect(screen.getByText('le nom est à vérifier', { exact: false })).toBeVisible();
-  await add('qwen3.5:9b');
+  await add('slow:9b');
   await expect(screen.getByText('50 % · 3,3 sur 6,6 Go')).toBeVisible();
   await expect(screen.getByText('le nom est à vérifier', { exact: false })).not.toBeVisible();
   // The rest of the screen stays usable meanwhile.
   expect(await page.locator('.local-ai__model button:enabled').count()).toBeGreaterThan(2);
   await shots(page, 'download');
   await screen.getByRole('button', 'Arrêter').tap();
-  await page.locator('.local-ai__add input').waitFor();
+  await field.waitFor();
   expect(await calls(page, 'local_ai_stop_download')).toEqual([{}]);
 });
 
-test('Local AI: advised models follow the memory of the computer', async ({ app, browser, screen }) => {
-  const page = await openLocalAi(app, browser, screen, {
-    ...MODELS,
-    suggestions: [
-      { name: 'qwen3.5:9b', label: 'Qwen 3.5 9B', downloadBytes: 6.6e9, memoryBytes: 1e10, uses: ['questions', 'documents'] },
-      { name: 'qwen3.8:27b', label: 'Qwen 3.8 27B', downloadBytes: 1.8e10, memoryBytes: 2.8e10, uses: ['code'] },
-      { name: 'ministral-3:8b', label: 'Already there', downloadBytes: 6e9, memoryBytes: 1e10, uses: ['questions'] },
-    ],
-  });
-  await expect(screen.getByText('Trop grand pour cet ordinateur')).toBeVisible();
-  await expect(screen.getByText('Already there')).not.toBeVisible();
-  await shots(page, 'advised');
-  await page.locator('.local-ai__model', { hasText: 'Qwen 3.5 9B' }).getByText('Télécharger').click();
-  expect(await calls(page, 'local_ai_add')).toEqual([{ name: 'qwen3.5:9b' }]);
-});
-
 test('Local AI: a model is only deleted after a confirmation', async ({ app, browser, screen }) => {
-  const page = await openLocalAi(app, browser, screen, MODELS);
-  await page.locator('[aria-label="Supprimer llama2:latest de l\'ordinateur"]').first().click();
+  const page = await openLocalAi(app, browser, screen, OLLAMA);
+  await page.locator('[aria-label="Supprimer llama2 de l\'ordinateur"]').first().click();
   await expect(screen.getByText('libérer 3,8 Go', { exact: false })).toBeVisible();
   expect(await calls(page, 'local_ai_delete')).toEqual([]);
   await page.locator('.local-ai__model [data-tone="danger"]').click();
@@ -127,19 +138,19 @@ test('Local AI: a model is only deleted after a confirmation', async ({ app, bro
 });
 
 test('Local AI in Taff: the same screen in plain words', async ({ app }) => {
-  const page = await openTaff(app, { localAi: { ...MODELS, speed: [900, 40] } });
+  const page = await openTaff(app, { localAi: { local: { state: 'running', models: MODELS }, suggestions: [ADVISED], speed: [900, 40] } });
   await page.locator('.taff-side__page', { hasText: 'Réglages' }).click();
   await page.locator('.settings-pane__nav-item', { hasText: 'IA locale' }).click();
   const row = page.locator('.local-ai__model', { hasText: 'llama3.2' });
   await row.getByText('Tester', { exact: true }).click();
   await row.getByText('Environ 8 s d\'attente').waitFor();
   await row.getByText('Rapide').waitFor();
-  expect(await page.locator('.local-ai').innerText()).not.toMatch(/token|RLM|Ask|8.9B/);
+  expect(await page.locator('.local-ai').innerText()).not.toMatch(/token|RLM|Ask|8.9B|Ollama|Hugging/);
   await shots(page, 'taff');
 });
 
 test('Local AI in Taff: a stopped Ollama is opened from the message that failed', async ({ app, screen }) => {
-  const page = await openTaff(app, { localAi: { ...MODELS, ollama: 'stopped' } });
+  const page = await openTaff(app, { localAi: { ollama: { state: 'stopped', models: MODELS } } });
   await page.locator('.composer__picker[data-kind="model"] button').first().click();
   await page.locator('.composer__popover--models .composer__popover-row', { hasText: 'llama3.2' }).click();
   const fail = async (message: string) => {
@@ -167,12 +178,12 @@ test('Local AI in Taff: a stopped Ollama is opened from the message that failed'
 });
 
 test('Local AI: in the smallest window, the end of the screen is reached by scrolling', async ({ app, browser, screen }) => {
-  const page = await openLocalAi(app, browser, screen, MODELS);
+  const page = await openLocalAi(app, browser, screen, OLLAMA);
   await page.setViewportSize({ width: 1100, height: 720 });
   await page.mouse.move(580, 400);
   await page.mouse.wheel(0, 3000);
   await page.waitForTimeout(400);
-  const { y, height } = await page.locator('.local-ai__add a').boundingBox();
+  const { y, height } = await page.locator('.local-ai__add a').last().boundingBox();
   expect(y + height).toBeLessThan(720);
   await shots(page, 'small');
 });

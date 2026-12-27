@@ -239,7 +239,7 @@ pub(super) async fn send_message(
         service_tier,
         // Only for a model of this computer: its conversations are short, and Ollama would drop their
         // beginning without a word.
-        auto_compact: conversation.model.provider == claakecode_ollama::PROVIDER_ID,
+        auto_compact: claakecode_local::EngineId::of(&conversation.model.provider).is_some(),
         mode: policy.mode,
         stop_questions: policy.stop_questions,
         system_prompt: turn_system_prompt.clone(),

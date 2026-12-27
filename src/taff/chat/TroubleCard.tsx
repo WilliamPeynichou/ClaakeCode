@@ -9,7 +9,7 @@ export function TroubleCard({ message, onOpenSettings }: { message: string; onOp
   const t = useText(CHAT_TEXT);
   useEffect(() => console.error(message), [message]);
   const trouble = troubleOf(message);
-  const section = trouble === "account" ? "providers" : ["memory", "model", "repeats"].includes(trouble) ? "localAi" : null;
+  const section = trouble === "account" ? "providers" : ["engine", "memory", "model", "repeats"].includes(trouble) ? "localAi" : null;
   return (
     <div className="taff-trouble" role="alert">
       <p>{t.troubles[trouble]}</p>

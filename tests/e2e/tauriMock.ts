@@ -45,10 +45,16 @@ export type MockOptions = {
   localAi?: SeedLocalAi;
 };
 
-export type SeedLocalAi = {
-  ollama?: "missing" | "stopped" | "running";
+type SeedEngine = {
+  state: "missing" | "stopped" | "running";
   /** Installed models; `context` is set for those already used in Claake. */
-  models?: Array<{ name: string; gb: number; tools?: boolean; context?: number }>;
+  models?: Array<{ name: string; label?: string; gb: number; tools?: boolean; context?: number }>;
+};
+
+export type SeedLocalAi = {
+  /** The engine of Claake: it runs, unless the test says otherwise. */
+  local?: SeedEngine;
+  ollama?: SeedEngine;
   suggestions?: Array<{ name: string; label: string; downloadBytes: number; memoryBytes: number; uses: string[] }>;
   /** Tokens read and written per second, as the test of a model finds them. */
   speed?: [number, number];
@@ -266,48 +272,67 @@ export function installTauriMock(options: MockOptions) {
     emit("agent-event", { workspaceId: WS, conversationId, sequence: ++sequence, event });
 
   const GIB = 2 ** 30;
-  let ollama = options.localAi?.ollama ?? "missing";
-  let download: { name: string; received: number; total: number } | null = null;
+  type Engine = "local" | "ollama";
+  let download: { engine: Engine; name: string; received: number; total: number } | null = null;
   let endDownload: ((stopped: boolean) => void) | null = null;
-  const localModels: any[] = (options.localAi?.models ?? []).map(({ name, gb, tools = true, context }) => ({
-    name, sizeBytes: gb * 1e9, parameters: "8.9B", maxContext: 262_144, tokenBytes: 139_264, supportsTools: tools, supportsImages: false,
-    supportsThinking: false, fitsClaake: tools, contextWindow: context ?? null, measure: null,
-    contexts: [16_384, 32_768, 65_536, 131_072].map((tokens) => ({ tokens, memoryBytes: gb * 1.1e9 + tokens * 139_264 })),
-  }));
-  const usedLocalModels = () => localModels.filter((m) => m.contextWindow !== null);
-  const localModel = (name: string) => localModels.find((m) => m.name === name);
+  const seedEngine = ({ state, models = [] }: NonNullable<SeedLocalAi["local"]>) => ({
+    state, version: null as string | null, unfinished: [] as string[],
+    models: models.map(({ name, label = name.replace(/:latest$/, ""), gb, tools = true, context }): any => ({
+      name, label, sizeBytes: gb * 1e9, parameters: "8.9B", maxContext: 262_144, supportsTools: tools, supportsImages: false,
+      supportsThinking: false, fitsClaake: tools, contextWindow: context ?? null, measure: null,
+      contexts: [16_384, 32_768, 65_536, 131_072].map((tokens) => ({ tokens, memoryBytes: gb * 1.1e9 + tokens * 139_264 })),
+    })),
+  });
+  const engines = { local: seedEngine(options.localAi?.local ?? { state: "running" }), ollama: seedEngine(options.localAi?.ollama ?? { state: "missing" }) };
+  engines.ollama.version = "0.40.25";
+  const usedLocalModels = () => (["local", "ollama"] as const).flatMap((engine) => engines[engine].models.filter((m) => m.contextWindow !== null).map((m) => ({ engine, ...m })));
+  const localModel = (engine: Engine, name: string) => engines[engine].models.find((m) => m.name === name);
   const localAiChanged = () => emit("local-ai-changed", usedLocalModels());
 
   const handlers: Record<string, (args: any) => unknown> = {
     local_ai: () => structuredClone({
-      ollama, version: ollama === "running" ? "0.40.25" : null, room: 11.2 * GIB, most: 11.2 * GIB, models: localModels, download,
+      ...engines, room: 11.2 * GIB, most: 11.2 * GIB, download,
       machine: { chip: "Intel Core i5-1038NG7", memoryBytes: 16 * GIB, graphics: null, freeDiskBytes: 111e9 },
     }),
     local_ai_models: () => structuredClone(usedLocalModels()),
     local_ai_suggestions: () => options.localAi?.suggestions ?? [],
-    local_ai_open_ollama: () => { ollama = "running"; },
-    local_ai_add: async ({ name }) => {
-      if (name === "nope") throw "Ollama ne connaît pas ce modèle : le nom est à vérifier.";
-      download = { name, received: 3.3e9, total: 6.6e9 };
-      emit("local-ai-progress", download);
-      const stopped = await new Promise<boolean>((resolve) => { endDownload = resolve; });
+    local_ai_open_ollama: () => { engines.ollama.state = "running"; },
+    // A name with "slow" waits for the test to stop it.
+    local_ai_add: async ({ engine, name }: { engine: Engine; name: string }) => {
+      if (name === "nope") throw "Ce modèle est introuvable : le nom est à vérifier.";
+      const progress = (received: number) => {
+        download = { engine, name, received, total: 6.6e9 };
+        emit("local-ai-progress", download);
+      };
+      const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+      progress(3.3e9);
+      const stopped = await Promise.race([new Promise<boolean>((resolve) => { endDownload = resolve; }), ...(name.includes("slow") ? [] : [wait(700).then(() => false)])]);
+      engines[engine].unfinished = engine === "local" && stopped ? [name] : [];
+      if (!stopped) {
+        progress(6.6e9);
+        await wait(700);
+      }
       download = null;
       emit("local-ai-progress", null);
       if (stopped) return;
-      localModels.unshift({ ...localModels[0], name, sizeBytes: 6.6e9, contextWindow: 32_768, measure: null });
+      const label = name.split("/").at(-1)!.replace(/-GGUF.*$/, "");
+      engines[engine].models.push({ ...seedEngine({ state: "running", models: [{ name, label, gb: 6.6, context: 32_768 }] }).models[0] });
       localAiChanged();
     },
     local_ai_stop_download: () => endDownload?.(true),
-    local_ai_use: ({ name, context }) => {
-      localModel(name).contextWindow = context ?? 32_768;
-      localModel(name).measure = null;
+    local_ai_use: ({ engine, name, context }) => {
+      Object.assign(localModel(engine, name), { contextWindow: context ?? 32_768, measure: null });
       localAiChanged();
     },
-    local_ai_stop_using: ({ name }) => { localModel(name).contextWindow = null; localAiChanged(); },
-    local_ai_delete: ({ name }) => { localModels.splice(localModels.indexOf(localModel(name)), 1); localAiChanged(); },
-    local_ai_measure: ({ name }) => {
+    local_ai_stop_using: ({ engine, name }) => { localModel(engine, name).contextWindow = null; localAiChanged(); },
+    local_ai_delete: ({ engine, name }: { engine: Engine; name: string }) => {
+      engines[engine].models = engines[engine].models.filter((m) => m.name !== name);
+      engines[engine].unfinished = engines[engine].unfinished.filter((other) => other !== name);
+      localAiChanged();
+    },
+    local_ai_measure: ({ engine, name }) => {
       const [readPerSecond, writePerSecond] = options.localAi?.speed ?? [15, 5];
-      localModel(name).measure = { readPerSecond, writePerSecond, usesTools: true, memoryBytes: 1e10, onGraphics: 0 };
+      localModel(engine, name).measure = { readPerSecond, writePerSecond, usesTools: true, memoryBytes: 1e10, onGraphics: 0 };
       localAiChanged();
     },
     system_language: () => "fr-FR",
@@ -315,7 +340,7 @@ export function installTauriMock(options: MockOptions) {
     check_for_update: () => ({ available: false }),
     updater_check: () => ({ available: false }),
     list_active_turns: () => [],
-    list_configured_model_providers: () => ["anthropic", ...(usedLocalModels().length ? ["ollama"] : [])],
+    list_configured_model_providers: () => ["anthropic", ...new Set(usedLocalModels().map((m) => m.engine))],
     list_installed_skills_command: () => [],
     list_skill_repositories_command: () => repos.map(repoView),
     set_skill_repository_enabled_command: ({ input }) => {

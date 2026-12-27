@@ -9,15 +9,20 @@ import {
   gigabytes,
   memoryGigabytes,
   type LocalAiDownload,
+  type LocalAiEngine,
   type LocalAiMeasure,
   type LocalAiRow,
   type LocalAiState,
   type LocalAiSuggestion,
+  type LocalEngine,
 } from "../lib/localAi";
 import "../styles/local-ai.css";
 
 const GET_OLLAMA = "https://ollama.com/download";
-const LIBRARY = "https://ollama.com/search?c=tools";
+const LIBRARIES = {
+  local: "https://huggingface.co/models?library=gguf&pipeline_tag=text-generation&sort=trending",
+  ollama: "https://ollama.com/search?c=tools",
+};
 
 /** `simple`: in Claake Taff, without the words of the programmers. */
 export function LocalAiSettingsSection({ simple = false }: { simple?: boolean }) {
@@ -73,20 +78,21 @@ export function LocalAiSettingsSection({ simple = false }: { simple?: boolean })
   };
 
   // Can last an hour: the rest of the screen stays usable.
-  const add = async (name: string) => {
+  const add = async (engine: LocalEngine, name: string) => {
     setError(null);
-    setDownload({ name, received: 0, total: 0 });
+    setDownload({ engine, name, received: 0, total: 0 });
     try {
-      await api.addLocalModel(name);
+      await api.addLocalModel(engine, name);
     } catch (e) {
       setError(String(e));
     }
     await refresh();
   };
 
-  const running = state?.ollama === "running";
-  const installed = new Set(state?.models.map((model) => model.name));
-  const advised = suggestions.filter((suggestion) => !installed.has(suggestion.name));
+  const models = (id: LocalEngine, engine: LocalAiEngine, tooMuch: number) => (
+    <Models engine={engine} id={id} most={tooMuch} card={Boolean(state?.machine.graphics)} simple={simple} busy={busy} act={act} add={download ? null : add} />
+  );
+  const progress = (id: LocalEngine) => download?.engine === id && <Progress download={download} />;
 
   return (
     <>
@@ -95,88 +101,137 @@ export function LocalAiSettingsSection({ simple = false }: { simple?: boolean })
           <h1 className="settings-pane__title">{t.title}</h1>
           <p className="settings-pane__subtitle">{t.subtitle}</p>
         </div>
-        {running && (
-          <span className="settings-pane__chip" data-tone="ok">
-            <span className="settings-pane__chip-dot" />
-            {t.running(state.version ?? "")}
-          </span>
-        )}
       </header>
       <div className="settings-pane__body local-ai">
         {error && <p className="local-ai__error" role="alert">{error}</p>}
-
-        {state && !running && (
-          <section className="local-ai__card">
-            <h2>{t[state.ollama === "missing" ? "missing" : "stopped"]}</h2>
-            <p>{state.ollama === "missing" ? t.missingText : t.stoppedText}</p>
-            {state.ollama === "missing" ? (
-              <a className="settings-pane__btn" data-primary="true" href={GET_OLLAMA}>{t.getOllama}</a>
-            ) : (
-              <button type="button" className="settings-pane__btn" data-primary="true" disabled={busy === "open"} onClick={() => void act("open", () => api.openOllama())}>
-                {busy === "open" ? t.opening : t.open}
-              </button>
-            )}
-          </section>
-        )}
-
-        {state && <Machine state={state} />}
-
-        {state && (state.models.length > 0 || running) && (
-          <section className="local-ai__block">
-            <h2>{t.models}</h2>
-            {state.models.length === 0 && <p className="local-ai__quiet">{t.noModel}</p>}
-            <ul className="local-ai__models">
-              {state.models.map((model) => (
-                <Model
-                  key={model.name}
-                  model={model}
-                  card={Boolean(state.machine.graphics)}
-                  simple={simple}
-                  running={running}
-                  busy={busy}
-                  act={act}
-                />
-              ))}
-            </ul>
-          </section>
-        )}
-
-        {running && (
-          <section className="local-ai__block">
-            <h2>{advised.length > 0 && !download ? t.suggested : t.add}</h2>
-            {download ? (
-              <Progress download={download} />
-            ) : (
-              <>
-                {advised.length > 0 && (
-                  <ul className="local-ai__models">
-                    {advised.map((suggestion) => {
-                      const disk = state.machine.freeDiskBytes ?? Infinity;
-                      const refusal = suggestion.memoryBytes > state.most ? t.tooBig : suggestion.downloadBytes > disk ? t.noDisk : null;
-                      return (
-                        <li key={suggestion.name} className="local-ai__model" data-off={refusal ? "" : undefined}>
-                          <div className="local-ai__line">
-                            <span className="local-ai__name">
-                              <strong>{suggestion.label}</strong>
-                              <small>{suggestion.uses.map((use) => t.goodFor[use]).join(", ")} · {t.size(gigabytes(suggestion.downloadBytes, lang))}{!refusal && suggestion.memoryBytes > state.room && ` · ${t.beyondCard}`}</small>
-                            </span>
-                            {refusal ? (
-                              <small>{refusal}</small>
-                            ) : (
-                              <button type="button" className="settings-pane__btn" onClick={() => void add(suggestion.name)}>{t.download}</button>
-                            )}
-                          </div>
-                        </li>
-                      );
-                    })}
-                  </ul>
+        {state && (
+          <>
+            <Machine state={state} />
+            {state.local.state !== "missing" && (
+              <section className="local-ai__block">
+                <h2>{t.models}</h2>
+                {state.local.state === "stopped" && <p className="local-ai__warning">{t.noEngine}</p>}
+                {models("local", state.local, state.most)}
+                {progress("local")}
+                {state.local.state === "running" && !download && (
+                  <Advice state={state} suggestions={suggestions} simple={simple} onAdd={(name) => void add("local", name)} />
                 )}
-                <AddByName onAdd={(name) => void add(name)} />
-              </>
+              </section>
             )}
-          </section>
+            {!(simple && state.ollama.state === "missing") && (
+              <section className="local-ai__block">
+                <div className="local-ai__line">
+                  <h2>{t.ollama}</h2>
+                  {state.ollama.state === "running" && (
+                    <span className="settings-pane__chip" data-tone="ok">
+                      <span className="settings-pane__chip-dot" />
+                      {t.running(state.ollama.version ?? "")}
+                    </span>
+                  )}
+                </div>
+                {state.ollama.state === "missing" && (
+                  <p className="local-ai__quiet">{t.ollamaText} <a href={GET_OLLAMA}>{t.getOllama}</a></p>
+                )}
+                {state.ollama.state === "stopped" && (
+                  <div className="local-ai__card">
+                    <strong>{t.stopped}</strong>
+                    <p>{t.stoppedText}</p>
+                    <button type="button" className="settings-pane__btn" data-primary="true" disabled={busy === "open"} onClick={() => void act("open", () => api.openOllama())}>
+                      {busy === "open" ? t.opening : t.open}
+                    </button>
+                  </div>
+                )}
+                {models("ollama", state.ollama, Infinity)}
+                {progress("ollama")}
+                {state.ollama.state === "running" && !download && <AddByName engine="ollama" onAdd={(name) => void add("ollama", name)} />}
+              </section>
+            )}
+          </>
         )}
       </div>
+    </>
+  );
+}
+
+type Act = (name: string, action: () => Promise<void>) => Promise<void>;
+
+function Models({ id, engine, most, card, simple, busy, act, add }: {
+  id: LocalEngine;
+  engine: LocalAiEngine;
+  /** Memory that no conversation may go beyond. */
+  most: number;
+  card: boolean;
+  simple: boolean;
+  busy: string | null;
+  act: Act;
+  /** Null during a download: there is one at a time. */
+  add: ((engine: LocalEngine, name: string) => void) | null;
+}) {
+  const t = useT().sections.localAi;
+  if (engine.models.length + engine.unfinished.length === 0) {
+    return engine.state === "running" && add ? <p className="local-ai__quiet">{t.noModel}</p> : null;
+  }
+  return (
+    <ul className="local-ai__models">
+      {engine.models.map((model) => (
+        <Model key={model.name} id={id} model={model} most={most} card={card} simple={simple} running={engine.state === "running"} busy={busy} act={act} />
+      ))}
+      {add && engine.unfinished.map((name) => (
+        <li key={name} className="local-ai__model">
+          <div className="local-ai__line">
+            <span className="local-ai__name">
+              <strong>{name}</strong>
+              <small>{t.unfinished}</small>
+            </span>
+            <button type="button" className="settings-pane__btn" data-primary="true" disabled={busy !== null} onClick={() => add(id, name)}>{t.resume}</button>
+            <Trash label={t.remove(name)} disabled={busy !== null} onPress={() => void act(`delete ${name}`, () => api.deleteLocalModel(id, name))} />
+          </div>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** The models that Claake advises, then any other one. */
+function Advice({ state, suggestions, simple, onAdd }: { state: LocalAiState; suggestions: LocalAiSuggestion[]; simple: boolean; onAdd: (name: string) => void }) {
+  const t = useT().sections.localAi;
+  const lang = useLanguage();
+  const [another, setAnother] = useState(false);
+  const here = new Set([...state.local.models.map((model) => model.name), ...state.local.unfinished]);
+  const advised = suggestions.filter((suggestion) => !here.has(suggestion.name));
+  return (
+    <>
+      {advised.length > 0 && (
+        <>
+          <h3>{t.suggested}</h3>
+          <ul className="local-ai__models">
+            {advised.map((suggestion) => {
+              const disk = state.machine.freeDiskBytes ?? Infinity;
+              const refusal = suggestion.memoryBytes > state.most ? t.tooBig : suggestion.downloadBytes > disk ? t.noDisk : null;
+              return (
+                <li key={suggestion.name} className="local-ai__model" data-off={refusal ? "" : undefined}>
+                  <div className="local-ai__line">
+                    <span className="local-ai__name">
+                      <strong>{suggestion.label}</strong>
+                      <small>{suggestion.uses.map((use) => t.goodFor[use]).join(", ")} · {t.size(gigabytes(suggestion.downloadBytes, lang))}{!refusal && suggestion.memoryBytes > state.room && ` · ${t.beyondCard}`}</small>
+                    </span>
+                    {refusal ? (
+                      <small>{refusal}</small>
+                    ) : (
+                      <button type="button" className="settings-pane__btn" onClick={() => onAdd(suggestion.name)}>{t.download}</button>
+                    )}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </>
+      )}
+      {another || (!simple && advised.length === 0) ? (
+        <AddByName engine="local" onAdd={onAdd} />
+      ) : (
+        <button type="button" className="local-ai__another" onClick={() => setAnother(true)}>{t.another}</button>
+      )}
     </>
   );
 }
@@ -203,19 +258,29 @@ function Machine({ state }: { state: LocalAiState }) {
   );
 }
 
-function Model({ model, card, simple, running, busy, act }: {
+function Trash({ label, disabled, onPress }: { label: string; disabled: boolean; onPress: () => void }) {
+  return (
+    <button type="button" className="local-ai__trash" disabled={disabled} aria-label={label} title={label} onClick={onPress}>
+      <Icon icon="solar:trash-bin-trash-linear" width={14} height={14} />
+    </button>
+  );
+}
+
+function Model({ id, model, most, card, simple, running, busy, act }: {
+  id: LocalEngine;
   model: LocalAiRow;
+  most: number;
   card: boolean;
   simple: boolean;
   running: boolean;
   busy: string | null;
-  act: (name: string, action: () => Promise<void>) => Promise<void>;
+  act: Act;
 }) {
   const t = useT().sections.localAi;
   const common = useT().common;
   const lang = useLanguage();
   const [removing, setRemoving] = useState(false);
-  const { name, contextWindow, measure } = model;
+  const { name, label, contextWindow, measure } = model;
   const used = contextWindow !== null;
   const locked = !running || busy !== null;
   const facts = [simple ? null : model.parameters, t.size(gigabytes(model.sizeBytes, lang))];
@@ -223,7 +288,7 @@ function Model({ model, card, simple, running, busy, act }: {
     <li className="local-ai__model" data-used={used ? "" : undefined}>
       <div className="local-ai__line">
         <span className="local-ai__name">
-          <strong>{name.replace(/:latest$/, "")}</strong>
+          <strong title={name}>{label}</strong>
           <small>{facts.filter(Boolean).join(" · ")}</small>
         </span>
         {model.fitsClaake && (
@@ -232,20 +297,18 @@ function Model({ model, card, simple, running, busy, act }: {
             className="settings-pane__btn"
             data-primary={used ? undefined : "true"}
             disabled={locked}
-            onClick={() => void act(`use ${name}`, () => (used ? api.stopUsingLocalModel(name) : api.useLocalModel(name)))}
+            onClick={() => void act(`use ${name}`, () => (used ? api.stopUsingLocalModel(id, name) : api.useLocalModel(id, name)))}
           >
-            {used ? t.stopUsing : t.use}
+            {used ? t.stopUsing : busy === `use ${name}` ? t.starting : t.use}
           </button>
         )}
-        <button type="button" className="local-ai__trash" disabled={locked} aria-label={t.remove(name)} title={t.remove(name)} onClick={() => setRemoving(true)}>
-          <Icon icon="solar:trash-bin-trash-linear" width={14} height={14} />
-        </button>
+        <Trash label={t.remove(label)} disabled={locked} onPress={() => setRemoving(true)} />
       </div>
       {removing && (
-        <div className="local-ai__line" role="alertdialog" aria-label={t.remove(name)}>
+        <div className="local-ai__line" role="alertdialog" aria-label={t.remove(label)}>
           <span className="local-ai__name">{t.removeAsk(gigabytes(model.sizeBytes, lang))}</span>
           <button type="button" className="settings-pane__btn" onClick={() => setRemoving(false)}>{common.cancel}</button>
-          <button type="button" className="settings-pane__btn" data-tone="danger" disabled={locked} onClick={() => void act(`delete ${name}`, () => api.deleteLocalModel(name))}>
+          <button type="button" className="settings-pane__btn" data-tone="danger" disabled={locked} onClick={() => void act(`delete ${name}`, () => api.deleteLocalModel(id, name))}>
             {t.removeConfirm}
           </button>
         </div>
@@ -254,16 +317,16 @@ function Model({ model, card, simple, running, busy, act }: {
       {used && !simple && model.contexts.length > 1 && (
         <label className="local-ai__length">
           <span>{t.length}</span>
-          <select value={contextWindow} disabled={locked} onChange={(event) => void act(`use ${name}`, () => api.useLocalModel(name, Number(event.target.value)))}>
+          <select value={contextWindow} disabled={locked} onChange={(event) => void act(`use ${name}`, () => api.useLocalModel(id, name, Number(event.target.value)))}>
             {model.contexts.map(({ tokens, memoryBytes }) => (
-              <option key={tokens} value={tokens}>{t.lengthOption(((tokens / 1024) * 1000).toLocaleString(lang === "fr" ? "fr-FR" : "en-US"), memoryGigabytes(memoryBytes, lang))}</option>
+              <option key={tokens} value={tokens} disabled={memoryBytes > most && tokens !== contextWindow}>{t.lengthOption(((tokens / 1024) * 1000).toLocaleString(lang === "fr" ? "fr-FR" : "en-US"), memoryGigabytes(memoryBytes, lang))}</option>
             ))}
           </select>
         </label>
       )}
       {used && measure && <Speed measure={measure} context={contextWindow} card={card} simple={simple} />}
       {used && (
-        <button type="button" className="settings-pane__btn local-ai__test" title={t.testHint} disabled={locked} onClick={() => void act(`test ${name}`, () => api.measureLocalModel(name))}>
+        <button type="button" className="settings-pane__btn local-ai__test" title={t.testHint} disabled={locked} onClick={() => void act(`test ${name}`, () => api.measureLocalModel(id, name))}>
           {busy === `test ${name}` ? t.testing : measure ? t.testAgain : t.test}
         </button>
       )}
@@ -305,21 +368,23 @@ function Progress({ download }: { download: LocalAiDownload }) {
   const t = useT().sections.localAi;
   const lang = useLanguage();
   const part = download.total > 0 ? download.received / download.total : 0;
+  // Once it is here, the engine of Claake starts it to know it.
+  const ready = part >= 1;
   return (
     <div className="local-ai__download">
       <div className="local-ai__line">
         <span className="local-ai__name">
           <strong>{t.downloading(download.name)}</strong>
-          <small>{download.total > 0 ? t.progress(Math.floor(part * 100), gigabytes(download.received, lang), gigabytes(download.total, lang)) : t.starting}</small>
+          <small>{download.total > 0 && !ready ? t.progress(Math.floor(part * 100), gigabytes(download.received, lang), gigabytes(download.total, lang)) : t.starting}</small>
         </span>
-        <button type="button" className="settings-pane__btn" onClick={() => void api.stopLocalDownload()}>{t.stop}</button>
+        {!ready && <button type="button" className="settings-pane__btn" onClick={() => void api.stopLocalDownload()}>{t.stop}</button>}
       </div>
       <progress value={part} max={1} aria-label={t.downloading(download.name)} />
     </div>
   );
 }
 
-function AddByName({ onAdd }: { onAdd: (name: string) => void }) {
+function AddByName({ engine, onAdd }: { engine: LocalEngine; onAdd: (name: string) => void }) {
   const t = useT().sections.localAi;
   const [name, setName] = useState("");
   const submit = (event: FormEvent) => {
@@ -328,9 +393,9 @@ function AddByName({ onAdd }: { onAdd: (name: string) => void }) {
   };
   return (
     <form className="local-ai__add" onSubmit={submit}>
-      <input type="text" value={name} placeholder={t.addHint} aria-label={t.addHint} spellCheck={false} autoCapitalize="off" autoCorrect="off" onChange={(event) => setName(event.target.value)} />
+      <input type="text" value={name} placeholder={t.addHint[engine]} aria-label={t.addHint[engine]} spellCheck={false} autoCapitalize="off" autoCorrect="off" onChange={(event) => setName(event.target.value)} />
       <button type="submit" className="settings-pane__btn" data-primary="true" disabled={!name.trim()}>{t.download}</button>
-      <a href={LIBRARY}>{t.library}</a>
+      <a href={LIBRARIES[engine]}>{t.library[engine]}</a>
     </form>
   );
 }

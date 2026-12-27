@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { CatalogModel } from "./models";
-import type { LocalAiModel, LocalAiState, LocalAiSuggestion } from "./localAi";
+import type { LocalAiState, LocalAiSuggestion, LocalAiUsed, LocalEngine } from "./localAi";
 import type { GradeCounts } from "./turnGrade";
 import type { ReasoningSetting } from "./autoTune";
 import type {
@@ -1076,7 +1076,7 @@ export const api = {
     return invoke<LocalAiState>("local_ai");
   },
   localAiModels() {
-    return invoke<LocalAiModel[]>("local_ai_models");
+    return invoke<LocalAiUsed[]>("local_ai_models");
   },
   localAiSuggestions() {
     return invoke<LocalAiSuggestion[]>("local_ai_suggestions");
@@ -1084,23 +1084,23 @@ export const api = {
   openOllama() {
     return invoke<void>("local_ai_open_ollama");
   },
-  addLocalModel(name: string) {
-    return invoke<void>("local_ai_add", { name });
+  addLocalModel(engine: LocalEngine, name: string) {
+    return invoke<void>("local_ai_add", { engine, name });
   },
   stopLocalDownload() {
     return invoke<void>("local_ai_stop_download");
   },
-  useLocalModel(name: string, context?: number) {
-    return invoke<void>("local_ai_use", { name, context });
+  useLocalModel(engine: LocalEngine, name: string, context?: number) {
+    return invoke<void>("local_ai_use", { engine, name, context });
   },
-  stopUsingLocalModel(name: string) {
-    return invoke<void>("local_ai_stop_using", { name });
+  stopUsingLocalModel(engine: LocalEngine, name: string) {
+    return invoke<void>("local_ai_stop_using", { engine, name });
   },
-  deleteLocalModel(name: string) {
-    return invoke<void>("local_ai_delete", { name });
+  deleteLocalModel(engine: LocalEngine, name: string) {
+    return invoke<void>("local_ai_delete", { engine, name });
   },
-  measureLocalModel(name: string) {
-    return invoke<void>("local_ai_measure", { name });
+  measureLocalModel(engine: LocalEngine, name: string) {
+    return invoke<void>("local_ai_measure", { engine, name });
   },
   probeMcpTools() {
     return invoke<McpServerProbe[]>("probe_mcp_tools");

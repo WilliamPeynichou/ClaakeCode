@@ -4,6 +4,7 @@ use crate::*;
 use crate::rlm_verify::{self, Verifications};
 use claakecode_app::prime::{self, Sidecar, SidecarConfig};
 use claakecode_google::gemini_api::PROVIDER_ID as GEMINI_API_PROVIDER;
+use claakecode_local::EngineId;
 
 // Prime calls the Gemini Developer API `google`, not Claake’s Google OAuth login.
 const PRIME_GEMINI_PROVIDER: &str = "google";
@@ -475,6 +476,10 @@ fn provider_set(credentials: &[(String, prime::PrimeCredential)]) -> Vec<String>
 /// Maps Claake Code provider ids to Prime ones. Only providers whose credentials can be handed
 /// to Prime are accepted; others fail explicitly instead of running on a different model.
 fn prime_provider(provider: &str, credentials: &[(String, prime::PrimeCredential)]) -> std::result::Result<&'static str, String> {
+    // Runs on this computer: no account, and declared to Prime by `ensure_sidecar`.
+    if let Some(engine) = EngineId::of(provider) {
+        return Ok(engine.as_str());
+    }
     let has = |id: &str| credentials.iter().any(|(p, _)| p == id);
     let mapped = match provider {
         "anthropic" => "anthropic",
@@ -483,8 +488,6 @@ fn prime_provider(provider: &str, credentials: &[(String, prime::PrimeCredential
         "openai" => "openai",
         "openrouter" => "openrouter",
         "mistral" => "mistral",
-        // Runs on this computer: no account, and declared to Prime by `ensure_sidecar`.
-        claakecode_ollama::PROVIDER_ID => return Ok(claakecode_ollama::PROVIDER_ID),
         GEMINI_API_PROVIDER => PRIME_GEMINI_PROVIDER,
         "google" => {
             return Err("RLM chat cannot use the Google login: the RLM engine has no Gemini Code Assist provider".into())
@@ -525,11 +528,6 @@ fn max_effort(prime_provider: &str, model_id: &str) -> &'static str {
     }
 }
 
-/// Name of a model for Prime: a model of this computer goes by the variant that Claake prepared.
-fn prime_model_id(provider: &str, name: &str) -> String {
-    if provider == claakecode_ollama::PROVIDER_ID { claakecode_ollama::prepared_name(name) } else { name.to_string() }
-}
-
 /// Declares a Claake model to Prime from Claake's own capabilities (context, output, thinking,
 /// images), so models newer than Prime's offline catalog run in the RLM chat as in the classic one.
 fn model_declaration(
@@ -567,8 +565,8 @@ async fn apply_model(
 ) -> std::result::Result<u32, String> {
     let provider = prime_provider(&model.provider, credentials)?;
     let refused = |err: anyhow::Error| format!("RLM engine refused model {}/{}: {}", model.provider, model.name, error_to_string(err));
-    let declared = [PRIME_GEMINI_PROVIDER, claakecode_ollama::PROVIDER_ID].contains(&provider);
-    let compacts_at = match prime::set_model(socket, session_id, provider, &prime_model_id(provider, &model.name)).await {
+    let declared = provider == PRIME_GEMINI_PROVIDER || EngineId::of(provider).is_some();
+    let compacts_at = match prime::set_model(socket, session_id, provider, &local_ai::wire_name(provider, &model.name)).await {
         Ok(size) => size,
         // Use only Gemini models with a native catalog entry and validated provider settings.
         Err(err) if !declared && prime::is_model_unavailable(&err) => {
@@ -732,7 +730,7 @@ pub(super) async fn create_bench_rlm_session(
     let agent_dir = private_root.join("agent");
     prime::write_auth_file(&agent_dir, &credentials).map_err(error_to_string)?;
     let model = ModelInput { provider: provider_id.to_string(), name: model_id.to_string(), use_1m_context: None };
-    if provider == claakecode_ollama::PROVIDER_ID {
+    if EngineId::of(provider).is_some() {
         local_ai::declare_to_rlm(&state.store, &agent_dir)?;
     } else if provider != PRIME_GEMINI_PROVIDER {
         let declaration = model_declaration(state, &model, provider)?;
@@ -745,7 +743,7 @@ pub(super) async fn create_bench_rlm_session(
     let configured = async {
         let (session_id, _) = prime::create_rlm_session_with(&sidecar.socket, workspace,
             "claake-bench", None, append_system_prompt).await.map_err(error_to_string)?;
-        prime::set_model(&sidecar.socket, &session_id, provider, &prime_model_id(provider, model_id)).await.map_err(error_to_string)?;
+        prime::set_model(&sidecar.socket, &session_id, provider, &local_ai::wire_name(provider, model_id)).await.map_err(error_to_string)?;
         Ok::<_, String>(session_id)
     }.await;
     match configured {
@@ -1538,8 +1536,8 @@ mod learning_tests {
     #[test]
     fn a_model_of_this_computer_needs_no_account_and_goes_by_its_prepared_name() {
         assert_eq!(prime_provider("ollama", &[]).unwrap(), "ollama");
-        assert_eq!(prime_model_id("ollama", "qwen3.5:9b"), "claake/qwen3.5:9b");
-        assert_eq!(prime_model_id("anthropic", "claude-opus-5-6"), "claude-opus-5-6");
+        assert_eq!(local_ai::wire_name("ollama", "qwen3.5:9b"), "claake/qwen3.5:9b");
+        assert_eq!(local_ai::wire_name("anthropic", "claude-opus-5-6"), "claude-opus-5-6");
     }
 
     fn ids(list: &[&str]) -> Vec<String> {

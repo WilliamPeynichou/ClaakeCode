@@ -11,7 +11,7 @@ import "./lib/customIcons";
 import { api } from "./lib/ipc";
 import { listen } from "@tauri-apps/api/event";
 import { applyLocalModels, applyModelCatalog, followBackend, type CatalogModel } from "./lib/models";
-import type { LocalAiModel } from "./lib/localAi";
+import type { LocalAiUsed } from "./lib/localAi";
 import { bootstrapTheme } from "./lib/theme";
 import { bootstrapLanguage, messages } from "./lib/i18n";
 
@@ -90,9 +90,9 @@ void followBackend<{ models: CatalogModel[] }>(
   (onUpdate) => listen<{ models: CatalogModel[] }>("model-catalog-updated", (event) => onUpdate(event.payload)),
   (catalog) => applyModelCatalog(catalog.models),
 );
-void followBackend<LocalAiModel[]>(
+void followBackend<LocalAiUsed[]>(
   () => api.localAiModels(),
-  (onUpdate) => listen<LocalAiModel[]>("local-ai-changed", (event) => onUpdate(event.payload)),
+  (onUpdate) => listen<LocalAiUsed[]>("local-ai-changed", (event) => onUpdate(event.payload)),
   applyLocalModels,
 );
 

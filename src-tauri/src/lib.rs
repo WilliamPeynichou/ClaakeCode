@@ -278,9 +278,6 @@ pub fn run() {
     if let Ok(provider) = XaiProvider::from_default_sources() {
         providers.insert(XAI_PROVIDER_ID.into(), Arc::new(provider) as Arc<dyn Provider>);
     }
-    if let Some(provider) = local_ai::provider(&store) {
-        providers.insert(claakecode_ollama::PROVIDER_ID.into(), provider);
-    }
 
     let default_model = if providers.contains_key("anthropic") {
         ModelRef::new("anthropic", ANTHROPIC_MODEL_ID).with_effort(Effort::Max)
@@ -300,7 +297,7 @@ pub fn run() {
             .map(default_openrouter_model_ref)
             .unwrap_or_else(|| ModelRef::new("google", GOOGLE_MODEL_ID).with_effort(Effort::Medium))
     } else if let (false, Some(local)) = (providers.contains_key("google"), local_ai::used_models(&store).first()) {
-        ModelRef::new(claakecode_ollama::PROVIDER_ID, &local.model.name).with_effort(Effort::None)
+        local.reference().with_effort(Effort::None)
     } else {
         ModelRef::new("google", GOOGLE_MODEL_ID).with_effort(Effort::Medium)
     };
@@ -374,7 +371,9 @@ pub fn run() {
             }
 
             // Install the skills shipped with the app (once per skill, never overwriting).
-            if let Ok(resources) = app.path().resource_dir() {
+            let resources = app.path().resource_dir().ok();
+            local_ai::install(&app.state::<DesktopState>(), resources.as_deref());
+            if let Some(resources) = resources {
                 claakecode_app::bundled_python::set_resources(&resources);
                 let bundled = resources.join("bundled-skills");
                 std::thread::spawn(move || {

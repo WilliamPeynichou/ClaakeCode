@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { parseModelAnnouncements, updateModelAnnouncements } from "./modelAnnouncements";
-import type { LocalAiModel } from "./localAi";
+import { isLocalEngine, type LocalAiUsed, type LocalEngine } from "./localAi";
 import type {
   AgentMode,
   MistralModel,
@@ -12,7 +12,7 @@ import type {
 
 export type ModelId = string;
 export const GEMINI_API_PROVIDER_ID = "gemini-api";
-export type ProviderId = "anthropic" | "openai" | "google" | typeof GEMINI_API_PROVIDER_ID | "xai" | "kimi" | "mistral" | "openrouter" | "ollama";
+export type ProviderId = "anthropic" | "openai" | "google" | typeof GEMINI_API_PROVIDER_ID | "xai" | "kimi" | "mistral" | "openrouter" | LocalEngine;
 export type ModeModelSelection = {
   model: ModelId;
   thinking: ThinkingLevel;
@@ -97,6 +97,11 @@ export const PROVIDERS: {
     value: "openrouter",
     label: "OpenRouter",
     icon: "simple-icons:openrouter",
+  },
+  {
+    value: "local",
+    label: "Local",
+    icon: "solar:cpu-linear",
   },
   {
     value: "ollama",
@@ -454,7 +459,7 @@ export function fallbackModelEntry(
     available.find((m) => m.value === modelValue) ??
     available.find((m) => m.provider === provider) ??
     // What was asked of a model of this computer is never sent to an online one without a choice.
-    (provider === "ollama" ? undefined : available[0])
+    (isLocalEngine(provider) ? undefined : available[0])
   );
 }
 
@@ -523,11 +528,11 @@ function announceModels(): void {
 let localEntries: ModelEntry[] = [];
 
 /** Models of this computer that the user chose for Claake. Thinking is off at first: it makes a slow model slower. */
-export function applyLocalModels(models: readonly LocalAiModel[]): void {
+export function applyLocalModels(models: readonly LocalAiUsed[]): void {
   localEntries = models.map((model) => ({
-    value: modelId("ollama", model.name),
-    provider: "ollama",
-    label: model.name.replace(/:latest$/, ""),
+    value: modelId(model.engine, model.name),
+    provider: model.engine,
+    label: model.label,
     thinking: model.supportsThinking ? ["off", "low", "medium", "high"] : ["off"],
     defaultThinking: "off",
   }));
@@ -626,7 +631,7 @@ export function availableModelsForProviders(
     ),
     ...(configured.has("mistral") ? mistralEntries : []),
     ...(configured.has("openrouter") ? openRouterModelEntries(openRouterModels) : []),
-    ...(configured.has("ollama") ? localEntries : []),
+    ...localEntries.filter((entry) => configured.has(entry.provider)),
   ];
 }
 
