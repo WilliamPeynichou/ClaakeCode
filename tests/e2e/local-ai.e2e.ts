@@ -177,6 +177,20 @@ test('Local AI in Taff: a stopped Ollama is opened from the message that failed'
   await expect(screen.getByText('Cet ordinateur')).toBeVisible();
 });
 
+test('Local AI: a long wait for the first answer is explained', async ({ app }) => {
+  const page = await openTaff(app, { localAi: { ollama: { state: 'running', models: MODELS } } });
+  await page.locator('.composer__picker[data-kind="model"] button').first().click();
+  await page.locator('.composer__popover--models .composer__popover-row', { hasText: 'llama3.2' }).click();
+  await page.locator('.chat-col textarea').fill('Résume le compte rendu');
+  await page.locator('.chat-col textarea').press('Enter');
+  const why = page.getByText('La première réponse peut demander quelques minutes', { exact: false });
+  await why.waitFor({ state: 'attached' });
+  expect(await why.isVisible()).toBe(false);
+  await page.evaluate("document.getAnimations().find((one) => one.animationName === 'long-wait').finish()");
+  expect(await why.isVisible()).toBe(true);
+  await shots(page, 'wait');
+});
+
 test('Local AI: in the smallest window, the end of the screen is reached by scrolling', async ({ app, browser, screen }) => {
   const page = await openLocalAi(app, browser, screen, OLLAMA);
   await page.setViewportSize({ width: 1100, height: 720 });

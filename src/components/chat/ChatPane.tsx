@@ -55,6 +55,7 @@ import {
   modelSupports1mContextBeta,
   modelsWithOpenRouter,
   modelsWithMistralAndOpenRouter,
+  runsHere,
   selectionFromRef,
   selectionsFromSettings,
   thinkingFromRef,
@@ -3601,6 +3602,7 @@ export function ChatPane({
                         : simpleStep ?? (hiddenPythonRunning ? t.chat.planning.python : undefined)
                     }
                     mark={simple?.mark}
+                    later={runsHere(currentModelRef.provider) ? t.sections.localAi.longWait : undefined}
                   />
                 </div>
               )}

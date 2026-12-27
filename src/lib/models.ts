@@ -459,8 +459,13 @@ export function fallbackModelEntry(
     available.find((m) => m.value === modelValue) ??
     available.find((m) => m.provider === provider) ??
     // What was asked of a model of this computer is never sent to an online one without a choice.
-    (provider === "local" || provider === "ollama" ? undefined : available[0])
+    (runsHere(provider) ? undefined : available[0])
   );
+}
+
+/** Its models run on this computer. */
+export function runsHere(provider: string): boolean {
+  return provider === "local" || provider === "ollama";
 }
 
 /** Providers whose models come from the catalog; others (mistral) keep their own source. */

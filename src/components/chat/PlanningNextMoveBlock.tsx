@@ -4,8 +4,8 @@ import { Claaky } from "../claaky/Claaky";
 import { useClaakyEnabled } from "../claaky/useClaakyEnabled";
 import { useT } from "../../lib/i18n";
 
-/** `mark` replaces the moving picture. */
-export function PlanningNextMoveBlock({ label, mark }: { label?: string; mark?: ReactNode }) {
+/** `mark` replaces the moving picture. `later` is said once the wait is long. */
+export function PlanningNextMoveBlock({ label, mark, later }: { label?: string; mark?: ReactNode; later?: string }) {
   const t = useT();
   const claakyOn = useClaakyEnabled();
   return (
@@ -28,6 +28,7 @@ export function PlanningNextMoveBlock({ label, mark }: { label?: string; mark?: 
           {label ?? t.chat.planning.label}
         </span>
       </div>
+      {later && <p className="planning-next-move__later">{later}</p>}
     </div>
   );
 }

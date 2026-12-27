@@ -601,6 +601,18 @@ html[data-theme="light"] {
 .planning-next-move {
   animation: msg-in 480ms var(--ease-expo) both;
 }
+.planning-next-move__later {
+  margin: 6px 5px 0;
+  color: var(--text-3);
+  font-size: var(--fs-xs);
+  visibility: hidden;
+  animation: long-wait 0s 15s forwards;
+}
+@keyframes long-wait {
+  to {
+    visibility: visible;
+  }
+}
 
 /* ================================================================
    Reduced motion: keep the look, drop the movement.

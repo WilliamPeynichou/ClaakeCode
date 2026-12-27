@@ -869,6 +869,7 @@ export const sections = {
     tooBig: "Trop grand pour cet ordinateur",
     noDisk: "Pas assez de place sur le disque",
     goodFor: { questions: "questions", documents: "documents", code: "code" },
+    longWait: "Le modèle lit la conversation sur cet ordinateur. La première réponse peut demander quelques minutes.",
     troubles: {
       stopped: "Ollama, qui fait tourner ce modèle, est arrêté.",
       engine: "Ce modèle n'a pas pu démarrer. Relancer Claake peut suffire ; sinon, il peut être supprimé puis téléchargé de nouveau.",
