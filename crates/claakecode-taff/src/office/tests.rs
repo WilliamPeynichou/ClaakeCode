@@ -199,7 +199,8 @@ fn unreadable_files_get_a_plain_explanation() {
     assert!(read_error(space.path(), "Documents/broken.pdf").contains("cannot be read"));
     assert!(read_error(space.path(), "Documents/locked.pdf").contains("cannot be read"));
     assert!(read_error(space.path(), "Documents/notes.exe").contains("cannot be read"));
-    assert!(read_error(space.path(), "Documents/missing.docx").contains("not found"));
+    let missing = read_error(space.path(), "Documents/missing.docx");
+    assert!(missing.contains("not found") && missing.contains("Documents/broken.docx, Documents/broken.pdf"), "{missing}");
 }
 
 #[test]

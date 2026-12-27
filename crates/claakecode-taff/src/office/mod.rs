@@ -21,7 +21,7 @@ use std::path::{Component, Path, PathBuf};
 use anyhow::{bail, Context, Result};
 use serde::Deserialize;
 
-use crate::spaces::{real_path, CREATIONS_DIR};
+use crate::spaces::{real_path, CREATIONS_DIR, DOCUMENTS_DIR};
 
 /// Line of the Taff system prompt about these tools.
 pub const PROMPT: &str = "For Word, Excel, PowerPoint, PDF and CSV files, use `read_document` to read them and `create_document` \
@@ -311,6 +311,21 @@ fn relative_to(space: &Path, file: &Path) -> String {
         .join("/")
 }
 
+/// Small models guess the name of a file: this gives them the real ones.
+fn not_found(space: &Path) -> String {
+    let files = [DOCUMENTS_DIR, CREATIONS_DIR].into_iter().flat_map(|folder| {
+        let entries = fs::read_dir(space.join(folder)).into_iter().flatten().flatten();
+        entries.map(move |entry| (folder, entry.file_name().to_string_lossy().into_owned()))
+    });
+    let mut names: Vec<String> = files
+        .filter(|(_, name)| !name.starts_with('.'))
+        .map(|(folder, name)| format!("{folder}/{name}"))
+        .collect();
+    names.sort();
+    names.truncate(50);
+    format!("This file was not found. The project has: {}.", if names.is_empty() { "no document".into() } else { names.join(", ") })
+}
+
 /// Canonical path of an existing file that stays inside the space.
 fn resolve_inside(space: &Path, requested: &Path) -> Result<PathBuf> {
     let joined = if requested.is_absolute() {
@@ -318,9 +333,7 @@ fn resolve_inside(space: &Path, requested: &Path) -> Result<PathBuf> {
     } else {
         space.join(requested)
     };
-    let path = joined
-        .canonicalize()
-        .context("This file was not found. Check the name in Documents or Creations.")?;
+    let path = joined.canonicalize().with_context(|| not_found(space))?;
     if !path.starts_with(space) {
         bail!("This file is outside the project. Only files of the project can be read.");
     }
