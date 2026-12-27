@@ -83,6 +83,8 @@ async fn the_models_of_the_folder_are_described_by_the_engine() {
     let known = UsedModel { engine: EngineId::Local, model: LocalModel { supports_thinking: true, ..model.clone() }, context_window: 32_768, measure: None };
     assert_eq!(engine.installed(std::slice::from_ref(&known)).await.unwrap()[0], known.model);
     assert_eq!(&engine.model("MAKER/good-4b-gguf").await.unwrap(), model, "the variant may be left out");
+    // As `LFM2-350M-Q4_K_M-hip-optimized.gguf`, which the engine names `OPTIMIZED`.
+    assert_eq!(&engine.model("maker/Good-4B-GGUF:Q4_0").await.unwrap(), model, "the file may have another variant than asked");
     assert_eq!(engine.model("maker/Half-GGUF").await, Err(EngineError::UnknownModel));
 }
 

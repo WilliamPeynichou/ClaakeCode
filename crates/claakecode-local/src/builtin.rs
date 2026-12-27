@@ -278,15 +278,14 @@ impl Engine for Builtin {
         Ok(self.all().await?.iter().filter(|entry| is(entry, &["incomplete"])).filter_map(|entry| entry["id"].as_str().map(str::to_string)).collect())
     }
 
-    /// Without its compression (`:Q4_K_M`), a name means the first one that is here.
+    /// The compression (`:Q4_K_M`) may be left out, or be written another way in the name of the file: the first one that is here is taken.
     async fn model(&self, name: &str) -> Result<LocalModel> {
         let wanted = name.trim().to_lowercase();
-        let named = |id: &str| {
-            let id = id.to_lowercase();
-            id == wanted || id.split(':').next() == Some(&wanted)
-        };
-        let entries = self.measured(named).await?;
-        entries.iter().find(|entry| entry["id"].as_str().is_some_and(named)).and_then(read).ok_or(EngineError::UnknownModel)
+        let source = |id: &str| id.split(':').next().unwrap_or_default().to_lowercase();
+        let same_source = |id: &str| source(id) == source(&wanted);
+        let entries = self.measured(same_source).await?;
+        let find = |named: &dyn Fn(&str) -> bool| entries.iter().find(|entry| entry["id"].as_str().is_some_and(named));
+        find(&|id| id.to_lowercase() == wanted).or_else(|| find(&same_source)).and_then(read).ok_or(EngineError::UnknownModel)
     }
 
     async fn pull(&self, name: &str, progress: &mut (dyn FnMut(Download) + Send)) -> Result<()> {

@@ -43,9 +43,13 @@ impl WriteFileTool {
     }
 
     pub fn descriptor(&self) -> ToolDescriptor {
+        let mut description = WRITE_FILE_DESCRIPTION.to_string();
+        if crate::space_policy::space_policy(&self.workspace_root).is_some() {
+            description.push_str(". Text files only: for .docx, .xlsx, .pptx and .pdf, call `create_document`");
+        }
         ToolDescriptor {
             name: "write_file".into(),
-            description: WRITE_FILE_DESCRIPTION.into(),
+            description,
             input_schema: json!({
                 "type": "object",
                 "properties": {
@@ -166,7 +170,7 @@ fn validate_write_target(
     let extension = target.absolute_path.extension().unwrap_or_default().to_ascii_lowercase();
     if ["docx", "xlsx", "pptx", "pdf"].iter().any(|document| extension == *document) {
         bail!(
-            "{} is not a text file: written here, it would not open. Use `create_document` or `edit_document` if you have them, or else a program",
+            "nothing was written: {} is not a text file. Call `create_document` or `edit_document` if you have them, or else make it with a program",
             target.relative_path
         );
     }

@@ -181,6 +181,17 @@ fn zip_of(entries: &[(&str, &[u8])]) -> Vec<u8> {
     zip.finish().unwrap().into_inner()
 }
 
+/// Small models give the title to the tool, and the rest to the user.
+#[test]
+fn a_title_alone_is_not_a_document() {
+    let space = space();
+    for (path, content) in [("Note.docx", "`blocks`"), ("Note.pdf", "`blocks`"), ("Note.pptx", "`slides`"), ("Note.xlsx", "`sheets`")] {
+        let request = serde_json::from_value(json!({ "path": path, "title": "Ordre du jour" })).unwrap();
+        let refusal = create_document(space.path(), &request).err().expect(path).to_string();
+        assert!(refusal.contains(content), "{path}: {refusal}");
+    }
+}
+
 #[test]
 fn unreadable_files_get_a_plain_explanation() {
     let space = space();
@@ -200,7 +211,7 @@ fn unreadable_files_get_a_plain_explanation() {
     assert!(read_error(space.path(), "Documents/locked.pdf").contains("cannot be read"));
     assert!(read_error(space.path(), "Documents/notes.exe").contains("cannot be read"));
     let missing = read_error(space.path(), "Documents/missing.docx");
-    assert!(missing.contains("not found") && missing.contains("Documents/broken.docx, Documents/broken.pdf"), "{missing}");
+    assert!(missing.contains("not found") && missing.contains("Documents/broken.docx, Documents/broken.pdf") && missing.ends_with("secret.docx."), "{missing}");
 }
 
 #[test]

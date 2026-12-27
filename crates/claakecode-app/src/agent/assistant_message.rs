@@ -86,9 +86,19 @@ impl AssistantMessageBuilder {
             .get(&index)
             .cloned()
             .unwrap_or_default();
-        let value =
-            normalize_tool_call_input(serde_json::from_str(&raw).unwrap_or(Value::String(raw)));
-        (id, name, value)
+        let value = serde_json::from_str(&raw)
+            .ok()
+            .or_else(|| self.refused_input(index, &raw))
+            .unwrap_or(Value::String(raw));
+        (id, name, normalize_tool_call_input(value))
+    }
+
+    /// What `write_file` had received when it was refused. Left as a cut text, a small model would
+    /// take it for the way to call the tool.
+    fn refused_input(&self, index: usize, raw: &str) -> Option<Value> {
+        self.meta.get(&index)?.get("preflight_aborted")?;
+        let close = |end: &&str| serde_json::from_str(&format!("{raw}{end}")).ok();
+        ["}", "\"}"].iter().find_map(close)
     }
 
     pub(super) fn finish(mut self) -> ChatMessage {
@@ -141,6 +151,24 @@ impl AssistantMessageBuilder {
         ChatMessage {
             role: Role::Assistant,
             parts,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_refused_file_leaves_its_path_and_not_a_cut_text() {
+        for cut in [r#"{"path":"Lettre.docx""#, r#"{"path":"Lettre.docx","content":"Madame"#] {
+            let mut message = AssistantMessageBuilder::default();
+            message.open(0, PartKind::ToolCall);
+            message.register_tool(0, "1".into(), "write_file".into());
+            message.push_tool_json(0, cut);
+            assert_eq!(message.finalize_tool(0).2, json!({ "value": cut }), "an answer cut by accident is never taken for a whole one");
+            message.insert_meta_field(0, "preflight_aborted", json!(true));
+            assert_eq!(message.finalize_tool(0).2["path"], "Lettre.docx");
         }
     }
 }

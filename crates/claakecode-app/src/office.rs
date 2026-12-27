@@ -228,6 +228,7 @@ pub async fn run(workspace: &Path, name: &str, input: Value) -> ToolRunResult {
 
 fn run_blocking(workspace: &Path, name: &str, input: Value) -> ToolRunResult {
     let failed = |error: anyhow::Error| ToolRunResult::err(format!("{error:#}"), Vec::new());
+    let mixed_up = |error: serde_json::Error, example: &str| ToolRunResult::err(format!("{error}. For example: {example}"), Vec::new());
     if name == tool_names::READ_DOCUMENT {
         return match serde_json::from_value::<ReadRequest>(input) {
             Ok(request) => read_document(workspace, &request)
@@ -239,7 +240,7 @@ fn run_blocking(workspace: &Path, name: &str, input: Value) -> ToolRunResult {
     if name == tool_names::EDIT_DOCUMENT {
         let request = match serde_json::from_value::<EditRequest>(input) {
             Ok(request) => request,
-            Err(error) => return failed(error.into()),
+            Err(error) => return mixed_up(error, r#"{"path": "Documents/Modèle.docx", "changes": [{"type": "replace", "find": "[NOM]", "by": "Mme Diallo"}]}"#),
         };
         let in_place = request.save_as.is_none() && request.path.starts_with("Creations/");
         let before = snapshot_workspace_paths(workspace, in_place.then_some(&request.path));
@@ -262,7 +263,7 @@ fn run_blocking(workspace: &Path, name: &str, input: Value) -> ToolRunResult {
     }
     let request = match serde_json::from_value::<CreateRequest>(input) {
         Ok(request) => request,
-        Err(error) => return failed(error.into()),
+        Err(error) => return mixed_up(error, r#"{"path": "Lettre.docx", "blocks": [{"type": "heading", "text": "Objet"}, {"type": "paragraph", "text": "Madame,"}]}"#),
     };
     let existing: Vec<String> = if request.replace {
         let name = request
@@ -327,6 +328,13 @@ mod tests {
         let edited = run(&space, tool_names::EDIT_DOCUMENT, change).await;
         assert!(!edited.is_error, "{}", edited.content);
         assert_eq!(edited.file_changes[0].relative_path, "Creations/Lettre.docx");
+
+        // Small models mix up the fields.
+        let example = |refused: ToolRunResult| refused.content.split_once("For example: ").expect("an example").1.to_string();
+        let mixed = json!({ "path": "Creations/Lettre.docx", "changes": [{ "type": "replace", "find": "Léa", "like": "Zoé" }] });
+        serde_json::from_str::<EditRequest>(&example(run(&space, tool_names::EDIT_DOCUMENT, mixed).await)).unwrap();
+        let mixed = json!({ "path": "Note.docx", "blocks": [{ "type": "paragraph", "header": ["Zoé"] }] });
+        serde_json::from_str::<CreateRequest>(&example(run(&space, tool_names::CREATE_DOCUMENT, mixed).await)).unwrap();
         let _ = std::fs::remove_dir_all(&space);
     }
 }

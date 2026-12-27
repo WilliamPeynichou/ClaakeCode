@@ -18,7 +18,7 @@ use std::fs;
 use std::io::Write as _;
 use std::path::{Component, Path, PathBuf};
 
-use anyhow::{bail, Context, Result};
+use anyhow::{anyhow, bail, Context, Result};
 use serde::Deserialize;
 
 use crate::spaces::{real_path, CREATIONS_DIR, DOCUMENTS_DIR};
@@ -261,8 +261,8 @@ pub fn create_document(space: &Path, request: &CreateRequest) -> Result<Created>
         );
     }
     let empty = request.blocks.is_empty() && request.sheets.is_empty() && request.slides.is_empty();
-    if request.title.is_none() && empty {
-        bail!("There is nothing to write yet. Give a title and some content, or the sheets.");
+    if empty {
+        bail!("There is nothing to write yet. Give the content too: `blocks` for Word and PDF, `sheets` for Excel and CSV, `slides` for PowerPoint.");
     }
     let (bytes, notes) = content(&space, request)?;
     if request.replace {
@@ -312,7 +312,7 @@ fn relative_to(space: &Path, file: &Path) -> String {
 }
 
 /// Small models guess the name of a file: this gives them the real ones.
-fn not_found(space: &Path) -> String {
+fn not_found(space: &Path) -> anyhow::Error {
     let files = [DOCUMENTS_DIR, CREATIONS_DIR].into_iter().flat_map(|folder| {
         let entries = fs::read_dir(space.join(folder)).into_iter().flatten().flatten();
         entries.map(move |entry| (folder, entry.file_name().to_string_lossy().into_owned()))
@@ -323,7 +323,7 @@ fn not_found(space: &Path) -> String {
         .collect();
     names.sort();
     names.truncate(50);
-    format!("This file was not found. The project has: {}.", if names.is_empty() { "no document".into() } else { names.join(", ") })
+    anyhow!("This file was not found. The project has: {}.", if names.is_empty() { "no document".into() } else { names.join(", ") })
 }
 
 /// Canonical path of an existing file that stays inside the space.
@@ -333,7 +333,7 @@ fn resolve_inside(space: &Path, requested: &Path) -> Result<PathBuf> {
     } else {
         space.join(requested)
     };
-    let path = joined.canonicalize().with_context(|| not_found(space))?;
+    let path = joined.canonicalize().map_err(|_| not_found(space))?;
     if !path.starts_with(space) {
         bail!("This file is outside the project. Only files of the project can be read.");
     }
