@@ -47,6 +47,8 @@ export async function openApp(application, shots) {
     if (!box) await fail(`no field: ${css}`);
     await session("POST", `/element/${box}/value`, { text: words + ENTER });
   };
+  // On Windows, the driver answers before the page is there.
+  await until("the window", () => run("return document.querySelectorAll('#root *').length"), 90_000);
   return {
     shot, text, until,
     /** Starts again with these values in the memory of the window. */

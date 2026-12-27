@@ -1,5 +1,5 @@
-// A model that runs on this computer, in the real app and without any account. Nothing is played: Ollama and the model are
-// real, and the app downloads the model itself. Run by `.github/workflows/app.yml`.
+// Models that run on this computer, in the real app and without any account. Nothing is played: the engine of Claake, Ollama
+// and the models are real, and the app downloads the models itself. Run by `.github/workflows/app.yml` on Linux and Windows.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
@@ -8,8 +8,10 @@ import path from "node:path";
 import { openApp, wait } from "./app.mjs";
 
 /** Small, and still able to use tools and to hold the long conversation of an RLM chat. */
-const MODEL = "llama3.2:1b";
+const MODEL = "unsloth/Llama-3.2-1B-Instruct-GGUF:Q4_K_M";
+const OLLAMA_MODEL = "qwen3:0.6b";
 
+const windows = process.platform === "win32";
 const project = path.join(os.homedir(), "projet");
 const git = (...args) => execFileSync("git", ["-C", project, "-c", "user.name=Essai", "-c", "user.email=essai@example.org", ...args]);
 fs.mkdirSync(project, { recursive: true });
@@ -19,52 +21,72 @@ git("add", ".");
 git("commit", "-qm", "début");
 
 const button = (label) => `//button[contains(normalize-space(.), "${label}")]`;
-/** The models that Ollama has in memory, with the length of conversation it opened. */
-const loaded = async () => (await (await fetch("http://127.0.0.1:11434/api/ps")).json()).models.map((model) => [model.name, model.context_length]);
+const end = (...programs) => {
+  for (const name of programs) {
+    if (windows) execFileSync("taskkill", ["/F", "/T", "/IM", `${name}.exe`]);
+    else execFileSync("pkill", ["-x", name]);
+  }
+};
 
-const app = await openApp(path.resolve("target/debug/claakecode"), "shots");
+const app = await openApp(path.resolve("target/debug", windows ? "claakecode.exe" : "claakecode"), "shots");
+// So small a model may lose its way in the tools: the beginning of its answer is enough.
+const answers = () => app.count('.chat-col .md, .chat-col [class*="tool-card"]');
+/** Asks something in the open chat, then frees the engine: it answers one conversation at a time. */
+const ask = async (words, shot) => {
+  const before = await answers();
+  const start = Date.now();
+  await app.say(words);
+  await app.until(`an answer to "${words}"`, async () => (await answers()) > before, 900_000);
+  console.log(`${shot}: ${Math.round((Date.now() - start) / 1000)} s`);
+  await app.shot(shot);
+  if ((await app.text()).includes("Arrêter")) await app.tap(button("Arrêter")).catch(() => {});
+};
+const add = async (model) => {
+  await app.enter(".local-ai__add input", model);
+  await app.sees(`Téléchargement de ${model}`);
+};
 try {
-  await app.startWith({ "claake.mode": "code", "claakecode.lastWorkspace": project });
+  await app.startWith({ "claakecode.language": "fr", "claake.mode": "code", "claakecode.lastWorkspace": project });
   await app.until("the app", () => app.count('[title="Réglages"]'), 60_000);
   await app.tap('//*[@title="Réglages"]');
   await app.tap(`//*[contains(@class, "settings-pane__nav-item")][contains(., "IA locale")]`);
-  await app.sees("Ollama est arrêté");
-  await app.tap(button("Ouvrir Ollama"));
-  await app.sees("en marche", 60_000);
 
-  await app.enter(".local-ai__add input", MODEL);
-  await app.sees(`Téléchargement de ${MODEL}`);
-  await app.shot("local-1-download");
+  // With nothing to install: the engine of Claake.
+  await app.sees("Aucun modèle sur cet ordinateur");
+  await app.shot("local-1-empty");
+  if ((await app.text()).includes("Un autre modèle")) await app.tap(button("Un autre modèle"));
+  await add(MODEL);
   await app.sees("Retirer de Claake", 900_000);
   await app.tap(button("Tester"));
   await app.sees("Retester", 300_000);
   await app.shot("local-2-tested");
   console.log((await app.text()).split("\n").filter((line) => /Go|attente|tokens|Rapide|Lent|lent/.test(line)).join("\n"));
-
-  // So small a model may lose its way in the tools: the beginning of its answer is enough.
-  const answers = () => app.count('.chat-col .md, .chat-col [class*="tool-card"]');
-  await app.say("Say hello in one word.");
-  await app.until("an answer of the chat", answers, 900_000);
-  await app.shot("local-3-chat");
-  assert.deepEqual(await loaded(), [[`claake/${MODEL}`, 131_072]]);
-  // Ollama answers one conversation at a time.
-  if ((await app.text()).includes("Arrêter")) await app.tap(button("Arrêter")).catch(() => {});
-
-  // The engine calls Ollama by itself.
+  await ask("Say hello in one word.", "local-3-chat");
   await app.tap('//*[contains(@class, "chat-surface-tab")][@data-surface="rlm"]');
   await app.tap('//button[contains(@class, "rlm-empty__cta")]');
   await app.until("a new RLM chat", async () => !(await app.count(".rlm-empty__cta")), 60_000);
-  await app.say("Say hello in one word.");
-  await app.until("an answer of the RLM chat", answers, 900_000);
-  await app.shot("local-4-rlm");
-  assert.deepEqual(await loaded(), [[`claake/${MODEL}`, 131_072]]);
-
-  execFileSync("pkill", ["-x", "ollama"]);
-  await wait(2000);
+  await ask("Say hello in one word.", "local-4-rlm");
+  // An engine that has crashed starts again with the next message.
+  end("llama-server");
+  await wait(1000);
   await app.tap('//*[contains(@class, "chat-surface-tab")][@data-surface="chat"]');
+  await ask("Say goodbye in one word.", "local-5-again");
+
+  // Then Ollama, which this computer has too.
+  await app.tap(button("Ouvrir Ollama"));
+  await app.sees("en marche", 60_000);
+  await add(OLLAMA_MODEL);
+  await app.until("the model of Ollama", async () => (await app.text()).split("Retirer de Claake").length === 3, 600_000);
+  await app.tap('//*[contains(@class, "composer__picker")][@data-kind="model"]//button');
+  await app.tap(`//*[contains(@class, "composer__popover-row")][contains(., "${OLLAMA_MODEL}")]`);
+  await ask("Say thank you in one word.", "local-6-ollama");
+  const loaded = (await (await fetch("http://127.0.0.1:11434/api/ps")).json()).models.map((model) => [model.name, model.context_length]);
+  assert.deepEqual(loaded, [[`claake/${OLLAMA_MODEL}`, 32_768]]);
+  end(...(windows ? ["ollama app", "ollama"] : ["ollama"]));
+  await wait(2000);
   await app.say("And now?");
-  await app.sees("qui fait tourner ce modèle, est arrêté", 30_000);
-  await app.shot("local-5-stopped");
+  await app.sees("qui fait tourner ce modèle, est arrêté", 60_000);
+  await app.shot("local-7-stopped");
   await app.tap(button("Ouvrir Ollama"));
   await app.sees("Ollama est ouvert", 60_000);
   console.log("ok");

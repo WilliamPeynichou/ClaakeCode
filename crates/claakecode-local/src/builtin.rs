@@ -207,7 +207,7 @@ impl Builtin {
         let entry = self.entry(&model.name).await?;
         let taken = |kind: Option<&str>| -> u64 {
             let devices = entry["memory"]["effective"]["devices"].as_array().into_iter().flatten();
-            devices.filter(|device| kind.is_none_or(|kind| device["kind"] == kind)).map(|device| bytes(device, &["model", "context", "compute"])).sum()
+            devices.filter(|device| kind.map_or(true, |kind| device["kind"] == kind)).map(|device| bytes(device, &["model", "context", "compute"])).sum()
         };
         Ok(Measure {
             read_per_second: speed(&answers[0], "prompt_per_second"),

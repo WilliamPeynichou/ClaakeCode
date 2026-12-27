@@ -1,11 +1,13 @@
 name: Local AI
 
-# Claake against a real Ollama and a real, very small model, on the three systems: the length of the conversation, the tools
-# and the measure depend on Ollama itself. The whole app does the same on Linux in `app.yml`.
+# Claake against its real engine, then against a real Ollama, with a very small model, on the three systems: the length of the
+# conversation, the tools and the measure depend on them. The whole app does the same on Linux and Windows in `app.yml`.
 on:
   pull_request:
     paths:
-      - crates/claakecode-ollama/**
+      - crates/claakecode-local/**
+      - scripts/prepare-engine.mjs
+      - scripts/engine/**
       - .github/workflows/local-ai.yml
   workflow_dispatch:
 
@@ -13,7 +15,7 @@ permissions:
   contents: read
 
 jobs:
-  ollama:
+  engines:
     name: ${{ matrix.system }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 40
@@ -47,6 +49,21 @@ jobs:
 
       - uses: swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
 
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: 22
+
+      - name: The engine of Claake
+        run: |
+          node scripts/prepare-engine.mjs --force
+          export CLAAKECODE_ENGINE=$(ls "$PWD"/src-tauri/engine/"$(rustc -vV | sed -n 's/^host: \([^-]*\).*/\1/p')"/llama-server*)
+          "$CLAAKECODE_ENGINE" --list-devices
+          cargo test --locked -p claakecode-local -- --include-ignored --nocapture --skip ollama_leaves_no_trace
+
+      - name: What the engine said
+        if: always()
+        run: tail -c 6000 "${TMPDIR:-${TEMP:-/tmp}}"/claake-engine-real/engine.log || true
+
       - name: Start Ollama
         env:
           FILE: ${{ matrix.file }}
@@ -68,7 +85,7 @@ jobs:
           "$program" pull "$MODEL" > /dev/null 2>&1
 
       - name: Test
-        run: CLAAKECODE_OLLAMA_MODEL="$MODEL" cargo test --locked -p claakecode-ollama -- --include-ignored --nocapture
+        run: CLAAKECODE_OLLAMA_MODEL="$MODEL" cargo test --locked -p claakecode-local --test real -- --ignored --nocapture ollama
 
       - name: What Ollama said
         if: always()

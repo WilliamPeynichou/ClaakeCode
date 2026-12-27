@@ -23,6 +23,7 @@
 /src-tauri/binaries/uv-*
 /src-tauri/prime/
 /src-tauri/python/
+/src-tauri/engine/
 /.e2e/
 /target
 .vercel

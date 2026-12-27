@@ -7,6 +7,7 @@
       "binaries/uv"
     ],
     "resources": {
+      "engine/": "engine/",
       "prime/": "prime/",
       "python/": "python/"
     }

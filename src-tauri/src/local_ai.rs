@@ -377,7 +377,7 @@ pub(super) async fn local_ai_add(app: AppHandle, state: State<'_, DesktopState>,
                     }
                 }
                 // Ollama says it many times per second.
-                if told.is_none_or(|told| told.elapsed() > Duration::from_millis(250)) {
+                if told.map_or(true, |told: std::time::Instant| told.elapsed() > Duration::from_millis(250)) {
                     told = Some(std::time::Instant::now());
                     let _ = app.emit(PROGRESS_EVENT, DownloadRow { engine: id, name: name.clone(), progress });
                 }
