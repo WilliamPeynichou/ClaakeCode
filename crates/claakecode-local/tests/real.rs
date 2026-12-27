@@ -14,7 +14,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use claakecode_core::{ChatMessage, Effort, Provider, ProviderRequest, StreamEvent, ToolDescriptor};
+use claakecode_core::{ChatMessage, Effort, Part, Provider, ProviderRequest, Role, StreamEvent, ToolDescriptor};
 use claakecode_local::{Builtin, Engine, EngineError, LocalModel, LocalProvider, Ollama, UsedModel, MIN_CONTEXT, OLLAMA_ADDRESS};
 use futures::StreamExt;
 use serde_json::{json, Value};
@@ -32,7 +32,12 @@ async fn reads_everything_and_uses_a_tool(engine: Arc<dyn Engine>, model: &Local
     };
     let request = ProviderRequest::new(
         reference.with_effort(Effort::None),
-        vec![ChatMessage::user_text("Open the door: call your tool with the password.")],
+        vec![
+            ChatMessage::user_text("Where are you?"),
+            // Stopped before it said a word.
+            ChatMessage { role: Role::Assistant, parts: vec![Part::Thinking { text: "Well,".into(), meta: None }] },
+            ChatMessage::user_text("Open the door: call your tool with the password."),
+        ],
     )
     .with_system(format!("The password is TURQUOISE.\n\n{filler}"))
     .with_tools(vec![tool]);

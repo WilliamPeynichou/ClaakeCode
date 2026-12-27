@@ -182,10 +182,25 @@ pub fn plain_chat_request<'a>(
     caps: &ModelCapabilities,
     model: &'a str,
 ) -> Result<impl Serialize + 'a> {
+    // An answer stopped before its first word is missing here, or has no content. Many models refuse a conversation
+    // that does not alternate, and the servers refuse an answer without content: nothing could be said after it.
+    // Empty rather than a word such as "(interrupted)", which small models repeat.
+    let empty = || Some(wire::WireContent::Text(String::new()));
+    let mut messages = Vec::new();
+    for mut message in to_wire_messages(request, caps.supports_images, CacheMode::None)? {
+        match (&mut message, messages.last()) {
+            (wire::WireMessage::Assistant { content: content @ None, tool_calls, .. }, _) if tool_calls.is_empty() => *content = empty(),
+            (wire::WireMessage::User { .. }, Some(wire::WireMessage::User { .. } | wire::WireMessage::Tool { .. })) => {
+                messages.push(wire::WireMessage::Assistant { role: "assistant", content: empty(), reasoning: None, tool_calls: Vec::new() });
+            }
+            _ => {}
+        }
+        messages.push(message);
+    }
     Ok(wire::ChatCompletionsRequest {
         model,
         cache_control: None,
-        messages: to_wire_messages(request, caps.supports_images, CacheMode::None)?,
+        messages,
         tools: request.tools.iter().map(to_wire_tool).collect(),
         max_tokens: Some(request.output_token_budget(caps)),
         temperature: request.temperature,
@@ -914,9 +929,9 @@ fn _capabilities_for_catalog(model: &OpenRouterCatalogModel) -> ModelCapabilitie
 #[cfg(test)]
 mod tests {
     use serde_json::json;
-    use claakecode_core::{ChatMessage, ModelCapabilities, ModelRef, ProviderRequest};
+    use claakecode_core::{ChatMessage, ModelCapabilities, ModelRef, Part, ProviderRequest, Role};
 
-    use super::{build_chat_request, cache_mode_for_model, model_info, CacheMode};
+    use super::{build_chat_request, cache_mode_for_model, model_info, plain_chat_request, CacheMode};
 
     fn caps(model: &str) -> ModelCapabilities {
         model_info::capabilities_from_parts(model, 128_000, 8_192, false, false, true)
@@ -941,6 +956,45 @@ mod tests {
         let value = serde_json::to_value(&body).unwrap();
 
         assert_eq!(value["max_tokens"], json!(32_000));
+    }
+
+    /// Before its first word, while it was thinking, or during a tool.
+    #[test]
+    fn a_stopped_answer_does_not_block_a_plain_chat() {
+        let answer = |part| ChatMessage { role: Role::Assistant, parts: vec![part] };
+        let request = ProviderRequest::new(
+            ModelRef::new("local", "m"),
+            vec![
+                ChatMessage::user_text("a"),
+                ChatMessage::user_text("b"),
+                answer(Part::Thinking { text: "hm".into(), meta: None }),
+                ChatMessage::user_text("c"),
+                answer(Part::ToolCall { id: "1".into(), name: "glob".into(), input: json!({}), meta: None }),
+                ChatMessage {
+                    role: Role::User,
+                    parts: vec![Part::ToolResult { tool_call_id: "1".into(), content: "stopped".into(), images: Vec::new(), is_error: true, meta: None }],
+                },
+                ChatMessage::user_text("d"),
+            ],
+        );
+
+        let body = serde_json::to_value(plain_chat_request(&request, &caps("m"), "m").unwrap()).unwrap();
+
+        let turns = body["messages"].as_array().unwrap().iter().map(|message| (message["role"].as_str().unwrap(), message["content"].as_str()));
+        assert_eq!(
+            turns.collect::<Vec<_>>(),
+            [
+                ("user", Some("a")),
+                ("assistant", Some("")),
+                ("user", Some("b")),
+                ("assistant", Some("")),
+                ("user", Some("c")),
+                ("assistant", None),
+                ("tool", Some("stopped")),
+                ("assistant", Some("")),
+                ("user", Some("d")),
+            ]
+        );
     }
 
     #[test]

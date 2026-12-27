@@ -36,7 +36,8 @@ Des modèles qui tournent sur l'ordinateur de l'utilisateur, avec le moteur livr
 - **Outils obligatoires.** Un modèle qui ne sait pas appeler d'outils, ou qui retient moins de 16 000 tokens, n'est pas proposé : tout Claake passe par les outils.
 - **RLM à partir de 128 000 tokens.** Le moteur part d'environ 15 000 tokens, en garde 20 000 après chaque compaction et réserve 24 000 : plus court, il passerait son temps à compacter.
 - **Le modèle reste chargé 30 minutes** après un message. Sinon Ollama le décharge après 5 minutes et relit toute la conversation.
-- **Réflexion coupée au départ** : elle ralentit beaucoup un modèle local. Elle se rallume dans le choix habituel.
+- **Réflexion coupée au départ** : elle ralentit beaucoup un modèle local. Elle se rallume dans le choix habituel. Le niveau d'un modèle en ligne ne passe pas à un modèle local, ni l'inverse (`thinkingAfter`).
+- **Une réponse arrêtée ne bloque pas la suite.** Les moteurs refusent une réponse sans contenu, et le gabarit de certains modèles (Ministral 3) refuse deux messages de l'utilisateur à la suite. `plain_chat_request` met une réponse vide entre les deux ; le chat RLM fait de même (`requiresAssistantAfterToolResult`). Vide plutôt qu'un mot comme « (interrompu) » : essayé sur douze modèles, les petits recopient ce mot.
 - **Pas d'Ollama dans l'installeur** : 243 Mo sur Mac, 2,1 Go sur Windows. Il reste utile pour une carte NVIDIA : il se sert de CUDA, que le moteur de Claake n'a pas.
 - **La mesure fait foi.** L'analyse de l'ordinateur donne une première idée ; le bouton « Tester » pose deux vraies questions et mesure la lecture, l'écriture, l'usage d'un outil et la part du modèle sur la carte graphique.
 

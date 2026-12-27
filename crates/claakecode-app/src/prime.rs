@@ -690,7 +690,11 @@ pub fn declare_local_models(agent_dir: &std::path::Path, engines: &[Arc<dyn Engi
             "baseUrl": format!("{}/v1", engine.address()),
             "api": "openai-completions",
             "apiKey": engine.key(),
-            "compat": { "supportsStore": false, "supportsDeveloperRole": false, "maxTokensField": "max_tokens" },
+            "compat": {
+                "supportsStore": false, "supportsDeveloperRole": false, "maxTokensField": "max_tokens",
+                // The template of some models refuses roles that do not alternate, as after a stopped answer.
+                "requiresAssistantAfterToolResult": true,
+            },
             "models": models,
         }))
     };
@@ -2480,9 +2484,16 @@ mod tests {
             binary: binary.into(), data_dir: root.clone(), uv_dir: None, credentials: vec![], compaction: CompactionProfile::Standard,
         }).await.unwrap();
         let sid = create_session(&sidecar.socket, &root, "local", None).await.unwrap();
-        let compacts_at = set_model(&sidecar.socket, &sid, "local", NAME).await.unwrap();
+        let wire_name = engine.wire_name(NAME);
+        let compacts_at = set_model(&sidecar.socket, &sid, "local", &wire_name).await.unwrap();
         assert_eq!(compacts_at, 40_960, "before the end of the conversation that the engine opened");
         set_thinking_level(&sidecar.socket, &sid, "off").await.unwrap();
+        // The first answer is stopped before a word.
+        let stop = async {
+            requests.recv().await.unwrap();
+            abort_session(&sidecar.socket, &sid).await.unwrap();
+        };
+        let _ = tokio::join!(run_prompt(&sidecar.socket, &sid, "wait", Duration::from_secs(wait + 60), |_| {}), stop);
         let mut text = String::new();
         run_prompt(&sidecar.socket, &sid, "hi", Duration::from_secs(wait + 60), |event| {
             if let crate::AgentEvent::TextChunk { delta } = event { text.push_str(&delta); }
@@ -2490,12 +2501,14 @@ mod tests {
         assert_eq!(text, "LOCAL-TEXT");
         let (key, request) = requests.recv().await.unwrap();
         assert_eq!(key, engine.key());
-        assert_eq!((&request["model"], &request["max_tokens"], &request["reasoning_effort"]), (&json!(NAME), &json!(8_192), &json!("none")));
+        assert_eq!((&request["model"], &request["max_tokens"], &request["reasoning_effort"]), (&json!(wire_name), &json!(8_192), &json!("none")));
+        let roles = request["messages"].as_array().unwrap().iter().map(|message| message["role"].as_str().unwrap()).collect::<Vec<_>>();
+        assert!(roles.starts_with(&["system", "user", "assistant", "user"]) && !roles.windows(2).any(|pair| pair == ["user", "user"]), "{roles:?}");
         assert_eq!(request["tools"][0]["function"]["name"], "ipython");
         // The length of conversation changed in the settings: the running daemon follows.
         let longer = UsedModel { context_window: 131_072, ..used };
         declare_local_models(&root.join("agent"), &engines, &[longer]).unwrap();
-        assert_eq!(set_model(&sidecar.socket, &sid, "local", NAME).await.unwrap(), 106_496);
+        assert_eq!(set_model(&sidecar.socket, &sid, "local", &wire_name).await.unwrap(), 106_496);
         sidecar.stop().await.unwrap();
         let _ = std::fs::remove_dir_all(dir);
     }

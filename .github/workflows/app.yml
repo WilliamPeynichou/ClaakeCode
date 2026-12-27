@@ -103,6 +103,10 @@ jobs:
           mkdir -p "$HOME"
           dbus-run-session -- xvfb-run -a --server-args="-screen 0 1440x900x24" node tests/app/rlm.mjs
 
+      - name: The RLM engine, with a played model of this computer
+        if: always() && needs.concerned.outputs.local == 'true'
+        run: PRIME_AGENT_BIN="$(ls "$PWD"/src-tauri/binaries/prime-agent-*-gnu)" cargo test --locked -p claakecode-app --lib -- --ignored real_sidecar_talks_to_a_model_of_this_computer
+
       - name: A model that runs on this computer
         if: always() && needs.concerned.outputs.local == 'true'
         timeout-minutes: 40
