@@ -1,0 +1,122 @@
+/* Settings › Model routing. The rest comes from local-ai.css. */
+.relay__switch {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  color: var(--text-0);
+}
+
+.relay__switch small {
+  display: block;
+  margin-top: 2px;
+}
+
+.relay textarea,
+.relay input[type="text"],
+.relay input[type="number"] {
+  min-width: 0;
+  padding: 5px 8px;
+  border: 1px solid var(--line-1);
+  border-radius: var(--r-med);
+  background: var(--bg-2);
+  color: var(--text-0);
+  font: inherit;
+  font-size: var(--fs-xs);
+}
+
+.relay textarea {
+  width: 100%;
+  resize: vertical;
+}
+
+.relay input[type="text"] {
+  width: 100%;
+}
+
+.relay input[type="number"] {
+  width: 68px;
+}
+
+.relay .local-ai__line .relay__name {
+  flex: 1 1 140px;
+  width: auto;
+  font-weight: 600;
+}
+
+.relay__add {
+  justify-self: start;
+}
+
+.relay__field {
+  display: grid;
+  gap: 6px;
+}
+
+.relay__answers {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 10px;
+}
+
+.relay__answers .local-ai__card {
+  align-content: start;
+}
+
+.relay__text {
+  min-width: 0;
+  max-height: 320px;
+  overflow: auto;
+  color: var(--text-0);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.relay__earlier ul {
+  display: grid;
+  gap: 4px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.relay__earlier button {
+  max-width: 100%;
+  overflow: hidden;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: var(--text-1);
+  font: inherit;
+  font-size: var(--fs-xs);
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.relay__table {
+  overflow-x: auto;
+}
+
+.relay__table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-xs);
+}
+
+.relay__table th {
+  color: var(--text-3);
+  font-weight: 500;
+  text-align: left;
+}
+
+.relay__table th,
+.relay__table td {
+  padding: 6px 10px 6px 0;
+  border-bottom: 1px solid var(--divider);
+  vertical-align: top;
+}
+
+.relay__table td small {
+  display: block;
+}

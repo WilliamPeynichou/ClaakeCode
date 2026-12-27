@@ -12,6 +12,7 @@ import type {
 } from "../../types";
 import { canonicalToolName, isToolName } from "../../lib/tools";
 import { messages } from "../../lib/i18n";
+import type { RelayNote } from "../../lib/relay";
 import { addTurnUsage, type TurnUsage } from "../../lib/turnUsage";
 
 const MIN_VISIBLE_TURN_DURATION_MS = 90_000;
@@ -98,6 +99,8 @@ export type ChatBlock =
       id: string;
       durationMs: number;
     }
+  /** A small model of this computer tried this request first. */
+  | { kind: "relay"; id: string; note: RelayNote }
   /** Warning saved with the chat: an Ask or Plan turn changed files. */
   | { kind: "mode-notice"; id: string; text: string }
   | { kind: "compaction-failed"; id: string; detail: string }
@@ -378,6 +381,8 @@ function blocksFromHistory(history: ChatMessage[]): ChatBlock[] {
           });
         } else if (part.type === "text") {
           if (isPlanSource(part)) continue;
+          const note = (part.meta as { relay?: RelayNote } | null | undefined)?.relay;
+          if (note) blocks.push({ kind: "relay", id: id("r"), note });
           if (!part.text) continue;
           if (isModeNoticeText(part)) {
             blocks.push({ kind: "mode-notice", id: id("n"), text: part.text });
@@ -1653,6 +1658,16 @@ export function applyEvent(
           },
         ],
       };
+
+    case "relay": {
+      const { type: _type, ...note } = event;
+      const at = state.blocks.findIndex((block) => block.kind === "relay" && block.note.state === "trying");
+      const next: ChatBlock = { kind: "relay", id: at < 0 ? `s-r-${Date.now()}` : state.blocks[at].id, note };
+      if (at < 0) return { ...state, blocks: [...state.blocks, next] };
+      // What it wrote before giving up is not the answer.
+      const after = note.state === "answered" ? state.blocks.slice(at + 1) : [];
+      return withStreamPhase(state, after.length > 0 ? state.streamPhase : "waiting", { blocks: [...state.blocks.slice(0, at), next, ...after] });
+    }
 
     case "rate_limited":
       return withStreamPhase(state, "waiting", {

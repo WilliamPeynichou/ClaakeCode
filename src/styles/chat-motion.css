@@ -314,6 +314,28 @@ html[data-theme="light"] {
   animation: msg-in 520ms var(--ease-expo) both;
 }
 
+/* A small model of this computer answered, or left the request. */
+.relay-note {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-3);
+  font-size: 12px;
+}
+.relay-note[data-state="answered"] svg {
+  color: var(--ok);
+}
+.relay-note button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-1);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
 /* ================================================================
    5. Markdown polish
    ================================================================ */

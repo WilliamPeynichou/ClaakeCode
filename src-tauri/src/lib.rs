@@ -652,6 +652,7 @@ pub fn run() {
             relay::relay_settings,
             relay::save_relay_settings,
             relay::relay_choose,
+            relay::relay_weights,
             relay::relay_try,
             relay::relay_stop,
             relay::relay_results,

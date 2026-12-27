@@ -34,6 +34,18 @@ pub(super) fn relay_choose(settings: RelaySettings, prompt: String) -> Choice {
     settings.choose(&prompt)
 }
 
+/// Tokens read before the request: by the small model, then by the model of the chat.
+#[tauri::command]
+pub(super) fn relay_weights(state: State<'_, DesktopState>, settings: RelaySettings, workspace_path: String) -> std::result::Result<(u32, u32), String> {
+    let workspace = normalize_workspace_root(&workspace_path).map_err(error_to_string)?;
+    let skills = state.store.load_skill_settings().map_err(error_to_string)?;
+    let system = system_prompt_for_workspace(&workspace, &state.system_prompt, &skills, state.store.claaky_enabled()).map_err(error_to_string)?;
+    let tools = tool_descriptors_for_workspace(&workspace, AgentMode::Act, &skills);
+    let chat = ProviderRequest::new(state.default_model.clone(), Vec::new()).with_system(system).with_tools(tools);
+    let small = settings.request(state.default_model.clone(), &[], "");
+    Ok((claakecode_openrouter::rough_token_estimate(&small), claakecode_openrouter::rough_token_estimate(&chat)))
+}
+
 /// The answer of a model to a trial: the small one, or the one it is compared with. Both read the same.
 #[tauri::command]
 pub(super) async fn relay_try(app: AppHandle, state: State<'_, DesktopState>, settings: RelaySettings, model: ModelRef, prompt: String) -> std::result::Result<Reply, String> {

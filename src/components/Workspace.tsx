@@ -1666,6 +1666,7 @@ export function Workspace({
       messageVisibility?: MessageVisibility,
       revertWorkspaceChanges?: boolean,
       voice?: boolean,
+      relay?: boolean,
     ) => {
       const conversationId = activeConv.id;
       const workspaceAtRequest = workspacePath;
@@ -1706,6 +1707,7 @@ export function Workspace({
           revertWorkspaceChanges,
           undefined,
           voice,
+          relay,
         );
       } catch (err) {
         markConversationStreaming(conversationId, false);

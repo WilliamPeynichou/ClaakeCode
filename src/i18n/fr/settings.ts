@@ -32,6 +32,7 @@ export const settings: typeof en = {
     about: "À propos",
     providers: "Fournisseurs",
     localAi: "IA locale",
+    relay: "Orchestrateur",
     tools: "Outils",
     database: "Base de données",
     prod: "Prod",

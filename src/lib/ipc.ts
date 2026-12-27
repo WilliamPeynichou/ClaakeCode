@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { CatalogModel } from "./models";
 import type { LocalAiState, LocalAiSuggestion, LocalAiUsed, LocalEngine } from "./localAi";
+import type { RelayChoice, RelayModel, RelayReply, RelayResult, RelaySettings } from "./relay";
 import type { GradeCounts } from "./turnGrade";
 import type { ReasoningSetting } from "./autoTune";
 import type {
@@ -1072,6 +1073,35 @@ export const api = {
       input: { id },
     });
   },
+  relaySettings() {
+    return invoke<RelaySettings | null>("relay_settings");
+  },
+  saveRelaySettings(settings: RelaySettings) {
+    return invoke<void>("save_relay_settings", { settings });
+  },
+  /** Who would answer this request in the chat. */
+  relayChoose(settings: RelaySettings, prompt: string) {
+    return invoke<RelayChoice>("relay_choose", { settings, prompt });
+  },
+  /** Tokens read before the request: by the small model, then by the model of the chat. */
+  relayWeights(settings: RelaySettings, workspacePath: string) {
+    return invoke<[number, number]>("relay_weights", { settings, workspacePath });
+  },
+  relayTry(settings: RelaySettings, model: RelayModel, prompt: string) {
+    return invoke<RelayReply>("relay_try", { settings, model, prompt });
+  },
+  relayStop() {
+    return invoke<void>("relay_stop");
+  },
+  relayResults() {
+    return invoke<RelayResult[]>("relay_results");
+  },
+  relayJudge(result: RelayResult) {
+    return invoke<void>("relay_judge", { result });
+  },
+  relayForget() {
+    return invoke<void>("relay_forget");
+  },
   localAi() {
     return invoke<LocalAiState>("local_ai");
   },
@@ -1159,6 +1189,8 @@ export const api = {
     revertWorkspaceChanges?: boolean,
     use1mContext?: boolean,
     voice?: boolean,
+    /** `false`: the model of the chat must answer, even a request for the small one. */
+    relay?: boolean,
   ) {
     return invoke<void>("send_message", {
       input: {
@@ -1176,6 +1208,7 @@ export const api = {
         messageVisibility,
         revertWorkspaceChanges,
         voice,
+        relay,
         // Lot C5: only a new Goal carries its verification command.
         verifyCommand:
           mode === "goal" && messageVisibility !== "systemReminder"

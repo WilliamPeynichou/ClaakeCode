@@ -45,6 +45,8 @@ export type MockOptions = {
   party?: SeedParty;
   /** Models on this computer. Ollama is not installed by default. */
   localAi?: SeedLocalAi;
+  /** The classic chat holds an answer of the small model. */
+  relayed?: boolean;
 };
 
 type SeedEngine = {
@@ -118,6 +120,13 @@ export function installTauriMock(options: MockOptions) {
     conversations[0].saved.history.push(
       { role: "user", parts: [{ type: "text", text: "quelle est la latence médiane ?" }] },
       { role: "assistant", parts: [{ type: "text", text: "Il faut charger runs.csv pour la calculer." }] },
+    );
+  }
+  if (options.relayed) {
+    const relay = { state: "answered", model: "Qwen 3.5 4B", rule: "Traduire", duration_ms: 2_100 };
+    conversations[0].saved.history.push(
+      { role: "user", parts: [{ type: "text", text: "Traduis « à bientôt » en espagnol" }] },
+      { role: "assistant", parts: [{ type: "text", text: "", meta: { relay, ui_only: true } }, { type: "text", text: "Hasta pronto" }] },
     );
   }
   const bindings: Record<string, { worktreePath: string; sessionPath: string | null }> = {};
@@ -274,6 +283,9 @@ export function installTauriMock(options: MockOptions) {
   const agentEvent = (conversationId: string, event: Record<string, unknown>) =>
     emit("agent-event", { workspaceId: WS, conversationId, sequence: ++sequence, event });
 
+  let relaySettings: unknown = null;
+  const relayResults: unknown[] = [];
+
   const GIB = 2 ** 30;
   type Engine = "local" | "ollama";
   let download: { engine: Engine; name: string; received: number; total: number } | null = null;
@@ -338,6 +350,24 @@ export function installTauriMock(options: MockOptions) {
       localModel(engine, name).measure = { readPerSecond, writePerSecond, usesTools: true, memoryBytes: 1e10, onGraphics: 0 };
       localAiChanged();
     },
+    relay_settings: () => relaySettings,
+    save_relay_settings: ({ settings }) => { relaySettings = settings; },
+    relay_weights: () => [95, 7_400],
+    // The rules are tested in Rust: here, only « traduis » is for the small model.
+    relay_choose: ({ prompt }) => (/traduis/i.test(prompt) ? { kind: "local", rule: 0, word: "tradui" } : { kind: "noRule" }),
+    // A request about the weather is left to the model of the chat.
+    relay_try: async ({ model, prompt }) => {
+      const passed = prompt.includes("météo");
+      for (const delta of passed ? [] : ["Hasta ", "pronto"]) {
+        emit("relay-trial", { model, delta });
+        await new Promise((resolve) => setTimeout(resolve, 150));
+      }
+      return { text: passed ? "[PASS]" : "Hasta pronto", passed, firstWordMs: 1_200, durationMs: 2_100, readTokens: 120, writtenTokens: 4 };
+    },
+    relay_stop: () => null,
+    relay_results: () => structuredClone(relayResults),
+    relay_judge: ({ result }) => { relayResults.push({ atMs: Date.now(), ...result }); },
+    relay_forget: () => { relayResults.length = 0; },
     system_language: () => "fr-FR",
     set_ui_language: () => null,
     check_for_update: () => ({ available: false }),

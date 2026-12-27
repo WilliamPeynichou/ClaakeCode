@@ -31,6 +31,7 @@ export const settings = {
     about: "About",
     providers: "Providers",
     localAi: "Local AI",
+    relay: "Model routing",
     tools: "Tools",
     database: "Database",
     prod: "Prod",

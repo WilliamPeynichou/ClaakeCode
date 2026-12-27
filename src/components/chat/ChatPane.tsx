@@ -25,6 +25,7 @@ import { Claaky } from "../claaky/Claaky";
 import { useClaakyEnabled } from "../claaky/useClaakyEnabled";
 import { useClaakyFromView, usePublishDungeon } from "../claaky/claakyAgentState";
 import { Questionnaire, type QuestionItem } from "./Questionnaire";
+import { RelayNoteBlock } from "./RelayNoteBlock";
 import { TurnGradeBadge, TurnVerifyBlock } from "./TurnGradeBlocks";
 import {
   AiAgentGlyph,
@@ -200,6 +201,7 @@ type Props = {
     messageVisibility?: MessageVisibility,
     revertWorkspaceChanges?: boolean,
     voice?: boolean,
+    relay?: boolean,
   ) => Promise<void>;
   /** Handles a composer command (e.g. /factory) without sending it to the model; true when handled. */
   onSlashCommand?: (text: string) => Promise<boolean>;
@@ -2723,6 +2725,18 @@ export function ChatPane({
     [attachments, text, view.status, workspacePath],
   );
 
+  /** The answer of the small model was not enough: the same request, to the model of the chat. */
+  const askChatModel = useCallback(
+    ({ text, historyIndex }: Extract<ChatBlock, { kind: "user-text" }>) => {
+      setView(beginTurn(appendUserMessage(initialStateFromHistory(history.slice(0, historyIndex)), text, historyIndex)));
+      setSendTick((t) => t + 1);
+      onSend(text, [], currentModelRef, thinking, effectiveMode, serviceTier, historyIndex, undefined, undefined, false, false, false).catch((err) =>
+        setView((prev) => ({ ...prev, status: "stopped", streamPhase: "idle", lastError: String(err), turnStartedAtMs: null })),
+      );
+    },
+    [currentModelRef, effectiveMode, history, onSend, serviceTier, thinking],
+  );
+
   const handleKeyDown = (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (skillMention) {
       if (event.key === "ArrowDown") {
@@ -3560,6 +3574,7 @@ export function ChatPane({
                   shows={simple?.shows}
                   approval={simple?.approval}
                   answerActions={turnBusy ? undefined : simple?.answerActions}
+                  askAgain={turnBusy || viewingSubAgent || !modelEntry || runsHere(modelEntry.provider) ? undefined : { model: modelEntry.label, send: askChatModel }}
                   onOpenFile={onOpenFile}
                   onAnswerQuestion={viewingSubAgent ? () => {} : handleQuestionAnswer}
                   onToolApproval={handleToolApproval}
@@ -6327,8 +6342,10 @@ function ChatBlocks({
   shows,
   approval,
   answerActions,
+  askAgain,
 }: {
   blocks: ChatBlock[];
+  askAgain?: { model: string; send: (block: Extract<ChatBlock, { kind: "user-text" }>) => void };
   shows?: SimpleChat["shows"];
   approval?: SimpleChat["approval"];
   answerActions?: SimpleChat["answerActions"];
@@ -6389,6 +6406,16 @@ function ChatBlocks({
           );
         }
         const { block } = item;
+        if (block.kind === "relay") {
+          const request = deferred.slice(0, deferred.indexOf(block)).reverse().find((earlier) => earlier.kind === "user-text");
+          const last = !deferred.slice(deferred.indexOf(block)).some((later) => later.kind === "user-text");
+          return (
+            <RelayNoteBlock
+              key={block.id} note={block.note} model={askAgain?.model}
+              onAskAgain={askAgain && last && request?.kind === "user-text" ? () => askAgain.send(request) : undefined}
+            />
+          );
+        }
         if (approval && block.kind === "tool" && block.approvalPending && block.status === "running") {
           return (
             <div key={block.id} className="msg" data-role="assistant">
