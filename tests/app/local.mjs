@@ -23,6 +23,7 @@ git("commit", "-qm", "début");
 const button = (label) => `//button[contains(normalize-space(.), "${label}")]`;
 const end = (name) => (windows ? execFileSync("taskkill", ["/F", "/T", "/IM", `${name}.exe`]) : execFileSync("pkill", ["-x", name]));
 
+const choices = { "claakecode.language": "fr", "claake.mode": "code", "claakecode.lastWorkspace": project };
 const program = path.resolve("target/debug", windows ? "claakecode.exe" : "claakecode");
 let app = await openApp(program, "shots");
 // So small a model may lose its way in the tools: the beginning of its answer is enough. An error is not an answer.
@@ -48,7 +49,7 @@ const add = async (model) => {
   await app.sees(`Téléchargement de ${model}`);
 };
 try {
-  await app.startWith({ "claakecode.language": "fr", "claake.mode": "code", "claakecode.lastWorkspace": project });
+  await app.startWith(choices);
   await openLocalAi();
 
   // With nothing to install: the engine of Claake.
@@ -101,6 +102,8 @@ try {
   }
   await wait(3000);
   app = await openApp(program, "shots");
+  // The driver of Windows forgets them.
+  await app.startWith(choices);
   await openLocalAi();
   await app.until("both models, after a new start", bothModels, 60_000);
   await app.tap('//*[contains(@class, "chat-surface-tab")][@data-surface="rlm"]');
