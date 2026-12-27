@@ -20,7 +20,8 @@ import "../styles/local-ai.css";
 
 const GET_OLLAMA = "https://ollama.com/download";
 const LIBRARIES = {
-  local: "https://huggingface.co/models?library=gguf&pipeline_tag=text-generation&sort=trending",
+  // The list of the makers of the engine: anyone can publish on the site.
+  local: "https://huggingface.co/ggml-org/models",
   ollama: "https://ollama.com/search?c=tools",
 };
 

@@ -2,8 +2,6 @@
 
 export type LocalEngine = "local" | "ollama";
 
-export const isLocalEngine = (provider: string): provider is LocalEngine => provider === "local" || provider === "ollama";
-
 export type LocalAiMeasure = {
   readPerSecond: number;
   writePerSecond: number;

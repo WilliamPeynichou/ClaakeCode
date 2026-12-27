@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { parseModelAnnouncements, updateModelAnnouncements } from "./modelAnnouncements";
-import { isLocalEngine, type LocalAiUsed, type LocalEngine } from "./localAi";
+import type { LocalAiUsed, LocalEngine } from "./localAi";
 import type {
   AgentMode,
   MistralModel,
@@ -459,7 +459,7 @@ export function fallbackModelEntry(
     available.find((m) => m.value === modelValue) ??
     available.find((m) => m.provider === provider) ??
     // What was asked of a model of this computer is never sent to an online one without a choice.
-    (isLocalEngine(provider) ? undefined : available[0])
+    (provider === "local" || provider === "ollama" ? undefined : available[0])
   );
 }
 

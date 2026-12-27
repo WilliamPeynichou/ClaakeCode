@@ -56,7 +56,8 @@ jobs:
       - name: The engine of Claake
         run: |
           node scripts/prepare-engine.mjs --force
-          export CLAAKECODE_ENGINE=$(ls "$PWD"/src-tauri/engine/"$(rustc -vV | sed -n 's/^host: \([^-]*\).*/\1/p')"/llama-server*)
+          processor=$(rustc -vV | sed -n 's/^host: \([^-]*\).*/\1/p')
+          export CLAAKECODE_ENGINE="$PWD/src-tauri/engine/$processor/llama-server${{ runner.os == 'Windows' && '.exe' || '' }}"
           "$CLAAKECODE_ENGINE" --list-devices
           cargo test --locked -p claakecode-local -- --include-ignored --nocapture --skip ollama_leaves_no_trace
 
