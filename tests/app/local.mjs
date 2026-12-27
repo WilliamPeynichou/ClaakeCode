@@ -21,12 +21,7 @@ git("add", ".");
 git("commit", "-qm", "début");
 
 const button = (label) => `//button[contains(normalize-space(.), "${label}")]`;
-const end = (...programs) => {
-  for (const name of programs) {
-    if (windows) execFileSync("taskkill", ["/F", "/T", "/IM", `${name}.exe`]);
-    else execFileSync("pkill", ["-x", name]);
-  }
-};
+const end = (name) => (windows ? execFileSync("taskkill", ["/F", "/T", "/IM", `${name}.exe`]) : execFileSync("pkill", ["-x", name]));
 
 const app = await openApp(path.resolve("target/debug", windows ? "claakecode.exe" : "claakecode"), "shots");
 // So small a model may lose its way in the tools: the beginning of its answer is enough. An error is not an answer.
@@ -82,7 +77,8 @@ try {
   await ask("Say thank you in one word.", "local-6-ollama");
   const loaded = (await (await fetch("http://127.0.0.1:11434/api/ps")).json()).models.map((model) => [model.name, model.context_length]);
   assert.deepEqual(loaded, [[`claake/${OLLAMA_MODEL}`, 32_768]]);
-  end(...(windows ? ["ollama app", "ollama"] : ["ollama"]));
+  // On Windows, the application takes its program with it.
+  end(windows ? "ollama app" : "ollama");
   await wait(2000);
   await app.say("And now?");
   await app.sees("qui fait tourner ce modèle, est arrêté", 60_000);
@@ -92,7 +88,8 @@ try {
   await app.sees("Ollama est ouvert", 60_000);
   console.log("ok");
 } catch (error) {
-  const data = windows ? path.join(process.env.APPDATA, "williampeynichou/claakecode/data") : path.join(os.homedir(), ".local/share/claakecode");
+  console.log(error);
+  const data = windows ? path.join(process.env.LOCALAPPDATA, "williampeynichou/claakecode/data") : path.join(os.homedir(), ".local/share/claakecode");
   console.log(fs.readFileSync(path.join(data, "local-ai/engine.log"), "utf8").slice(-6000));
   throw error;
 } finally {

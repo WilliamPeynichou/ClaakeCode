@@ -2365,7 +2365,7 @@ mod tests {
         declare_local_models(&dir, &engines, &[used.clone(), local_model(EngineId::Local, "maker/M-1B-GGUF:Q4_K_M")]).unwrap();
         let local = &read()["providers"]["local"];
         assert_eq!((&local["baseUrl"], &local["apiKey"]), (&json!("http://127.0.0.1:5000/v1"), &json!(builtin.key())));
-        assert_eq!((local["models"].as_array().unwrap().len(), &local["models"][0]["id"]), (1, &json!("maker/M-1B-GGUF:Q4_K_M")));
+        assert_eq!((local["models"].as_array().unwrap().len(), &local["models"][0]["id"]), (1, &json!("claake/maker/M-1B-GGUF:Q4_K_M")));
         let ollama = &read()["providers"]["ollama"];
         assert_eq!(ollama["baseUrl"], "http://127.0.0.1:11434/v1");
         let model = &ollama["models"][0];
