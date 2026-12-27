@@ -72,6 +72,13 @@ Compaction pendant les pauses : un chat RLM de plus de 300 000 tokens, calme dep
 seul. Seuil calculé sur ses propres conversations (90 compactions) : à 300 000, de 5 à 12 % de quota de plus que le minimum ; à
 500 000, un tiers de plus ; à 900 000, environ le double. En plein travail, le moteur attend toujours 900 000. Réglage dans Outils.
 
+## Version 0.9.0 (demande de William, 26 décembre 2026)
+
+IA locale avec Ollama, dans le chat, Taff et le chat RLM : analyse de l'ordinateur, ajout d'un modèle par son nom, longueur de
+conversation, essai de vitesse. Le but est l'environnement ; les modèles conseillés s'ajouteront dans `local-models.json`, sans
+nouvelle version. Détails, choix et limites : `docs/ia-locale.md`. Reporté jusqu'à son Mac M5 : juger les gros modèles, et réduire
+ce que le moteur RLM garde après une compaction, pour les conversations plus courtes que 128 000 tokens.
+
 ## Demande de William du 22 décembre 2026 (une tâche à la fois, sans sous-agent)
 
 | # | Demande | État |
