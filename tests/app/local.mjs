@@ -86,6 +86,7 @@ try {
   await wait(2000);
   await app.say("And now?");
   await app.sees("qui fait tourner ce modèle, est arrêté", 60_000);
+  await app.until("the end of the turn", async () => !(await app.text()).includes("en cours"));
   await app.shot("local-7-stopped");
   await app.tap(button("Ouvrir Ollama"));
   await app.sees("Ollama est ouvert", 60_000);
