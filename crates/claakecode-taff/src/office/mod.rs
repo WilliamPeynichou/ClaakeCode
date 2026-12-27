@@ -321,9 +321,12 @@ fn not_found(space: &Path) -> anyhow::Error {
         .filter(|(_, name)| !name.starts_with('.'))
         .map(|(folder, name)| format!("{folder}/{name}"))
         .collect();
+    if names.is_empty() {
+        return anyhow!("This file was not found: the project has no document.");
+    }
     names.sort();
     names.truncate(50);
-    anyhow!("This file was not found. The project has: {}.", if names.is_empty() { "no document".into() } else { names.join(", ") })
+    anyhow!("This file was not found. Try again with one of these: {}.", names.join(", "))
 }
 
 /// Canonical path of an existing file that stays inside the space.
