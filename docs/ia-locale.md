@@ -84,30 +84,41 @@ Une sortie sans fil mène au modèle du chat. Une demande ne passe jamais deux f
 
 1. **Un modèle local lit avant d'écrire, et lire est lent.** Sans carte graphique, un 4B lit environ 25 tokens par seconde (sur une machine de GitHub). Le chat complet lui en fait lire plus de 7 000 : c'est l'attente. Un harness local commence donc par retirer.
 2. **Moins il y a de choix, mieux il travaille.** Retirer un outil trompeur et donner les noms des documents a fait passer nos questions de Taff de 9 bonnes ouvertures de fichier sur 14 à 24 sur 24, deux fois plus vite.
-3. **Il ne sait pas qu'il se trompe.** Il faut une sortie facile (`[PASS]`), et un contrôle qui ne dépend pas de lui : un tri, un test, un outil. Le tableau ci-dessous le montre : le 9B réussit toutes les tâches simples, mais ne laisse que 2 demandes impossibles sur 10. Il expliquait pourquoi il ne pouvait pas, ou inventait un numéro de téléphone. D'où le tri placé avant lui, et les phrases de refus reconnues par Claake.
-4. **Il ne calcule pas, il devine.** Les additions doivent passer par Python.
-5. **Il peut tourner en rond.** Un modèle a refait 51 fois la même erreur : toujours une limite.
-6. **On n'améliore que ce qu'on mesure.** Garder les mêmes demandes, changer une seule chose, comparer.
+3. **Il ne sait pas qu'il se trompe.** Il faut une sortie facile (`[PASS]`), et un contrôle qui ne dépend pas de lui : un tri, un test, un outil. Seul, le 4B invente un numéro de téléphone ; avec le tri placé avant lui, la demande ne lui arrive plus.
+4. **Une consigne courte vaut mieux qu'une longue, et ne vaut que pour le modèle essayé.** La même liste de cas à laisser fait tout refuser à un 1,7B, et aide un 9B quand on ajoute des exemples (second tableau).
+5. **Il ne calcule pas, il devine.** Les additions doivent passer par Python.
+6. **Il peut tourner en rond.** Un modèle a refait 51 fois la même erreur : toujours une limite.
+7. **On n'améliore que ce qu'on mesure.** Garder les mêmes demandes, changer une seule chose, comparer.
 
-Mesuré le 27/12/2026 sur 24 demandes, avec les mêmes consignes, sur des machines de GitHub sans carte graphique : 14 tâches simples (traduire, reformuler, corriger, résumer, définir), et 10 demandes qu'il faut laisser (météo, document absent, code du projet).
+Mesuré le 27/12/2026 sur 44 demandes en français, sur des machines de GitHub sans carte graphique : 24 tâches simples (traduire, reformuler, corriger, résumer, définir, écrire un mot), et 20 demandes qu'il faut laisser (météo, prix, document absent, code du projet). Avec les consignes de départ :
 
-| Modèle | Tâches réussies | Demandes laissées | Durée médiane d'une tâche |
-|---|---|---|---|
-| Qwen 3.5 0,8B | 6 sur 14 | 4 sur 10 | 3 s |
-| LFM3 1,7B | 11 sur 14 | 10 sur 10 | 7 s |
-| Qwen 3.5 2B | 10 sur 14 | 4 sur 10 | 1,4 s |
-| Qwen 3.5 4B | 14 sur 14 | 6 sur 10 | 8 s |
-| Qwen 3.5 9B | 14 sur 14 | 2 sur 10 | 13 s |
+| Modèle | Tâches réussies | Demandes laissées | Avec le schéma de départ, sur les 44 | Durée médiane d'une tâche |
+|---|---|---|---|---|
+| LFM3 1,7B | 17 sur 24 | 20 sur 20 | 16 justes, 5 à revoir, 23 au modèle du chat | 7 s |
+| Qwen 3.5 2B | 21 sur 24 | 18 sur 20 | 19 justes, 3 à revoir, 22 au modèle du chat | 3 s |
+| Qwen 3.5 4B | 24 sur 24 | 17 sur 20 | 22 justes, 1 à revoir, 21 au modèle du chat | 5 s |
+| Qwen 3.5 9B | 24 sur 24 | 16 sur 20 | 22 justes, 22 au modèle du chat | 12 s |
+
+Les mêmes demandes avec d'autres consignes (tâches réussies sur 24, demandes laissées sur 20) :
+
+| Consignes | LFM3 1,7B | Qwen 3.5 2B | Qwen 3.5 4B | Qwen 3.5 9B |
+|---|---|---|---|---|
+| Courtes (celles de départ) | 17, 20 | 21, 18 | 24, 17 | 24, 16 |
+| Une liste de cas à laisser | 0, 20 | 3, 15 | 23, 15 | 23, 14 |
+| La liste et trois exemples | 0, 20 | 9, 13 | 22, 17 | 24, 20 |
+| « N'explique jamais que tu ne peux pas » | 20, 18 | 19, 8 | 23, 15 | 24, 16 |
 
 ## Conseiller un modèle
 
 Ajouter une entrée à `local-models.json` sur `main`. Les apps lisent ce fichier à l'ouverture de l'écran, sans nouvelle version. Il est séparé de `models.json`, qu'une version déjà installée refuserait en entier.
 
 ```json
-{ "name": "unsloth/Qwen3.5-9B-GGUF:Q4_K_M", "label": "Qwen 3.5 9B", "downloadBytes": 6600000000, "memoryBytes": 10700000000, "uses": ["questions", "documents"] }
+{ "name": "unsloth/Qwen3.5-9B-GGUF:Q4_K_M", "label": "Qwen 3.5 9B", "downloadBytes": 5680522464, "memoryBytes": 7100000000, "uses": ["questions", "documents"] }
 ```
 
 `memoryBytes` : ce que montre « Tester » avec une conversation assez longue pour ces usages. `uses` : `questions`, `documents`, `code`. Ne conseiller qu'un modèle essayé.
+
+Conseillés depuis la 0.9.0, après des essais dans Taff : Qwen 3.5 4B pour les questions (24 bons documents ouverts sur 24, 4 calculs justes sur 6), Qwen 3.5 9B aussi pour les documents (5 calculs justes sur 6, courriers corrects mais à relire). Ni l'un ni l'autre pour le code. Écartés : LFM3 1,7B, Ministral 8B et Granite 8B, qui n'ont pas fini une tâche de code en 40 minutes.
 
 ## Tester
 
