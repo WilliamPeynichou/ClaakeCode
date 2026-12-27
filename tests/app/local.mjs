@@ -60,8 +60,10 @@ try {
   await wait(2000);
   await app.tap('//*[contains(@class, "chat-surface-tab")][@data-surface="chat"]');
   await app.say("And now?");
-  await app.sees("Ollama est arrêté", 30_000);
+  await app.sees("qui fait tourner ce modèle, est arrêté", 30_000);
   await app.shot("local-5-stopped");
+  await app.tap(button("Ouvrir Ollama"));
+  await app.sees("Ollama est ouvert", 60_000);
   console.log("ok");
 } finally {
   await app.close();

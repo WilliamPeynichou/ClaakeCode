@@ -121,7 +121,7 @@ fn change(app: &AppHandle, state: &DesktopState, edit: impl FnOnce(&mut Vec<Used
     Ok(())
 }
 
-fn say(error: ServerError) -> String {
+pub(super) fn say(error: ServerError) -> String {
     match error {
         ServerError::Stopped => tr("Ollama ne répond pas : il faut l'ouvrir, puis réessayer.", "Ollama does not answer: open it, then try again."),
         ServerError::UnknownModel => tr("Ollama ne connaît pas ce modèle : le nom est à vérifier.", "Ollama does not know this model: check its name."),
@@ -171,7 +171,7 @@ pub(super) async fn local_ai(app: AppHandle, state: State<'_, DesktopState>) -> 
     let (machine, version) = tokio::join!(tokio::task::spawn_blocking(Machine::detect), server.version());
     let machine = machine.map_err(error_to_string)?;
     let installed = if version.is_some() {
-        let installed = server.installed().await.map_err(say)?;
+        let installed = server.installed(&used_models(&state.store)).await.map_err(say)?;
         // Removed outside Claake.
         change(&app, &state, |used| used.retain(|used| installed.iter().any(|model| model.name == used.model.name)))?;
         installed
@@ -379,8 +379,9 @@ pub(super) async fn local_ai_measure(app: AppHandle, state: State<'_, DesktopSta
 }
 
 /// Before each message of an RLM chat: the engine calls Ollama by itself, and cannot say in the
-/// language of the user what is missing. Does nothing for the other models.
-pub(super) async fn ready_for_rlm(store: &AppStore, provider: &str, name: &str) -> std::result::Result<(), String> {
+/// language of the user what is missing. Does nothing for the other models. `words` writes a
+/// refusal of Ollama: with `say`, or as it is for the chat, which shows its own way out.
+pub(super) async fn ready_for_rlm(store: &AppStore, provider: &str, name: &str, words: fn(ServerError) -> String) -> std::result::Result<(), String> {
     if provider != PROVIDER_ID {
         return Ok(());
     }
@@ -393,7 +394,7 @@ pub(super) async fn ready_for_rlm(store: &AppStore, provider: &str, name: &str) 
         )
         .into());
     }
-    server().wake(&used).await.map_err(say)
+    server().wake(&used).await.map_err(words)
 }
 
 /// Gives the models of this computer to the RLM engine. Returns whether there is one.
@@ -453,10 +454,10 @@ mod tests {
 
     #[tokio::test]
     async fn the_rlm_chat_says_what_is_missing_before_it_starts() {
-        assert_eq!(ready_for_rlm(&store_with(32_768), "anthropic", "claude").await, Ok(()), "the other models are not concerned");
-        let short = ready_for_rlm(&store_with(65_536), PROVIDER_ID, "m:8b").await.unwrap_err();
+        assert_eq!(ready_for_rlm(&store_with(32_768), "anthropic", "claude", say).await, Ok(()), "the other models are not concerned");
+        let short = ready_for_rlm(&store_with(65_536), PROVIDER_ID, "m:8b", say).await.unwrap_err();
         assert!(short.contains("128"), "{short}");
-        let gone = ready_for_rlm(&store_with(131_072), PROVIDER_ID, "other:1b").await.unwrap_err();
+        let gone = ready_for_rlm(&store_with(131_072), PROVIDER_ID, "other:1b", say).await.unwrap_err();
         assert!(gone.contains("Claake"), "{gone}");
     }
 

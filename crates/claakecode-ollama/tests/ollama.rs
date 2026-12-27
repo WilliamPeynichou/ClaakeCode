@@ -92,8 +92,11 @@ async fn only_the_models_of_this_computer_are_listed() {
         _ => (200, show(&["completion", "vision", "tools"])),
     })
     .await;
-    let models = Server::new(&address).installed().await.unwrap();
+    let models = Server::new(&address).installed(&[]).await.unwrap();
     assert_eq!(models.iter().map(|model| (model.name.as_str(), model.fits_claake())).collect::<Vec<_>>(), [("ministral-3:8b", true), ("llama2:latest", false)]);
+    // Used in Claake, a model that Ollama cannot describe any more stays in the list.
+    let known = Server::new(&address).installed(&[used("damaged:1b"), used("gone:1b")]).await.unwrap();
+    assert_eq!(known.iter().map(|model| model.name.as_str()).collect::<Vec<_>>(), ["ministral-3:8b", "damaged:1b", "llama2:latest"]);
     let ministral = &models[0];
     assert_eq!((ministral.max_context, ministral.token_bytes, ministral.parameters.as_deref()), (262_144, 139_264, Some("8.9B")));
     assert!(ministral.supports_images && !ministral.supports_thinking);
@@ -175,9 +178,11 @@ async fn a_conversation_too_long_for_the_model_is_refused_before_ollama_cuts_it(
     let (address, seen) = ollama(|_, _| (200, "{}".into())).await;
     let provider = OllamaProvider::new(&address, vec![used("m:8b")]);
     let request = |chars: usize| ProviderRequest::new(ModelRef::new("ollama", "m:8b"), vec![ChatMessage::user_text("a".repeat(chars))]);
-    let refused = provider.stream(request(32_768 * 7 / 2 + 100)).await.err().unwrap();
+    // 8 192 of the 32 768 tokens are for the answer.
+    let refused = provider.stream(request(24_576 * 7 / 2 + 100)).await.err().unwrap();
     assert!(matches!(refused, claakecode_core::AppError::ContextLength(_)), "{refused}");
     assert!(routes(&seen).is_empty());
+    assert!(provider.stream(request(24_576 * 7 / 2 - 100)).await.is_ok());
     assert_eq!(provider.estimate_tokens(request(3_500)).await.unwrap().input_tokens, 1_000);
 }
 

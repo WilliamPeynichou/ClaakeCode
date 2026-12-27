@@ -219,7 +219,8 @@ impl Server {
     }
 
     /// The models on this computer, without those that Ollama runs elsewhere nor our variants.
-    pub async fn installed(&self) -> Result<Vec<LocalModel>> {
+    /// `used` are those that Claake knows already.
+    pub async fn installed(&self, used: &[UsedModel]) -> Result<Vec<LocalModel>> {
         let mut models = Vec::new();
         for tag in self.tags().await? {
             if tag.name.starts_with(PREPARED) || tag.remote_host.is_some_and(|host| !host.is_empty()) {
@@ -228,8 +229,11 @@ impl Server {
             match self.describe(&tag.name, tag.size).await {
                 Ok(model) => models.push(model),
                 Err(ServerError::Stopped) => return Err(ServerError::Stopped),
-                // Not on this computer, removed in the meantime, or damaged: the others still count.
-                Err(_) => {}
+                // Not on this computer, or removed in the meantime.
+                Err(ServerError::UnknownModel | ServerError::Remote) => {}
+                // Damaged, or a passing failure: the others still count, and a model used in Claake
+                // stays in its list.
+                Err(_) => models.extend(used.iter().find(|used| used.model.name == tag.name).map(|used| used.model.clone())),
             }
         }
         Ok(models)

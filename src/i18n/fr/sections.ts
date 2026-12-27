@@ -868,7 +868,7 @@ export const sections = {
     troubles: {
       stopped: "Ollama, qui fait tourner ce modèle, est arrêté.",
       memory: "Ce modèle prend trop de mémoire pour cet ordinateur. Une conversation plus courte ou un modèle plus petit peut suffire.",
-      model: "Ce modèle n'est plus sur cet ordinateur. Il peut être téléchargé de nouveau.",
+      model: "Ce modèle n'est plus dans Claake. Il peut y être ajouté de nouveau.",
     },
   },
 };

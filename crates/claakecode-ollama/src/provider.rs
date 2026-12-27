@@ -9,7 +9,7 @@ use claakecode_openrouter::{map_stream, plain_chat_request, read_http_error, rou
 use futures::StreamExt;
 
 use crate::{
-    server::{local_client, prepared_name, Server, UsedModel},
+    server::{local_client, prepared_name, Server, ServerError, UsedModel},
     PROVIDER_ID,
 };
 
@@ -74,9 +74,10 @@ impl Provider for OllamaProvider {
     async fn stream(&self, request: ProviderRequest) -> Result<ProviderStream> {
         let used = self
             .find(&request.model)
-            .ok_or_else(|| AppError::Unsupported(format!("model `{}` is not used in Claake", request.model.name)))?;
-        // Ollama would answer all the same, without a word about what it left out.
-        if Self::count(&request) > used.context_window {
+            .ok_or_else(|| AppError::Provider(ServerError::UnknownModel.to_string()))?;
+        // Ollama would answer all the same, without a word about what it left out. The answer takes
+        // its room in the same conversation.
+        if Self::count(&request) + used.max_output() > used.context_window {
             return Err(AppError::ContextLength(format!("this conversation is longer than what {} holds", request.model.name)));
         }
         let name = used.model.name.clone();

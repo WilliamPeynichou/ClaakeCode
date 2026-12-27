@@ -723,7 +723,7 @@ pub(super) async fn create_bench_rlm_session(
     state: &DesktopState, data_root: &std::path::Path, workspace: &std::path::Path,
     provider_id: &str, model_id: &str, append_system_prompt: &str, compaction: prime::CompactionProfile,
 ) -> std::result::Result<(prime::Sidecar, String), String> {
-    local_ai::ready_for_rlm(&state.store, provider_id, model_id).await?;
+    local_ai::ready_for_rlm(&state.store, provider_id, model_id, local_ai::say).await?;
     let credentials = collect_credentials().await;
     let provider = prime_provider(provider_id, &credentials)?;
     let private_root = data_root.join("prime");
@@ -764,7 +764,7 @@ pub(super) async fn factory_prompt(
     let (provider, name) = model.split_once('/').filter(|(p, n)| !p.is_empty() && !n.is_empty())
         .ok_or_else(|| format!("factory model `{model}` must be `provider/model`"))?;
     let model = ModelInput { provider: provider.to_string(), name: name.to_string(), use_1m_context: None };
-    local_ai::ready_for_rlm(&state.store, provider, name).await?;
+    local_ai::ready_for_rlm(&state.store, provider, name, local_ai::say).await?;
     let (socket, credentials) = {
         let _gate = daemon_gate(&state.rlm).await;
         let busy = daemon_busy(state).await;
@@ -861,7 +861,7 @@ async fn open_session(
         return Err(format!("RLM worktree is missing: {}", binding.worktree_path));
     }
     if let Some(model) = model {
-        local_ai::ready_for_rlm(&state.store, &model.provider, &model.name).await?;
+        local_ai::ready_for_rlm(&state.store, &model.provider, &model.name, |error| error.to_string()).await?;
     }
     let selection = (model.map(|model| format!("{}/{}", model.provider, model.name)), thinking);
     let (socket, session_id, credentials, applied) = {
