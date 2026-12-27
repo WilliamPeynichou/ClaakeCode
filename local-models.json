@@ -1,4 +1,19 @@
 {
   "format": 1,
-  "models": []
+  "models": [
+    {
+      "name": "unsloth/Qwen3.5-4B-GGUF:Q4_K_M",
+      "label": "Qwen 3.5 4B",
+      "downloadBytes": 2740937888,
+      "memoryBytes": 4900000000,
+      "uses": ["questions"]
+    },
+    {
+      "name": "unsloth/Qwen3.5-9B-GGUF:Q4_K_M",
+      "label": "Qwen 3.5 9B",
+      "downloadBytes": 5680522464,
+      "memoryBytes": 7100000000,
+      "uses": ["questions", "documents"]
+    }
+  ]
 }
