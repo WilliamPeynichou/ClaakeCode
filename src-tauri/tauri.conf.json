@@ -67,6 +67,11 @@
       "hardenedRuntime": false,
       "entitlements": "Entitlements.plist"
     },
+    "linux": {
+      "deb": {
+        "depends": ["libayatana-appindicator3-1"]
+      }
+    },
     "windows": {
       "nsis": {
         "installerIcon": "icons/icon.ico",

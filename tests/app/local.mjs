@@ -8,7 +8,7 @@ import path from "node:path";
 import { openApp, wait } from "./app.mjs";
 
 /** Small, and still able to use tools and to hold the long conversation of an RLM chat. */
-const MODEL = "unsloth/Llama-3.2-1B-Instruct-GGUF:Q4_K_M";
+const MODEL = "LiquidAI/LFM3-1.7B-GGUF:Q4_K_M";
 const OLLAMA_MODEL = "qwen3:0.6b";
 
 const windows = process.platform === "win32";

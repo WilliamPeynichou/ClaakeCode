@@ -46,7 +46,8 @@ test("the errors of Ollama are recognised", () => {
   assert.equal(localTroubleOf("provider error: this model does not start here"), "engine");
   assert.equal(localTroubleOf("provider `local` is not configured or missing credentials"), "model");
   assert.equal(localTroubleOf("provider error: not enough memory for this model"), "memory");
-  assert.equal(localTroubleOf("stream error: provider error: this model repeats the same words without end"), "repeats");
+  assert.equal(localTroubleOf("stream error: provider error: this model repeats the same words without end"), "lost");
+  assert.equal(localTroubleOf("stream error: provider error: The model produced output that does not match the expected peg-native format"), "lost");
   assert.equal(localTroubleOf("provider error: overloaded"), null);
 });
 

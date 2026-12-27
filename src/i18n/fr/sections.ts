@@ -876,7 +876,7 @@ export const sections = {
       engine: "Ce modèle n'a pas pu démarrer. Relancer Claake peut suffire ; sinon, il peut être supprimé puis téléchargé de nouveau.",
       memory: "Ce modèle prend trop de mémoire pour cet ordinateur. Une conversation plus courte ou un modèle plus petit peut suffire.",
       model: "Ce modèle n'est plus dans Claake. Il peut y être ajouté de nouveau.",
-      repeats: "Ce modèle répétait les mêmes mots sans fin : Claake l'a arrêté. Un nouvel essai peut suffire ; sinon, un modèle plus grand s'en sort mieux.",
+      lost: "Ce modèle s'est perdu dans sa réponse. Un nouvel essai peut suffire ; sinon, un modèle plus grand s'en sort mieux.",
     },
   },
 };

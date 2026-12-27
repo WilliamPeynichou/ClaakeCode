@@ -85,12 +85,13 @@ export function firstAnswer(measure: LocalAiMeasure, use: keyof typeof FIRST_REA
 }
 
 /** What an error of an engine means. Its words are those of the backend (`EngineError`). */
-export function localTroubleOf(message: string): "stopped" | "engine" | "memory" | "model" | "repeats" | null {
+export function localTroubleOf(message: string): "stopped" | "engine" | "memory" | "model" | "lost" | null {
   if (message.includes("Ollama is not running")) return "stopped";
   if (message.includes("the local engine does not start") || message.includes("this model does not start here")) return "engine";
   if (message.includes("not enough memory for this model")) return "memory";
-  if (message.includes("this model repeats the same words without end")) return "repeats";
-  // The second one: no model of this computer is left in Claake.
+  // The second one: a tool call that the engine of Claake could not read.
+  if (message.includes("this model repeats the same words without end") || message.includes("output that does not match the expected")) return "lost";
+  // Here, no model of this computer is left in Claake.
   if (message.includes("this model does not exist") || /provider `(local|ollama)` is not configured/.test(message)) return "model";
   return null;
 }

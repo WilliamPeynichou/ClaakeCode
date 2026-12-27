@@ -306,8 +306,9 @@ impl Engine for Builtin {
         // The events first, or the end of a small download would be missed.
         let mut events = self.send(Method::GET, "/models/sse", None).await?.bytes_stream();
         self.call(Method::POST, "/models", Some(json!({ "model": name, "sidecars": [] }))).await.map_err(|error| {
-            // Without internet too, the engine only says that it finds no file.
-            if self.end_of_log(800).contains("could not establish connection") { EngineError::Cut } else { error }
+            // Without internet, or when Hugging Face is too busy, the engine only says that it finds no file.
+            let log = self.end_of_log(800);
+            if ["httplib failed", "get failed (429)", "get failed (5"].iter().any(|sign| log.contains(sign)) { EngineError::Cut } else { error }
         })?;
         let mut asked = Asked(self, name, false);
         let mut line = Vec::new();

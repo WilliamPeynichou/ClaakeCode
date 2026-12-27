@@ -876,7 +876,7 @@ export const sections = {
       engine: "This model could not start. Opening Claake again may be enough; otherwise, it can be deleted, then downloaded again.",
       memory: "This model takes too much memory for this computer. A shorter conversation or a smaller model may be enough.",
       model: "This model is no longer in Claake. It can be added again.",
-      repeats: "This model was repeating the same words without end: Claake stopped it. Another try may be enough; otherwise, a larger model does better.",
+      lost: "This model got lost in its answer. Another try may be enough; otherwise, a larger model does better.",
     },
   },
 };

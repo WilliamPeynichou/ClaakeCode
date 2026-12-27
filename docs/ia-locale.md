@@ -31,7 +31,7 @@ Des modèles qui tournent sur l'ordinateur de l'utilisateur, avec le moteur livr
 
 - **Une variante par modèle, chez Ollama.** Il ouvre souvent 4 000 tokens seulement et laisse tomber le reste sans rien dire (mesuré : 2 050 tokens lus sur 8 027, réponse fausse, aucune erreur). Son API de chat n'a pas de champ pour ça. Claake crée donc `claake/<modèle>` avec `num_ctx`. La variante ne contient que ce réglage et n'est jamais montrée.
 - **Jamais de coupure silencieuse.** Le fournisseur refuse une conversation qui, avec la place de la réponse, dépasse la fenêtre. Le chat classique et Taff, qui ne se compactent pas seuls avec un modèle en ligne, le font avec un modèle local.
-- **Un modèle qui tourne en rond est arrêté.** Un petit modèle perdu écrit parfois les mêmes mots sans fin (vu avec `llama3.2:1b`, dès le premier message). Quand les 4 000 derniers caractères sont un même morceau répété dix fois ou plus, le fournisseur coupe et le dit ; le modèle ne relit pas ce texte ensuite. Le chat RLM, lui, passe par son moteur et n'a pas cette protection.
+- **Un modèle qui tourne en rond est arrêté.** Un petit modèle perdu écrit parfois les mêmes mots sans fin (vu avec `llama3.2:1b`, dès le premier message). Quand les 4 000 derniers caractères sont un même morceau répété dix fois ou plus, le fournisseur coupe et le dit ; le modèle ne relit pas ce texte ensuite. Le chat RLM, lui, passe par son moteur et n'a pas cette protection. Le moteur de Claake coupe aussi un appel d'outil illisible (vu avec Llama 3.2 1B, jamais avec les modèles essayés à partir de 1,7 milliard de paramètres) : même message, « s'est perdu dans sa réponse ».
 - **Jamais de départ en ligne.** Si un modèle local disparaît, l'app ne le remplace pas par un modèle en ligne (`fallbackModelEntry`). Les modèles « cloud » d'Ollama, joignables par la même adresse, sont masqués et refusés.
 - **Outils obligatoires.** Un modèle qui ne sait pas appeler d'outils, ou qui retient moins de 16 000 tokens, n'est pas proposé : tout Claake passe par les outils.
 - **RLM à partir de 128 000 tokens.** Le moteur part d'environ 15 000 tokens, en garde 20 000 après chaque compaction et réserve 24 000 : plus court, il passerait son temps à compacter.
@@ -61,6 +61,6 @@ Ajouter une entrée à `local-models.json` sur `main`. Les apps lisent ce fichie
 ## Limites connues
 
 - Qualité et vitesse des gros modèles jamais vues ici : elles demandent une machine puissante.
-- Une carte graphique mal reconnue ne change que le conseil de départ ; la mesure montre ce qu'Ollama fait vraiment.
+- Une carte graphique mal reconnue ne change que le conseil de départ ; la mesure montre ce que le moteur fait vraiment.
 - Le moteur de Claake ne lit pas encore les images : Ollama, oui, avec un modèle qui sait le faire.
 - Un sous-agent réglé sur un modèle en ligne reste en ligne, même lancé par une conversation locale.
