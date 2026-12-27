@@ -86,6 +86,7 @@ impl PythonTool {
             .min(MAX_TIMEOUT);
         let (program, args) = crate::sandbox::wrap(&self.workspace_root, &executable, &["-".into()]);
         let mut command = Command::new(program);
+        claakecode_core::computer::clean(command.as_std_mut());
         command.args(args).current_dir(cwd).kill_on_drop(true);
         command.envs(bundled.map(|python| python.env()).unwrap_or_default());
         #[cfg(windows)]

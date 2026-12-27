@@ -639,7 +639,7 @@ pub(super) fn notify_system(app_id: &str, title: &str, body: &str) {
         .args(["-e", "on run argv", "-e", "display notification (item 1 of argv) with title (item 2 of argv)", "-e", "end run", body, title])
         .status();
     #[cfg(target_os = "linux")]
-    let _ = std::process::Command::new("notify-send").args(["--", title, body]).status();
+    let _ = claakecode_core::computer::clean(&mut std::process::Command::new("notify-send")).args(["--", title, body]).status();
     #[cfg(target_os = "windows")]
     {
         use std::os::windows::process::CommandExt;

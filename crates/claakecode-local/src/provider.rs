@@ -1,6 +1,9 @@
 //! The chat with a model of this computer. Same format as OpenRouter, without account nor cost.
 
-use std::sync::Arc;
+use std::sync::{
+    atomic::{AtomicBool, Ordering},
+    Arc,
+};
 
 use async_trait::async_trait;
 use claakecode_core::{
@@ -19,12 +22,14 @@ pub struct LocalProvider {
     engine: Arc<dyn Engine>,
     http: reqwest::Client,
     models: Vec<UsedModel>,
+    /// True once an answer was left before its end.
+    cut: Arc<AtomicBool>,
 }
 
 impl LocalProvider {
     /// `models`: those of this engine.
     pub fn new(engine: Arc<dyn Engine>, models: Vec<UsedModel>) -> Self {
-        Self { engine, http: local_client(), models }
+        Self { engine, http: local_client(), models, cut: Arc::default() }
     }
 
     /// Three and a half characters per token: right for code and French, a little high for English.
@@ -35,6 +40,23 @@ impl LocalProvider {
 
     fn find(&self, model: &ModelRef) -> Option<&UsedModel> {
         self.models.iter().find(|used| model.provider == self.engine.id().as_str() && used.model.name == model.name)
+    }
+}
+
+/// An answer being read. Claake may leave it: the user stops it, or a tool call is refused at once.
+struct Reading(Option<Arc<AtomicBool>>);
+
+impl Reading {
+    fn finish(&mut self) {
+        self.0 = None;
+    }
+}
+
+impl Drop for Reading {
+    fn drop(&mut self) {
+        if let Some(cut) = &self.0 {
+            cut.store(true, Ordering::Relaxed);
+        }
     }
 }
 
@@ -103,7 +125,11 @@ impl Provider for LocalProvider {
         let name = used.model.name.clone();
         // An error here is never tried again: the user has something to do.
         self.engine.wake(used).await.map_err(|error| AppError::Provider(error.to_string()))?;
+        if self.cut.swap(false, Ordering::Relaxed) {
+            self.engine.settle(used).await;
+        }
         let wire_name = self.engine.wire_name(&name);
+        let mut reading = Reading(Some(self.cut.clone()));
         // No time limit: a slow computer may need minutes before the first word.
         let response = self
             .http
@@ -121,6 +147,7 @@ impl Provider for LocalProvider {
             // The user knows the model by its own name, and it costs nothing.
             StreamEvent::MessageStart { .. } => Ok(StreamEvent::MessageStart { model: name.clone() }),
             StreamEvent::MessageStop { stop_reason, usage } => {
+                reading.finish();
                 Ok(StreamEvent::MessageStop { stop_reason, usage: Usage { cost_usd: Some(0.0), ..usage } })
             }
             StreamEvent::TextDelta { delta, .. } | StreamEvent::ThinkingDelta { delta, .. } if end.repeats(&delta) => {

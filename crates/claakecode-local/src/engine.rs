@@ -99,6 +99,9 @@ pub trait Engine: Send + Sync {
     /// Loads the model before a message. It stays in memory while the user reads and thinks.
     async fn wake(&self, used: &UsedModel) -> Result<()>;
 
+    /// Waits until the engine lets go of an answer that Claake has cut.
+    async fn settle(&self, _used: &UsedModel) {}
+
     /// Forgets the setting of Claake; the model stays on the computer.
     async fn forget(&self, name: &str) -> Result<()>;
 

@@ -26,8 +26,7 @@ pub(super) use linux::opens;
 #[cfg(all(unix, any(not(target_os = "macos"), test)))]
 mod linux {
     use std::{
-        ffi::{OsStr, OsString},
-        path::Path,
+        ffi::OsStr,
         process::{Child, Command},
         time::Duration,
     };
@@ -40,28 +39,9 @@ mod linux {
     pub fn opens(target: &OsStr) -> bool {
         OPENERS.iter().any(|opener| {
             let mut command = Command::new(opener[0]);
-            command.args(&opener[1..]).arg(target);
-            if let Some(image) = std::env::var_os("APPDIR") {
-                leave_image(&mut command, Path::new(&image), std::env::vars_os());
-            }
+            claakecode_core::computer::clean(&mut command).args(&opener[1..]).arg(target);
             command.spawn().is_ok_and(has_opened)
         })
-    }
-
-    /// An AppImage puts its own libraries and theme in the environment. With them, a program of the
-    /// computer may stop at once.
-    fn leave_image(command: &mut Command, image: &Path, variables: impl Iterator<Item = (OsString, OsString)>) {
-        for (name, value) in variables {
-            let (inside, outside): (Vec<_>, Vec<_>) = std::env::split_paths(&value).partition(|path| path.starts_with(image));
-            if inside.is_empty() {
-                continue;
-            }
-            match std::env::join_paths(outside.iter().filter(|path| path.is_absolute())) {
-                Ok(outside) if !outside.is_empty() => command.env(name, outside),
-                _ => command.env_remove(name),
-            };
-        }
-        command.env_remove("GDK_BACKEND").env_remove("GTK_THEME");
     }
 
     /// Some openers stay as long as the browser is open: after two seconds, all is well.
@@ -79,29 +59,6 @@ mod linux {
     #[cfg(test)]
     mod tests {
         use super::*;
-
-        #[test]
-        fn a_program_of_the_computer_gets_nothing_from_the_appimage() {
-            let variables = [
-                ("APPDIR", "/tmp/.mount_Claake"),
-                ("GTK_PATH", "/tmp/.mount_Claake//usr/lib/gtk-3.0"),
-                ("LD_LIBRARY_PATH", "/tmp/.mount_Claake/usr/lib/:/opt/mine/lib:"),
-                ("PATH", "/tmp/.mount_Claake/usr/bin:/usr/local/bin:/usr/bin"),
-                ("DBUS_SESSION_BUS_ADDRESS", "unix:path=/run/user/1000/bus"),
-            ];
-            let mut command = Command::new("true");
-            leave_image(&mut command, Path::new("/tmp/.mount_Claake"), variables.iter().map(|(name, value)| (name.into(), value.into())));
-            let mut changes: Vec<_> = command.get_envs().map(|(name, value)| (name.to_str().unwrap(), value.and_then(OsStr::to_str))).collect();
-            changes.sort_unstable();
-            assert_eq!(changes, [
-                ("APPDIR", None),
-                ("GDK_BACKEND", None),
-                ("GTK_PATH", None),
-                ("GTK_THEME", None),
-                ("LD_LIBRARY_PATH", Some("/opt/mine/lib")),
-                ("PATH", Some("/usr/local/bin:/usr/bin")),
-            ]);
-        }
 
         #[test]
         fn a_browser_that_stays_open_does_not_hold_claake() {

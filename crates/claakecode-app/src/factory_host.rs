@@ -24,6 +24,7 @@ impl CommandRunner for SandboxRunner {
             use std::process::Stdio;
             let (program, args) = crate::sandbox::wrap(cwd, "/bin/bash", &["-lc".into(), cmd.to_string()]);
             let mut command = tokio::process::Command::new(program);
+            claakecode_core::computer::clean(command.as_std_mut());
             command
                 .args(args)
                 .current_dir(cwd)

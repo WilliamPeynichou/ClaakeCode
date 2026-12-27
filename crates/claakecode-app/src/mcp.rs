@@ -2240,6 +2240,7 @@ impl McpStdioClient {
             .unwrap_or_else(|| PathBuf::from(command_name));
         let path_env = env::join_paths(&search_paths).ok();
         let mut command = Command::new(program);
+        claakecode_core::computer::clean(command.as_std_mut());
         command
             .args(config.args.iter().filter(|arg| !arg.is_empty()))
             .stdin(Stdio::piped())

@@ -61,7 +61,7 @@ pub use agent::{
     ConversationEvent, EngineCommand, QuestionReply, RlmAgentInfo, RunHandle, TurnCancel, TurnContext,
     GOAL_MAX_IDLE_TURNS,
 };
-pub use bash::{active_shell_display_name, shell_system_prompt, BashTool};
+pub use bash::{active_shell_display_name, of_the_computer, shell_system_prompt, BashTool};
 pub use compact::{compact_conversation_history, CompactConversationOutput};
 pub use database::{
     classify_sql_operation, sanitize_query_preview, test_database_source_connection,

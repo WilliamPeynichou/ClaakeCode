@@ -157,7 +157,7 @@ fn together(cards: Vec<(String, u64)>) -> Option<Graphics> {
 
 fn output(program: &str, args: &[&str]) -> Option<String> {
     let mut command = Command::new(program);
-    command.args(args).stdin(std::process::Stdio::null());
+    claakecode_core::computer::clean(&mut command).args(args).stdin(std::process::Stdio::null());
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;

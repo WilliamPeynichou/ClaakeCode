@@ -27,6 +27,8 @@ use crate::machine::Machine;
 /// the name of the model itself would make it impossible to remove. The engine reads this file. It then answers without
 /// asking Hugging Face for a newer model each time.
 const SETTINGS: &str = "models.ini";
+/// Twenty seconds: another conversation may be the one that answers.
+const SETTLE_STEPS: u32 = 200;
 const VARIANT: &str = "claake/";
 const LOG: &str = "engine.log";
 
@@ -88,7 +90,7 @@ impl Builtin {
         let log = std::fs::File::create(self.folder.join(LOG))?;
         let port = self.address.rsplit(':').next().unwrap_or_default();
         let mut command = Command::new(program);
-        command
+        claakecode_core::computer::clean(&mut command)
             .args(["--host", "127.0.0.1", "--port", port, "--no-webui", "--models-max", "1"])
             .arg("--models-preset")
             .arg(settings)
@@ -98,6 +100,8 @@ impl Builtin {
             // the length chosen, instead of half of it each.
             .args(["--parallel", "2", "--kv-unified", "--cache-ram", &kept_conversations_mib().to_string()])
             .args(["--sleep-idle-seconds", "1800"])
+            // It looks for a stop between two batches: ten seconds instead of forty, without a graphics card.
+            .args(["--batch-size", "512"])
             // The graphics of an ordinary processor are not always faster, nor always right.
             .args(if graphics { &[][..] } else { &["--device", "none"] })
             .env("LLAMA_API_KEY", &self.key)
@@ -368,6 +372,20 @@ impl Engine for Builtin {
     async fn wake(&self, used: &UsedModel) -> Result<()> {
         self.set_context(&used.model.name, Some(used.context_window)).await?;
         self.load(&used.model.name).await
+    }
+
+    /// Meanwhile, the next message would go to the other place, where the whole conversation is read
+    /// again: minutes without a graphics card.
+    async fn settle(&self, used: &UsedModel) {
+        let route = format!("/slots?model={}", self.wire_name(&used.model.name));
+        for _ in 0..SETTLE_STEPS {
+            match self.call(Method::GET, &route, None).await {
+                Ok(Value::Array(places)) if places.iter().any(|place| place["is_processing"] == true) => {
+                    tokio::time::sleep(Duration::from_millis(100)).await;
+                }
+                _ => return,
+            }
+        }
     }
 
     async fn forget(&self, name: &str) -> Result<()> {

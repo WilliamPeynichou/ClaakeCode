@@ -323,7 +323,7 @@ pub(super) async fn local_ai_open_ollama() -> std::result::Result<(), String> {
         }
         (None, Some(program)) => {
             let mut serve = std::process::Command::new(program);
-            serve.arg("serve");
+            claakecode_core::computer::clean(&mut serve).arg("serve");
             serve
         }
         (None, None) => return Err(tr("Ollama n'est pas installé.", "Ollama is not installed.").into()),

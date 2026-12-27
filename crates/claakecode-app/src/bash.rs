@@ -506,6 +506,17 @@ fn shell_command_builder(workspace_root: &std::path::Path, command: String) -> C
     let (program, args) = crate::sandbox::wrap(workspace_root, "/bin/bash", &["-lc".into(), command]);
     let mut builder = CommandBuilder::new(program);
     builder.args(args);
+    of_the_computer(builder)
+}
+
+/// Without what an AppImage adds to the environment.
+pub fn of_the_computer(mut builder: CommandBuilder) -> CommandBuilder {
+    for (name, value) in claakecode_core::computer::environment() {
+        match value {
+            Some(value) => builder.env(name, value),
+            None => builder.env_remove(name),
+        }
+    }
     builder
 }
 

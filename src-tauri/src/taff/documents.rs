@@ -93,7 +93,7 @@ fn move_to_trash(file: &Path) -> Result<()> {
     }
     #[cfg(all(unix, not(target_os = "macos")))]
     {
-        let status = std::process::Command::new("gio")
+        let status = claakecode_core::computer::clean(&mut std::process::Command::new("gio"))
             .arg("trash")
             .arg(file)
             .status()?;

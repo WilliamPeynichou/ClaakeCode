@@ -1,4 +1,5 @@
 pub mod catalog;
+pub mod computer;
 pub mod quota;
 pub mod error;
 pub mod message;

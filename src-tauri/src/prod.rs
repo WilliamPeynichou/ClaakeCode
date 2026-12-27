@@ -523,7 +523,7 @@ fn run_hidden_provider_command_blocking(
         })
         .map_err(error_to_string)?;
 
-    let mut command = CommandBuilder::new(program);
+    let mut command = claakecode_app::of_the_computer(CommandBuilder::new(program));
     for arg in args {
         command.arg(arg);
     }

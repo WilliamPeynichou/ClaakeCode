@@ -399,7 +399,7 @@ pub async fn judge(guard: &Guard, workspace_root: &Path, start_commit: Option<&s
                 let (program, args) =
                     crate::sandbox::wrap(workspace_root, "/bin/bash", &["-lc".into(), run.clone()]);
                 let mut command = tokio::process::Command::new(program);
-                command.args(args);
+                claakecode_core::computer::clean(command.as_std_mut()).args(args);
                 match run_bounded(command, workspace_root, *timeout_secs).await {
                     Ok((true, _)) => GuardVerdict::Pass,
                     Ok((false, out)) => fail(tail_chars(out.trim(), MAX_REASON_CHARS)),

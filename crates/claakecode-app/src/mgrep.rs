@@ -67,6 +67,7 @@ async fn search(root: &Path, input: Value) -> anyhow::Result<String> {
         "limit must be between 1 and 25"
     );
     let mut command = Command::new("mgrep");
+    claakecode_core::computer::clean(command.as_std_mut());
     command
         .current_dir(root)
         .args([

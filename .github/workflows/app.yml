@@ -95,6 +95,14 @@ jobs:
         timeout-minutes: 15
         run: LANG=fr_FR.UTF-8 LC_ALL=fr_FR.UTF-8 LANGUAGE=fr dbus-run-session -- xvfb-run -a --server-args="-screen 0 1440x900x24" node tests/app/taff.mjs
 
+      - name: The programs of the computer, as from the AppImage
+        if: always()
+        timeout-minutes: 5
+        run: |
+          export HOME="$RUNNER_TEMP/programs" LANG=fr_FR.UTF-8 LC_ALL=fr_FR.UTF-8 LANGUAGE=fr
+          mkdir -p "$HOME"
+          dbus-run-session -- xvfb-run -a --server-args="-screen 0 1440x900x24" node tests/app/programs.mjs
+
       - name: A large RLM chat at rest
         if: always()
         timeout-minutes: 20

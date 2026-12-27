@@ -1695,6 +1695,7 @@ fn run_output_with_program(
 ) -> Result<GitCommandOutput> {
     let mut command = Command::new(program_path);
     hide_windows_console(&mut command);
+    claakecode_core::computer::clean(&mut command);
     if program_label == "git" {
         claakecode_app::git_guard::harden(&mut command, keep_user_hooks);
     }

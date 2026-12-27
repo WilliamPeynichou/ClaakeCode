@@ -105,7 +105,7 @@ async fn default_terminal_command() -> Result<CommandBuilder> {
     }
     #[cfg(not(windows))]
     {
-        Ok(CommandBuilder::new_default_prog())
+        Ok(claakecode_app::of_the_computer(CommandBuilder::new_default_prog()))
     }
 }
 

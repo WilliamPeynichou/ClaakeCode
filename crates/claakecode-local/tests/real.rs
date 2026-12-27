@@ -21,9 +21,40 @@ use serde_json::{json, Value};
 
 /// More than half of the conversation, and than the 4 096 tokens that Ollama opens by default: the first words must not be lost.
 async fn reads_everything_and_uses_a_tool(engine: Arc<dyn Engine>, model: &LocalModel) {
+    let (provider, request) = a_long_conversation(engine.clone(), model);
+    let events: Vec<_> = provider.stream(request).await.unwrap().map(|event| event.unwrap()).collect().await;
+    let arguments: String = events.iter().filter_map(|event| match event { StreamEvent::ToolJsonDelta { chunk, .. } => Some(chunk.as_str()), _ => None }).collect();
+    let Some(StreamEvent::MessageStop { usage, .. }) = events.last() else { panic!("{events:?}") };
+    println!("{usage:?} {arguments}");
+    assert!(usage.input_tokens > MIN_CONTEXT / 2, "a part of the conversation was dropped: {usage:?}");
+    let arguments: Value = serde_json::from_str(&arguments).unwrap_or_else(|_| panic!("no tool call: {events:?}"));
+    assert!(arguments["password"].as_str().unwrap().to_uppercase().contains("TURQUOISE"), "{arguments}");
+
+    let measure = engine.measure(model).await.unwrap();
+    println!("{measure:?}");
+    assert!(measure.read_per_second > 0.0 && measure.write_per_second > 0.0 && measure.memory_bytes > model.size_bytes / 2);
+}
+
+/// Claake cuts an answer whose tool call it refuses, then goes on at once. Minutes without a graphics
+/// card if the engine reads the conversation again.
+async fn goes_on_after_a_cut(engine: Arc<dyn Engine>, model: &LocalModel) {
+    let (provider, mut request) = a_long_conversation(engine, model);
+    for question in ["Tell me a long story.", "Tell me another one."] {
+        request.transcript.extend([ChatMessage::assistant_text("Yes."), ChatMessage::user_text(question)]);
+        // Its first events only, then it is dropped.
+        let _: Vec<_> = provider.stream(request.clone()).await.unwrap().take(3).collect().await;
+        request.transcript.extend([ChatMessage::assistant_text("No."), ChatMessage::user_text("Say yes.")]);
+        let events: Vec<_> = provider.stream(request.clone()).await.unwrap().map(|event| event.unwrap()).collect().await;
+        let Some(StreamEvent::MessageStop { usage, .. }) = events.last() else { panic!("{events:?}") };
+        println!("after a cut: {usage:?}");
+        assert!(usage.cache_read_tokens > MIN_CONTEXT / 2, "it reads everything again: {usage:?}");
+    }
+}
+
+fn a_long_conversation(engine: Arc<dyn Engine>, model: &LocalModel) -> (LocalProvider, ProviderRequest) {
     let used = UsedModel { engine: engine.id(), model: model.clone(), context_window: MIN_CONTEXT, measure: None };
     let reference = used.reference();
-    let provider = LocalProvider::new(engine.clone(), vec![used]);
+    let provider = LocalProvider::new(engine, vec![used]);
     let filler = "The project has rules about files, tests and style. Keep the changes small and check them. ".repeat(440);
     let tool = ToolDescriptor {
         name: "open_door".into(),
@@ -41,18 +72,7 @@ async fn reads_everything_and_uses_a_tool(engine: Arc<dyn Engine>, model: &Local
     )
     .with_system(format!("The password is TURQUOISE.\n\n{filler}"))
     .with_tools(vec![tool]);
-    let request = ProviderRequest { temperature: Some(0.0), ..request };
-    let events: Vec<_> = provider.stream(request).await.unwrap().map(|event| event.unwrap()).collect().await;
-    let arguments: String = events.iter().filter_map(|event| match event { StreamEvent::ToolJsonDelta { chunk, .. } => Some(chunk.as_str()), _ => None }).collect();
-    let Some(StreamEvent::MessageStop { usage, .. }) = events.last() else { panic!("{events:?}") };
-    println!("{usage:?} {arguments}");
-    assert!(usage.input_tokens > MIN_CONTEXT / 2, "a part of the conversation was dropped: {usage:?}");
-    let arguments: Value = serde_json::from_str(&arguments).unwrap_or_else(|_| panic!("no tool call: {events:?}"));
-    assert!(arguments["password"].as_str().unwrap().to_uppercase().contains("TURQUOISE"), "{arguments}");
-
-    let measure = engine.measure(model).await.unwrap();
-    println!("{measure:?}");
-    assert!(measure.read_per_second > 0.0 && measure.write_per_second > 0.0 && measure.memory_bytes > model.size_bytes / 2);
+    (provider, ProviderRequest { temperature: Some(0.0), ..request })
 }
 
 #[tokio::test]
@@ -94,6 +114,7 @@ async fn builtin_downloads_a_model_uses_it_and_removes_it() {
     println!("started in {:?}", start.elapsed());
     assert!(model.fits_claake() && model.supports_thinking);
     reads_everything_and_uses_a_tool(engine.clone(), &model).await;
+    goes_on_after_a_cut(engine.clone(), &model).await;
 
     // One model in memory at a time: the other one leaves its place, then takes it back.
     engine.pull(TINY, &mut |_| {}).await.unwrap();

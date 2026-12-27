@@ -39,6 +39,7 @@ pub(super) async fn run(
     cancel: &Notify,
 ) -> std::io::Result<ProcessResult> {
     let mut command = Command::new(program);
+    claakecode_core::computer::clean(command.as_std_mut());
     command
         .args(args)
         .current_dir(cwd)

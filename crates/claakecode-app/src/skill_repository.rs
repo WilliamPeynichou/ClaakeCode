@@ -242,6 +242,7 @@ fn repository_name_from_url(url: &str) -> String {
 /// Git invocation ignoring user/system configuration, hooks, credential helpers and submodules.
 fn git_command(allow_local: bool) -> Command {
     let mut command = Command::new("git");
+    claakecode_core::computer::clean(&mut command);
     for (key, _) in std::env::vars_os() {
         if key.to_string_lossy().starts_with("GIT_") {
             command.env_remove(key);

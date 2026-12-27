@@ -19,7 +19,7 @@ pub fn command() -> Command {
 /// Switches fsmonitor off on a git command, and hooks too unless `keep_user_hooks`: a commit the
 /// user starts from the UI keeps their own hooks.
 pub fn harden(command: &mut Command, keep_user_hooks: bool) {
-    command.args(["-c", "core.fsmonitor=false"]);
+    claakecode_core::computer::clean(command).args(["-c", "core.fsmonitor=false"]);
     if !keep_user_hooks {
         command.args(["-c", &format!("core.hooksPath={NO_HOOKS}")]);
     }
