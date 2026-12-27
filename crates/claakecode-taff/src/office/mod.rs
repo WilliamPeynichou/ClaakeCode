@@ -32,6 +32,8 @@ change it (`replace`); otherwise pick a new name. Its earlier versions are kept:
 const MAX_FILE_BYTES: u64 = 50 * 1024 * 1024;
 /// Everything a zip file may unpack to. Protects against zip bombs.
 const MAX_UNPACKED_BYTES: u64 = 100 * 1024 * 1024;
+/// Most documents named to the model.
+const MAX_NAMES: usize = 50;
 /// Largest answer of `read_document`, in characters.
 const MAX_OUTPUT_CHARS: usize = 20_000;
 
@@ -312,22 +314,38 @@ fn relative_to(space: &Path, file: &Path) -> String {
         .join("/")
 }
 
-/// Small models guess the name of a file: this gives them the real ones.
-fn not_found(space: &Path) -> anyhow::Error {
-    let files = [DOCUMENTS_DIR, CREATIONS_DIR].into_iter().flat_map(|folder| {
+/// Names of the documents of a project, such as `Documents/Rapport.docx, Documents/Notes.pdf`, or
+/// `None` when these folders are empty.
+fn names(space: &Path, folders: &[&str]) -> Option<String> {
+    let files = folders.iter().flat_map(|folder| {
         let entries = fs::read_dir(space.join(folder)).into_iter().flatten().flatten();
-        entries.map(move |entry| (folder, entry.file_name().to_string_lossy().into_owned()))
+        entries.map(move |entry| (folder, entry.file_name().to_string_lossy().replace(char::is_control, " ")))
     });
     let mut names: Vec<String> = files
         .filter(|(_, name)| !name.starts_with('.'))
         .map(|(folder, name)| format!("{folder}/{name}"))
         .collect();
-    if names.is_empty() {
-        return anyhow!("This file was not found: the project has no document.");
-    }
     names.sort();
-    names.truncate(50);
-    anyhow!("This file was not found. Try again with one of these: {}.", names.join(", "))
+    let more = if names.len() > MAX_NAMES { ", and others" } else { "" };
+    names.truncate(MAX_NAMES);
+    (!names.is_empty()).then(|| names.join(", ") + more)
+}
+
+/// Section of the prompt that names what the user gave: without it, a small model asks which document
+/// to read. The creations are left out: each one would make the model read the conversation again.
+pub fn documents_section(space: &Path) -> Option<String> {
+    let names = names(space, &[DOCUMENTS_DIR])?;
+    Some(format!(
+        "Documents of the project: {names}. When a request may be about one of them, read it before you answer: do not ask which one it is."
+    ))
+}
+
+/// Small models guess the name of a file: this gives them the real ones.
+fn not_found(space: &Path) -> anyhow::Error {
+    match names(space, &[DOCUMENTS_DIR, CREATIONS_DIR]) {
+        Some(names) => anyhow!("This file was not found. Try again with one of these: {names}."),
+        None => anyhow!("This file was not found: the project has no document."),
+    }
 }
 
 /// Canonical path of an existing file that stays inside the space.

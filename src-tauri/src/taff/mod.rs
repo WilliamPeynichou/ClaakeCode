@@ -52,6 +52,7 @@ pub(super) fn system_prompt(workspace: &Path) -> Option<String> {
     sections.push(claakecode_taff::office::PROMPT.to_string());
     sections.push(claakecode_taff::pages::PROMPT.to_string());
     sections.extend(claakecode_taff::memory::personal_prompt(&root));
+    sections.extend(claakecode_taff::office::documents_section(workspace));
     // Last, because it changes every day: what comes before stays in the cache of the model.
     sections.push(format!("Today is {}.", chrono::Local::now().format("%A %Y-%m-%d")));
     Some(sections.join("\n\n"))

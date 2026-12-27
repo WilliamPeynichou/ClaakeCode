@@ -215,6 +215,25 @@ fn unreadable_files_get_a_plain_explanation() {
 }
 
 #[test]
+fn the_prompt_names_what_the_user_gave() {
+    let space = space();
+    let documents = space.path().join("Documents");
+    assert_eq!(documents_section(space.path()), None);
+    for name in ["Modèle.docx", "Inscriptions.xlsx", ".DS_Store"] {
+        fs::write(documents.join(name), b"x").unwrap();
+    }
+    let section = documents_section(space.path()).unwrap();
+    assert!(section.starts_with("Documents of the project: Documents/Inscriptions.xlsx, Documents/Modèle.docx. When"), "{section}");
+    fs::create_dir_all(space.path().join("Creations")).unwrap();
+    fs::write(space.path().join("Creations/Courrier.docx"), b"x").unwrap();
+    assert_eq!(documents_section(space.path()).unwrap(), section, "the model would read the conversation again");
+    for n in 0..MAX_NAMES {
+        fs::write(documents.join(format!("Note {n}.txt")), b"x").unwrap();
+    }
+    assert!(documents_section(space.path()).unwrap().contains(", and others. When"));
+}
+
+#[test]
 fn zip_bomb_is_refused_before_it_is_unpacked() {
     let space = space();
     let bomb = vec![b' '; 150 * 1024 * 1024];
