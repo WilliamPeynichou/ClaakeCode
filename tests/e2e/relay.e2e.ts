@@ -109,6 +109,21 @@ test('Model routing: the boxes are moved and wired with the mouse', async ({ app
   await screen.getByRole('button', 'Annuler').tap();
   expect(await wires(page)).toContain('task summarize small');
 
+  // The view: the wheel moves it, a pinch zooms, and a box that is selected comes back into sight.
+  const plane = () => page.locator('.relay-board__plane').getAttribute('style');
+  const before = await plane();
+  const board = await middle(page.locator('.relay-board'));
+  await page.mouse.move(board.x, board.y);
+  await page.mouse.wheel(-3_000, 0);
+  await page.locator('.relay-board').evaluate((room: any) => room.dispatchEvent(Object.assign(new Event('gesturechange', { cancelable: true }), { scale: 1.2, clientX: 400, clientY: 300 })));
+  expect(await plane()).not.toEqual(before);
+  expect(await plane()).toContain('scale(1.2');
+  await box(page, 'chat').press('Enter');
+  const [seen, panel] = [await box(page, 'chat').boundingBox(), await page.locator('.relay-panel').boundingBox()];
+  expect(seen.x + seen.width <= panel.x).toBe(true);
+  await screen.getByRole('button', 'Tout voir').tap();
+  await page.waitForTimeout(300);
+
   // A wire is cut in its middle.
   await page.getByRole('button', { name: 'Couper le fil de « Traduire » vers « Petit modèle »' }).click({ force: true });
   expect(await wires(page)).not.toContain('task translate small');

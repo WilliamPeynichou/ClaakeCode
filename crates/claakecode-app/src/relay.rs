@@ -237,31 +237,28 @@ impl Relay {
             };
             tell(TrialEvent::Asking { id: id.clone() });
             let reply = ask(&*small.provider, harness.request(&[], text), TRIAL_PATIENCE, |delta| tell(TrialEvent::Text { delta: delta.into() })).await;
-            let passed = match &reply {
-                Ok(reply) => reply.passed,
-                Err(_) => true,
-            };
             let step = match reply {
-                Ok(reply) => Step::Replied { id, rule: walk.rule.into(), model: small.label.clone(), reply },
+                Ok(reply) => {
+                    if reply.passed {
+                        // Nothing for the user to judge: it is a result of its own.
+                        keep(RelayResult {
+                            at_ms: now_ms(),
+                            conversation: None,
+                            prompt: Some(text.into()),
+                            rule: walk.rule.into(),
+                            model: small.label.clone(),
+                            state: RelayState::Passed,
+                            duration_ms: reply.duration_ms,
+                            enough: None,
+                        }, store);
+                    }
+                    Step::Replied { id, rule: walk.rule.into(), model: small.label.clone(), reply }
+                }
                 Err(error) => Step::Failed { id, error },
             };
-            if let Step::Replied { rule, model, reply, .. } = &step {
-                // Nothing for the user to judge: it is a result of its own.
-                if reply.passed {
-                    keep(RelayResult {
-                        at_ms: now_ms(),
-                        conversation: None,
-                        prompt: Some(text.into()),
-                        rule: rule.clone(),
-                        model: model.clone(),
-                        state: RelayState::Passed,
-                        duration_ms: reply.duration_ms,
-                        enough: None,
-                    }, store);
-                }
-            }
+            let answered = matches!(&step, Step::Replied { reply, .. } if !reply.passed);
             done(step, &mut steps, &mut tell);
-            if !passed {
+            if answered {
                 return steps;
             }
         }

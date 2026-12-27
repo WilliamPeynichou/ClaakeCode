@@ -90,7 +90,7 @@ export function RelayDialog({ plan, flow, models, workspacePath, earlier, onChan
         <button type="button" className="settings-pane__btn" onClick={() => { select(null); onChange({ ...plan.suggested, on: flow.on }); }}>{t.restart}</button>
         <button type="button" className="local-ai__trash relay-dialog__close" aria-label={t.close} title={t.close} onClick={() => dialog.current?.close()}><Icon icon="solar:close-circle-linear" width={18} height={18} /></button>
       </header>
-      <div className="relay-dialog__body">
+      <div className="relay-dialog__body" onPointerDown={(event) => !(event.target as HTMLElement).closest("[role=menu]") && setMenu(null)}>
         <RelayBoard
           flow={flow} modelName={modelName} problems={problems} states={states} taken={trial ? waysTaken(flow, trial) : []} selected={selected} covered={box || trial ? PANEL : 0}
           onSelect={select} onChange={onChange} onDrop={(way, at, screen) => setMenu({ way, at, screen })}

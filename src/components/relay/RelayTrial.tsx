@@ -152,19 +152,20 @@ function Compare({ small, request, plan, models, numbers }: { small: RelaySmall;
   const t = useT().sections.relay.trial;
   const [against, setAgainst] = useState("");
   const [reply, setReply] = useState<RelayReply | string | null>(null);
+  const last = useRef("");
   const others = [
     ...plan.models.map(([model, label]) => ({ value: modelIdFromRef(model) as string, label })).filter(({ value }) => value !== modelIdFromRef(small.model)),
     ...models.filter((model) => !runsHere(model.provider)),
   ];
   const ask = async (value: string) => {
+    if (against && !reply) void api.relayStop();
+    last.current = value;
     setAgainst(value);
     setReply(null);
     if (!value) return;
-    const reply = await api.relayCompare({ model: small.model, instructions: small.instructions, earlier: small.earlier, patienceSeconds: small.patienceSeconds }, modelRefFromId(value), request).catch(String);
-    setAgainst((current) => {
-      if (current === value) setReply(reply);
-      return current;
-    });
+    const { model, instructions, earlier, patienceSeconds } = small;
+    const answer = await api.relayCompare({ model, instructions, earlier, patienceSeconds }, modelRefFromId(value), request).catch(String);
+    if (last.current === value) setReply(answer);
   };
   return (
     <div className="relay-steps relay-steps--other">

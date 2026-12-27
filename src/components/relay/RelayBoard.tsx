@@ -99,9 +99,34 @@ export function RelayBoard({ flow, modelName, problems, states, taken, selected,
       setFollows(false);
       setView((view) => ({ ...view, x: view.x - event.deltaX, y: view.y - event.deltaY }));
     };
-    room.addEventListener("wheel", wheel, { passive: false });
-    return () => room.removeEventListener("wheel", wheel);
+    // Safari has its own events for a pinch, the others send a wheel with Ctrl.
+    let scale = 1;
+    const pinch = (event: Event) => {
+      event.preventDefault();
+      const gesture = event as MouseEvent & { scale: number };
+      if (event.type === "gesturechange") zoomBy(gesture.scale / scale, onBoard(gesture));
+      scale = gesture.scale;
+    };
+    const listeners: [string, (event: never) => void][] = [["wheel", wheel], ["gesturestart", pinch], ["gesturechange", pinch]];
+    for (const [type, listener] of listeners) room.addEventListener(type, listener as EventListener, { passive: false });
+    return () => {
+      for (const [type, listener] of listeners) room.removeEventListener(type, listener as EventListener);
+    };
   }, [zoomBy]);
+
+  // Once the user has moved the view, only a selected box that is out of sight moves it.
+  useEffect(() => {
+    const box = flow.boxes.find((box) => box.id === selected);
+    if (follows || !box) return;
+    setView((view) => {
+      const room = board.current!;
+      const shift = (start: number, size: number, most: number) => Math.min(0, most - 16 - start - size) || Math.max(0, 16 - start);
+      const x = shift(view.x + box.x * view.zoom, BOX_WIDTH * view.zoom, room.clientWidth - covered);
+      const y = shift(view.y + box.y * view.zoom, boxHeight(box) * view.zoom, room.clientHeight);
+      return x || y ? { ...view, x: view.x + x, y: view.y + y } : view;
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selected, covered]);
 
   const inside = (event: { clientX: number; clientY: number }): Point => {
     const at = onBoard(event);
@@ -148,8 +173,9 @@ export function RelayBoard({ flow, modelName, problems, states, taken, selected,
     }
     if (gesture.kind === "move") {
       const moved = find(gesture.box.id)!;
-      if (moved.x === gesture.box.x && moved.y === gesture.box.y) onSelect(moved.id);
-      else onChange({ ...flow, boxes });
+      if (moved.x === gesture.box.x && moved.y === gesture.box.y) return onSelect(moved.id);
+      setFollows(false);
+      onChange({ ...flow, boxes });
       return;
     }
     if (Math.hypot(event.clientX - gesture.start.x, event.clientY - gesture.start.y) < 4) onSelect(null);
