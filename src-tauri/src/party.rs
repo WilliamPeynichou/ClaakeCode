@@ -443,7 +443,14 @@ struct DesktopPartyBridge {
     app: AppHandle,
     party: SharedParty,
     workspace_key: String,
-    _conversation_id: String,
+    conversation_id: String,
+}
+
+/// A message of the agent, at the size that the Party takes, with the chat it comes from when it is shared.
+fn agent_message(body: &str, chat: Option<&str>) -> String {
+    let source = chat.map(|id| format!("\nChat : `{id}`")).unwrap_or_default();
+    let room = claakecode_party::MAX_MESSAGE_CHARS - source.chars().count();
+    body.trim().chars().take(room).chain(source.chars()).collect()
 }
 
 impl claakecode_app::PartyToolBridge for DesktopPartyBridge {
@@ -452,14 +459,10 @@ impl claakecode_app::PartyToolBridge for DesktopPartyBridge {
         kind: &str,
         body: &str,
         claimed_files: Vec<String>,
-        _include_chat_id: bool,
+        include_chat_id: bool,
     ) -> std::result::Result<claakecode_app::PartyPostReceipt, String> {
         let parsed_kind = parse_message_kind(kind);
-        let full_body: String = body
-            .trim()
-            .chars()
-            .take(claakecode_party::MAX_MESSAGE_CHARS)
-            .collect();
+        let full_body = agent_message(body, include_chat_id.then_some(self.conversation_id.as_str()));
         let (view, receipt) = {
             let mut rt = self
                 .party
@@ -510,7 +513,7 @@ pub(super) fn party_tool_for_turn(
         app: app.clone(),
         party: state.party.clone(),
         workspace_key: workspace_root.display().to_string(),
-        _conversation_id: conversation_id.to_string(),
+        conversation_id: conversation_id.to_string(),
     }))
 }
 
@@ -1577,6 +1580,13 @@ mod tests {
     use super::*;
 
     const PARTY_ID: &str = "party_00000000000000000000000000000001";
+
+    #[test]
+    fn a_shared_chat_is_named_even_after_a_long_message() {
+        assert_eq!(agent_message(" Hello ", None), "Hello");
+        let long = agent_message(&"é".repeat(900), Some("chat-1"));
+        assert!(long.ends_with("\nChat : `chat-1`") && long.chars().count() == claakecode_party::MAX_MESSAGE_CHARS);
+    }
 
     fn new_party(
         rt: &mut PartyRuntime,

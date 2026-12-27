@@ -138,7 +138,7 @@ pub(super) async fn send_message(
     let party_digest = crate::party::context_digest_for_workspace(&state, &workspace_root);
     let turn_system_prompt = classic_turn_system_prompt(
         &effective_system_prompt,
-        &conversation.id,
+        !crate::taff::is_space(&workspace_root),
         lessons_block.as_deref(),
         turn_plan_reminder,
         input.voice.then(|| crate::voice::turn_note(&workspace_root)),
@@ -1371,18 +1371,20 @@ pub(super) fn with_turn_plan_reminder(base: &str, reminder: Option<String>) -> S
 /// The classic chat system prompt. Providers cache the longest unchanged prefix of a request
 /// (tools, system prompt, then messages), so what is the same every turn comes first and what can
 /// change from one turn to the next (plan reminder, voice note, Party digest) comes last.
+/// Nothing here names the chat: a model of this computer would read all the tools again, for
+/// minutes, at each new one.
 pub(super) fn classic_turn_system_prompt(
     base: &str,
-    conversation_id: &str,
+    has_party_tools: bool,
     lessons_block: Option<&str>,
     plan_reminder: Option<String>,
     voice_note: Option<&str>,
     party_digest: Option<&str>,
 ) -> String {
-    let mut prompt = format!(
-        "{base}\n\n{}\nIdentifiant du chat courant : `{conversation_id}`",
-        claakecode_app::PARTY_COMMUNICATION_RULE
-    );
+    let mut prompt = base.to_string();
+    if has_party_tools {
+        prompt = format!("{prompt}\n\n{}", claakecode_app::PARTY_COMMUNICATION_RULE);
+    }
     if let Some(block) = lessons_block {
         prompt = format!("{prompt}\n\n{block}");
     }

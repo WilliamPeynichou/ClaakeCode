@@ -308,20 +308,21 @@ fn swarm_completion_wake_text_mentions_finished_and_agent_responses() {
 #[test]
 fn classic_prompt_keeps_what_is_stable_before_what_changes() {
     let prompt = |lessons, reminder: Option<&str>, voice: bool, digest| {
-        classic_turn_system_prompt("BASE", "chat-1", lessons, reminder.map(String::from), voice.then_some(crate::voice::VOICE_TURN_NOTE), digest)
+        classic_turn_system_prompt("BASE", true, lessons, reminder.map(String::from), voice.then_some(crate::voice::VOICE_TURN_NOTE), digest)
     };
     let quiet = prompt(Some("<lessons>a</lessons>"), None, false, None);
     let busy = prompt(Some("<lessons>a</lessons>"), Some("implement"), true, Some("<party_context>x</party_context>"));
 
     // Plan reminder, voice note and Party digest only add to the end: the quiet prompt is a prefix.
     assert!(busy.starts_with(&quiet), "{busy}");
-    assert!(quiet.starts_with("BASE"));
-    assert!(quiet.contains("`chat-1`") && quiet.ends_with("</lessons>"));
+    assert!(quiet.starts_with("BASE") && quiet.ends_with("</lessons>"));
     let end = |needle: &str| busy.find(needle).expect(needle);
     assert!(end("<plan_implementation_turn>") < end(crate::voice::VOICE_TURN_NOTE));
     assert!(end(crate::voice::VOICE_TURN_NOTE) < end("<party_context>"));
     // The same inputs give the same prompt.
     assert_eq!(quiet, prompt(Some("<lessons>a</lessons>"), None, false, None));
+    // Taff has no tool for the Party.
+    assert_eq!(classic_turn_system_prompt("BASE", false, None, None, None, None), "BASE");
 }
 
 #[test]

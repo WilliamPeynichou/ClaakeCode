@@ -34,9 +34,11 @@ const ask = async (words, shot) => {
   const start = Date.now();
   await app.say(words);
   await app.until(`an answer to "${words}"`, async () => (await answers()) > before, 900_000);
-  console.log(`${shot}: ${Math.round((Date.now() - start) / 1000)} s`);
+  const seconds = Math.round((Date.now() - start) / 1000);
+  console.log(`${shot}: ${seconds} s`);
   await app.shot(shot);
   if ((await app.text()).includes("Arrêter")) await app.tap(button("Arrêter")).catch(() => {});
+  return seconds;
 };
 const openLocalAi = async () => {
   await app.until("the app", () => app.count('[title="Réglages"]'), 60_000);
@@ -71,7 +73,12 @@ try {
   end("llama-server");
   await wait(1000);
   await app.tap('//*[contains(@class, "chat-surface-tab")][@data-surface="chat"]');
-  await ask("Say goodbye in one word.", "local-5-again");
+  const everything = await ask("Say goodbye in one word.", "local-5-again");
+  // Another chat has the same instructions and the same tools: the engine does not read them again.
+  await app.tap('//button[@title="Nouvelle conversation"]');
+  await app.until("a new chat", async () => (await answers()) === 0, 60_000);
+  const little = await ask("Say hi in one word.", "local-5-another-chat");
+  assert.ok(little < everything / 2, `${little} s, after ${everything} s`);
 
   // Then Ollama, which this computer has too.
   await app.tap(button("Ouvrir Ollama"));
