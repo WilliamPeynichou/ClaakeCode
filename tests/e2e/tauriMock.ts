@@ -279,7 +279,7 @@ export function installTauriMock(options: MockOptions) {
     state, version: null as string | null, unfinished: [] as string[],
     models: models.map(({ name, label = name.replace(/:latest$/, ""), gb, tools = true, context }): any => ({
       name, label, sizeBytes: gb * 1e9, parameters: "8.9B", maxContext: 262_144, supportsTools: tools, supportsImages: false,
-      supportsThinking: false, fitsClaake: tools, contextWindow: context ?? null, measure: null,
+      supportsThinking: tools, fitsClaake: tools, contextWindow: context ?? null, measure: null,
       contexts: [16_384, 32_768, 65_536, 131_072].map((tokens) => ({ tokens, memoryBytes: gb * 1.1e9 + tokens * 139_264 })),
     })),
   });

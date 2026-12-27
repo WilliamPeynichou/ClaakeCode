@@ -111,6 +111,9 @@ test('Local AI: an installed model joins the choice of the chat, and says how fa
   await page.locator('.composer__picker[data-kind="model"] button').first().click();
   const names = await page.locator('.composer__popover--models .composer__popover-row').allInnerTexts();
   expect(names.slice(-2).map((name: string) => name.trim())).toEqual(['Qwen3.5-4B', 'llama3.2']);
+  // Thinking would make it much slower: it is a choice.
+  await page.locator('.composer__popover--models .composer__popover-row', { hasText: 'Qwen3.5-4B' }).click();
+  await page.locator('.composer__picker[data-kind="thinking"]', { hasText: 'Désactivée' }).waitFor({ timeout: 10_000 });
 });
 
 test('Local AI: a model of Ollama is downloaded by its name, and the download can be stopped', async ({ app, browser, screen }) => {

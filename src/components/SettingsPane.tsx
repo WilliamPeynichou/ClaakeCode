@@ -65,6 +65,7 @@ import {
   modelRefFromId,
   modelRefWithThinking,
   sanitizeOpenRouterName,
+  thinkingAfter,
   thinkingFromRef,
   type ModelEntry,
   type ModelId,
@@ -5053,11 +5054,8 @@ function SubAgentEditor({
   const updateModel = (nextModelId: ModelId) => {
     const nextEntry = availableModels.find((model) => model.value === nextModelId);
     if (!nextEntry) return;
-    const nextThinking = nextEntry.thinking.includes(thinking)
-      ? thinking
-      : nextEntry.defaultThinking;
     onUpdate({
-      model: modelRefWithThinking(modelRefFromId(nextModelId), nextThinking),
+      model: modelRefWithThinking(modelRefFromId(nextModelId), thinkingAfter(rawModelId, thinking, nextEntry)),
     });
   };
 

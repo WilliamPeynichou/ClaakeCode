@@ -58,6 +58,7 @@ import {
   runsHere,
   selectionFromRef,
   selectionsFromSettings,
+  thinkingAfter,
   thinkingFromRef,
   type ModelEntry,
   type ModeModelSelection,
@@ -407,9 +408,7 @@ function selectionForAvailableModels(
   const supports1m = modelSupports1mContextBeta(entry.value);
   return {
     model: entry.value,
-    thinking: entry.thinking.includes(selection.thinking)
-      ? selection.thinking
-      : entry.defaultThinking,
+    thinking: thinkingAfter(selection.model, selection.thinking, entry),
     use1mContext: supports1m ? selection.use1mContext : false,
   };
 }
@@ -2441,19 +2440,17 @@ export function ChatPane({
       if (selectorLocked) return;
       const nextEntry = fallbackModelEntry(availableModels, nextModel);
       if (!nextEntry) return;
-      const nextThinking = nextEntry.thinking.includes(thinking)
-        ? thinking
-        : nextEntry.defaultThinking;
       setModelOpen(false);
       void persistModeSelection(effectiveMode, {
         model: nextModel,
-        thinking: nextThinking,
+        thinking: thinkingAfter(model, thinking, nextEntry),
         use1mContext: modelSupports1mContextBeta(nextModel) ? use1mContext : false,
       });
     },
     [
       availableModels,
       effectiveMode,
+      model,
       persistModeSelection,
       selectorLocked,
       thinking,

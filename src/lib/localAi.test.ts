@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { firstAnswer, gigabytes, localTroubleOf, memoryGigabytes } from "./localAi";
-import { applyLocalModels, availableModelsForProviders, fallbackModelEntry, modelRefFromId } from "./models";
+import { applyLocalModels, availableModelsForProviders, fallbackModelEntry, modelRefFromId, thinkingAfter } from "./models";
 
 const measure = (readPerSecond: number, writePerSecond: number) => ({ readPerSecond, writePerSecond, usesTools: true, memoryBytes: 1, onGraphics: 0 });
 
@@ -28,6 +28,19 @@ test("the models of this computer join the list only when their provider is ther
   assert.deepEqual(availableModelsForProviders([]), []);
   applyLocalModels([]);
   assert.deepEqual(availableModelsForProviders(["ollama"]), []);
+});
+
+test("a model of this computer starts without thinking, and an online one at its own level", () => {
+  applyLocalModels([
+    { engine: "local", name: "thinker", label: "Thinker", sizeBytes: 1, supportsTools: true, supportsImages: false, supportsThinking: true, contextWindow: 32_768 },
+  ]);
+  const [here] = availableModelsForProviders(["local"]);
+  const [online, other] = availableModelsForProviders(["anthropic"]);
+  assert.equal(thinkingAfter(online.value, "medium", here), "off");
+  assert.equal(thinkingAfter(here.value, "medium", here), "medium", "chosen for this model");
+  assert.equal(thinkingAfter(here.value, "off", online), online.defaultThinking);
+  assert.equal(thinkingAfter(online.value, "low", other), "low");
+  applyLocalModels([]);
 });
 
 test("a conversation with a model of this computer never moves to an online model by itself", () => {

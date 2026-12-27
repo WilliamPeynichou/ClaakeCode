@@ -468,6 +468,15 @@ export function runsHere(provider: string): boolean {
   return provider === "local" || provider === "ollama";
 }
 
+/**
+ * The level of `entry`, chosen after `previous`: the same one if it exists. But thinking makes a model of this computer much
+ * slower: it starts at its own level, and does not give it to an online model.
+ */
+export function thinkingAfter(previous: ModelId, thinking: ThinkingLevel, entry: ModelEntry): ThinkingLevel {
+  const sameKind = runsHere(modelRefFromId(previous).provider) === runsHere(entry.provider);
+  return sameKind && entry.thinking.includes(thinking) ? thinking : entry.defaultThinking;
+}
+
 /** Providers whose models come from the catalog; others (mistral) keep their own source. */
 const CATALOG_PROVIDERS: ReadonlySet<string> = new Set([
   "anthropic",
