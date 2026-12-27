@@ -13,6 +13,9 @@ use crate::{
     PROVIDER_ID,
 };
 
+/// The end of an answer that is watched, in bytes.
+const WATCHED: usize = 4_000;
+
 pub struct OllamaProvider {
     address: String,
     http: reqwest::Client,
@@ -33,6 +36,20 @@ impl OllamaProvider {
 
     fn find(&self, model: &ModelRef) -> Option<&UsedModel> {
         self.models.iter().find(|used| model.provider == PROVIDER_ID && used.model.name == model.name)
+    }
+}
+
+/// A small model that is lost writes the same few words without end, at the cost of a long wait.
+#[derive(Default)]
+struct End(Vec<u8>);
+
+impl End {
+    /// Adds what the model just wrote. True once the end is a single piece, at least ten times over.
+    fn repeats(&mut self, delta: &str) -> bool {
+        self.0.extend_from_slice(delta.as_bytes());
+        let old = self.0.len().saturating_sub(WATCHED);
+        self.0.drain(..old);
+        self.0.len() == WATCHED && (1..=WATCHED / 10).any(|piece| self.0[piece..] == self.0[..WATCHED - piece])
     }
 }
 
@@ -95,15 +112,17 @@ impl Provider for OllamaProvider {
         if !response.status().is_success() {
             return Err(read_http_error(response).await);
         }
-        let events = map_stream(response.bytes_stream(), name.clone(), PROVIDER_ID).map(move |event| {
-            event.map(|event| match event {
-                // The user knows the model by its own name, and it costs nothing.
-                StreamEvent::MessageStart { .. } => StreamEvent::MessageStart { model: name.clone() },
-                StreamEvent::MessageStop { stop_reason, usage } => {
-                    StreamEvent::MessageStop { stop_reason, usage: Usage { cost_usd: Some(0.0), ..usage } }
-                }
-                other => other,
-            })
+        let mut end = End::default();
+        let events = map_stream(response.bytes_stream(), name.clone(), PROVIDER_ID).map(move |event| match event? {
+            // The user knows the model by its own name, and it costs nothing.
+            StreamEvent::MessageStart { .. } => Ok(StreamEvent::MessageStart { model: name.clone() }),
+            StreamEvent::MessageStop { stop_reason, usage } => {
+                Ok(StreamEvent::MessageStop { stop_reason, usage: Usage { cost_usd: Some(0.0), ..usage } })
+            }
+            StreamEvent::TextDelta { delta, .. } | StreamEvent::ThinkingDelta { delta, .. } if end.repeats(&delta) => {
+                Err(AppError::Provider("this model repeats the same words without end".into()))
+            }
+            other => Ok(other),
         });
         Ok(events.boxed())
     }

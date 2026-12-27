@@ -41,18 +41,21 @@ try {
   await app.shot("local-2-tested");
   console.log((await app.text()).split("\n").filter((line) => /Go|attente|tokens|Rapide|Lent|lent/.test(line)).join("\n"));
 
-  const answers = () => app.count(".turn-duration");
+  // So small a model may lose its way in the tools: the beginning of its answer is enough.
+  const answers = () => app.count('.chat-col .md, .chat-col [class*="tool-card"]');
   await app.say("Say hello in one word.");
   await app.until("an answer of the chat", answers, 900_000);
   await app.shot("local-3-chat");
   assert.deepEqual(await loaded(), [[`claake/${MODEL}`, 131_072]]);
+  // Ollama answers one conversation at a time.
+  if ((await app.text()).includes("Arrêter")) await app.tap(button("Arrêter")).catch(() => {});
 
-  // The engine calls Ollama by itself. So small a model may lose its way in the tools: its first step is enough.
+  // The engine calls Ollama by itself.
   await app.tap('//*[contains(@class, "chat-surface-tab")][@data-surface="rlm"]');
   await app.tap('//button[contains(@class, "rlm-empty__cta")]');
   await app.until("a new RLM chat", async () => !(await app.count(".rlm-empty__cta")), 60_000);
   await app.say("Say hello in one word.");
-  await app.until("an answer of the RLM chat", () => app.count('.chat-col .md, .chat-col [class*="tool-card"]'), 900_000);
+  await app.until("an answer of the RLM chat", answers, 900_000);
   await app.shot("local-4-rlm");
   assert.deepEqual(await loaded(), [[`claake/${MODEL}`, 131_072]]);
 

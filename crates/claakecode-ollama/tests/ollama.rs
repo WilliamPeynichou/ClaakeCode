@@ -187,6 +187,31 @@ async fn a_conversation_too_long_for_the_model_is_refused_before_ollama_cuts_it(
 }
 
 #[tokio::test]
+async fn a_model_that_repeats_itself_without_end_is_stopped() {
+    let (address, _) = ollama(|route, body| {
+        // An empty table repeats itself too, but it ends.
+        let (text, times) = if body["model"] == "claake/lost:1b" { ("\"type_id\":\"\",", 500) } else { ("|   |   |   |\n", 60) };
+        let chunk = json!({ "choices": [{ "delta": { "content": text } }] });
+        let stop = json!({ "choices": [{ "delta": {}, "finish_reason": "stop" }] });
+        match route {
+            "POST /v1/chat/completions" => (200, format!("{}data: {stop}\n\ndata: [DONE]\n\n", format!("data: {chunk}\n\n").repeat(times))),
+            _ => (200, "{}".into()),
+        }
+    })
+    .await;
+    let provider = OllamaProvider::new(&address, vec![used("lost:1b"), used("fine:8b")]);
+    let answer = async |name: &str| {
+        let request = ProviderRequest::new(ModelRef::new("ollama", name), vec![ChatMessage::user_text("Salut")]);
+        provider.stream(request).await.unwrap().collect::<Vec<_>>().await
+    };
+    assert!(answer("fine:8b").await.iter().all(|event| event.is_ok()));
+    let lost = answer("lost:1b").await;
+    let at = lost.iter().position(|event| event.is_err()).expect("the answer goes on and on");
+    assert_eq!(lost[at].as_ref().unwrap_err().to_string(), "provider error: this model repeats the same words without end");
+    assert!(at < 330, "stopped long before the end: {at}");
+}
+
+#[tokio::test]
 async fn a_stopped_ollama_is_said_and_not_tried_again() {
     let address = "http://127.0.0.1:9";
     assert_eq!(Server::new(address).version().await, None);

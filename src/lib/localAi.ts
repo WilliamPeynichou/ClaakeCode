@@ -71,9 +71,10 @@ export function firstAnswer(measure: LocalAiMeasure, use: keyof typeof FIRST_REA
 }
 
 /** The end of an error of Ollama, in the words of the backend (`ServerError`). */
-export function localTroubleOf(message: string): "stopped" | "memory" | "model" | null {
+export function localTroubleOf(message: string): "stopped" | "memory" | "model" | "repeats" | null {
   if (message.includes("Ollama is not running")) return "stopped";
   if (message.includes("not enough memory for this model")) return "memory";
+  if (message.includes("this model repeats the same words without end")) return "repeats";
   // The second one: no model of this computer is left in Claake.
   if (message.includes("this model does not exist") || message.includes("provider `ollama` is not configured")) return "model";
   return null;

@@ -41,6 +41,7 @@ test("a conversation with a model of this computer never moves to an online mode
 test("the errors of Ollama are recognised", () => {
   assert.equal(localTroubleOf("provider error: Ollama is not running"), "stopped");
   assert.equal(localTroubleOf("provider error: not enough memory for this model"), "memory");
+  assert.equal(localTroubleOf("stream error: provider error: this model repeats the same words without end"), "repeats");
   assert.equal(localTroubleOf("provider error: overloaded"), null);
 });
 

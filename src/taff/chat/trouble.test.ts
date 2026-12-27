@@ -16,6 +16,7 @@ test("the errors of the backend become everyday situations", () => {
     ["provider error: not enough memory for this model", "memory"],
     ["provider error: this model does not exist", "model"],
     ["provider `ollama` is not configured or missing credentials", "model"],
+    ["stream error: provider error: this model repeats the same words without end", "repeats"],
     ["model `x` is not supported", "other"],
   ];
   for (const [message, trouble] of cases) assert.equal(troubleOf(message), trouble, message);
