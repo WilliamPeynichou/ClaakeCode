@@ -707,7 +707,7 @@ pub(super) fn clipboard_text_command() -> Option<Command> {
     #[cfg(all(unix, not(target_os = "macos")))]
     {
         let mut command = Command::new("sh");
-        command.args([
+        claakecode_core::computer::clean(&mut command).args([
             "-c",
             "wl-paste 2>/dev/null || xclip -selection clipboard -o 2>/dev/null || xsel -b -o 2>/dev/null",
         ]);

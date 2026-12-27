@@ -176,7 +176,7 @@ fn prepare_workspace(task_dir: &Path) -> Result<TaskWorkspace> {
     let setup = task_dir.join("setup.py");
     if setup.is_file() {
         let python = if cfg!(windows) { "python" } else { "python3" };
-        let output = std::process::Command::new(python).arg(&setup).current_dir(&root).output().context("python")?;
+        let output = claakecode_core::computer::clean(&mut std::process::Command::new(python)).arg(&setup).current_dir(&root).output().context("python")?;
         if !output.status.success() {
             bail!("setup.py failed: {}", String::from_utf8_lossy(&output.stderr));
         }
@@ -186,7 +186,7 @@ fn prepare_workspace(task_dir: &Path) -> Result<TaskWorkspace> {
         &["add", "-A"],
         &["commit", "-q", "--allow-empty", "-m", "initial"],
     ] {
-        let status = std::process::Command::new("git")
+        let status = claakecode_core::computer::clean(&mut std::process::Command::new("git"))
             .args([
                 "-c",
                 "user.name=bench",
