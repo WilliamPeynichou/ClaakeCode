@@ -1,16 +1,14 @@
 //! Asks the computer to open a link, a file or a folder with the program that the user chose for it.
 
-use std::ffi::OsStr;
-
 /// False when nothing opens.
 #[cfg(target_os = "macos")]
-pub(super) fn opens(target: &OsStr) -> bool {
+pub(super) fn opens(target: &std::ffi::OsStr) -> bool {
     std::process::Command::new("open").arg(target).status().is_ok_and(|status| status.success())
 }
 
 /// False when nothing opens: `rundll32` and `explorer` do not say it.
 #[cfg(windows)]
-pub(super) fn opens(target: &OsStr) -> bool {
+pub(super) fn opens(target: &std::ffi::OsStr) -> bool {
     use std::{
         os::windows::ffi::OsStrExt,
         ptr::{null, null_mut},
@@ -39,7 +37,7 @@ mod linux {
 
     /// False when nothing opens.
     #[cfg_attr(target_os = "macos", allow(dead_code))]
-    pub(in crate::opener) fn opens(target: &OsStr) -> bool {
+    pub fn opens(target: &OsStr) -> bool {
         OPENERS.iter().any(|opener| {
             let mut command = Command::new(opener[0]);
             command.args(&opener[1..]).arg(target);
