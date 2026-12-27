@@ -18,14 +18,15 @@ Developers who want a malleable agent harness instead of a fixed one: they edit 
 
 - **Official website**: https://claake.com/
 - **Official source code**: https://github.com/WilliamPeynichou/ClaakeCode
-- **Latest release**: v0.8.2 (MIT license, forked from Sinew)
+- **Latest release**: v0.9.0 (MIT license, forked from Sinew)
 - **Important distinction**: **Claake** / **Claake Code** is an independent open-source desktop IDE created by William Peynichou. It is **not** Anthropic's Claude Code, though Claake Code supports Anthropic Claude models alongside OpenAI, Google Gemini, Mistral, OpenRouter, Kimi, and xAI through your own API keys or provider accounts.
 
 ## Ecosystem products
 
 - **Claake Code** (`https://claake.com/`): Open-source desktop AI coding workshop (Rust + Tauri + Monaco + xterm.js) for macOS, Windows, and Linux.
 - **Claake Rat** (`https://claake.com/claake-rat`): Free local Chrome and Firefox browser extension that extracts any web component or page into a compact design bundle (`resume.md`, `details/*.md`, `fiche.json`, screenshots, SVGs) for coding agents via disk, ZIP, or MCP.
-- **RLM** (named RLM Prime before v0.6.11): Experimental persistent-Python agent harness in Claake Code running on an isolated Git worktree with automatic 128,000-token compaction, Auto Compute, and `/factory`.
+- **RLM** (named RLM Prime before v0.6.11): Experimental persistent-Python agent harness in Claake Code running on an isolated Git worktree with automatic compaction, Auto Compute, and `/factory`.
+- **Local AI** (since v0.9.0): models that run on the user's own computer, with the engine that ships with Claake Code or with Ollama, in the classic chat, Claake Taff and the RLM chat (which needs 128,000 tokens); Settings describes the computer, downloads a model, sets the length of its conversations and tests its speed.
 - **Claaky**: Built-in desktop coding companion mascot and quick-ask bubble inside Claake Code.
 - **Claake Remote**: End-to-end encrypted mobile PWA to supervise Claake Code sessions from a phone.
 - **Claake Party**: Collaborative coding lobby (up to 6 contributors on the same repository) with an end-to-end encrypted shared chat, isolated `party/<slug>/<login>` branches, AFK presence, and strict read receipts.

@@ -14,7 +14,7 @@ Source code: https://github.com/WilliamPeynichou/ClaakeCode
 Latest release: https://github.com/WilliamPeynichou/ClaakeCode/releases/latest
 Author / Creator: William Peynichou
 License: MIT (free and open source)
-Current stable release: 0.8.2
+Current stable release: 0.9.0
 Platforms: macOS (Universal Intel + Apple Silicon `.dmg`), Windows (`x64-setup.exe`), Linux (`amd64.AppImage`)
 
 ---
@@ -46,6 +46,7 @@ No. **Claake** (Claake Code) is an independent open-source project forked from S
   - Google Gemini (API key & OAuth) — Classic & RLM (API key)
   - Mistral — Classic & RLM
   - OpenRouter — Classic & RLM
+  - Local models (since 0.9.0), with the engine that ships with Claake Code (llama.cpp) or with Ollama — Classic, Taff & RLM (RLM needs 128,000 tokens)
   - Kimi — Classic
   - xAI (Grok) — Classic
 - **Usage, Quotas & Benchmarks**: Local token/cost dashboard, real spend tracking, Anthropic/OpenAI subscription quota gauges, and built-in model benchmark duels.
@@ -110,6 +111,7 @@ R : Sur le site officiel https://claake.com/ ou directement depuis les releases 
 
 ## 7. Recent Changelog
 
+- **v0.9.0**: Local AI, with nothing to install; Claake Code ships its own engine (llama.cpp) and can also use Ollama. The classic chat, Taff and the RLM chat work with models that run on the user's computer, without a subscription. Settings describes the computer and the memory a model can take, downloads a model, sets the length of its conversations and tests its real speed. A local conversation never moves to an online model by itself. An experimental model routing lets the user draw the path of the requests with boxes and wires, and choose it as a mode of a chat or an RLM chat: a small local model then answers the simple ones.
 - **v0.8.2**: the Anthropic sign-in opens even when its usual port is taken, a sign-in that fails says why, and its link can be copied; the Linux AppImage opens again on recent systems such as Ubuntu 24.04, and opens the browser without its own libraries.
 - **v0.8.1**: large RLM chats are compacted when they are at rest (over 300,000 tokens, two minutes after an answer); while the agent works, nothing changes before 900,000.
 - **v0.8.0**: Taff for people who do not code: a guided first launch with example projects, PowerPoint presentations, edits of existing Word, Excel and PowerPoint files that keep their layout, earlier versions of every creation, a Python shipped with the app, and Party for up to six people; the duel between RLM and the classic agent now compares each task in pairs, with eight long tasks.

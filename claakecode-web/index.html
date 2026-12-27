@@ -98,7 +98,7 @@
         "Claake IDE",
         "Claake Code Desktop"
       ],
-      "softwareVersion": "0.8.2",
+      "softwareVersion": "0.9.0",
       "applicationCategory": "DeveloperApplication",
       "applicationSubCategory": "AI Coding IDE",
       "operatingSystem": "macOS, Windows, Linux",
@@ -125,7 +125,7 @@
       "description": "Claake Code is a malleable, open-source AI coding harness: you edit its tools, prompts and modes. In RLM mode, the harness learns by itself, without retraining the model.",
       "featureList": [
         "Open-source MIT desktop AI coding IDE (Rust + Tauri + Monaco + xterm.js)",
-        "Bring Your Own Key (BYOK) across 7 providers: Anthropic, OpenAI, Google Gemini, Mistral, OpenRouter, Kimi, and xAI",
+        "Bring Your Own Key (BYOK) across 7 providers: Anthropic, OpenAI, Google Gemini, Mistral, OpenRouter, Kimi, and xAI, plus local models with a built-in engine or Ollama",
         "Visible diffs, tool call approvals, and per-project MCP permissions",
         "Experimental RLM persistent-Python chat on isolated Git worktrees with 128,000-token compaction",
         "SQL Guard 0.6.7: read-only transactions for PostgreSQL, MySQL, and Supabase with explicit write approval",
@@ -174,7 +174,7 @@
           "name": "Which AI models and providers does Claake Code support?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Claake Code supports 7 BYOK model providers: Anthropic (Claude), OpenAI (GPT/Codex), Google Gemini, Mistral, OpenRouter, Kimi, and xAI (Grok). RLM supports Anthropic, OpenAI, OpenRouter, Mistral, and Google Gemini via API key."
+            "text": "Claake Code supports 7 BYOK model providers: Anthropic (Claude), OpenAI (GPT/Codex), Google Gemini, Mistral, OpenRouter, Kimi, and xAI (Grok). It also works with models that run on your computer, with the engine that ships with Claake Code or with Ollama. RLM supports Anthropic, OpenAI, OpenRouter, Mistral, Google Gemini via API key, and local models that hold 128,000 tokens."
           }
         },
         {
@@ -182,7 +182,7 @@
           "name": "Do the models work offline?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Prompts and relevant code context are sent directly to the model providers you configure. The integrated terminal and MCP servers can also access the network when enabled."
+            "text": "With a local model, yes: once it is downloaded, it runs on your computer, and your prompts are not sent to an AI provider. With the other providers, prompts and relevant code context are sent directly to them. The integrated terminal and MCP servers can also access the network when enabled."
           }
         },
         {
@@ -316,7 +316,7 @@
           <a class="btn btn-primary btn-xl" href="#telecharger" data-os-cta data-magnetic>Download Claake Code</a>
           <a class="quiet-link" href="#telecharger">macOS, Windows, and Linux</a>
         </div>
-        <p class="act-whisper">Drag or click the 3D space — Release 0.8.2, MIT license, zero telemetry</p>
+        <p class="act-whisper">Drag or click the 3D space — Release 0.9.0, MIT license, zero telemetry</p>
       </div>
     </div>
   </section>
@@ -481,8 +481,8 @@
 
   <section class="act" aria-labelledby="party-release-title">
     <div class="container">
-      <h2 id="party-release-title" class="act-title">New in 0.8.0: a first result, with nothing to set up</h2>
-      <p class="act-sub">0.8.2 repairs the Anthropic sign-in on Windows and Linux, and opens the AppImage again on recent Linux systems such as Ubuntu 24.04. 0.8.1 keeps long RLM chats light: over 300,000 tokens, they are compacted during breaks, and use less quota. 0.8.0 makes Taff ready for people who do not code. The first launch connects the AI subscription you already have, and opens an example project with a request ready to send. Claaky makes presentations, and changes your Word, Excel and PowerPoint files without breaking their layout. Party comes to Taff: up to six people, one shared chat, and Claaky.</p>
+      <h2 id="party-release-title" class="act-title">New in 0.9.0: models that run on your own computer</h2>
+      <p class="act-sub">0.9.0 adds Local AI, with nothing to install: Claake now ships its own engine. Settings, Local AI describes your computer, says how much memory a model can take, downloads the model you choose and tests its real speed. It then works in the chat, in Taff and in the RLM chat, without a subscription, and a local conversation never moves to an online model by itself. If you already have Ollama, Claake uses its models too. A small model makes more mistakes than an online one, and a computer without a graphics card answers slowly. As an experiment, you can also connect boxes in a diagram and choose it in a chat or an RLM chat: a small model takes the simple requests, and leaves the others to your usual model. The releases before: 0.8.2 repaired the Anthropic sign-in on Windows and Linux, 0.8.1 compacts long RLM chats during breaks, and 0.8.0 made Taff ready for people who do not code, with a guided first launch, PowerPoint presentations, changes to your own Word, Excel and PowerPoint files that keep their layout, and Party for up to six people.</p>
     </div>
   </section>
 
@@ -504,6 +504,7 @@
         <span class="provider-name" data-provider-name data-rlm="yes">OpenRouter</span>
         <span class="provider-name" data-provider-name data-rlm="no">Kimi</span>
         <span class="provider-name" data-provider-name data-rlm="no">xAI</span>
+        <span class="provider-name" data-provider-name data-rlm="yes">Local models</span>
       </div>
 
       <p class="act-whisper">Bring your own API keys or accounts. No resold credits.</p>
@@ -537,7 +538,7 @@
           <a href="https://github.com/WilliamPeynichou/ClaakeCode/releases/latest">GitHub Releases</a>
         </div>
 
-        <p class="act-whisper">Release 0.8.2</p>
+        <p class="act-whisper">Release 0.9.0</p>
         <details class="faq-item first-open">
           <summary>The first opening: your computer asks once</summary>
           <div class="faq-body">
@@ -596,7 +597,7 @@
         </div>
         <div class="fact-card">
           <dt>Models (7 providers)</dt>
-          <dd>Anthropic, OpenAI, Google Gemini, Mistral, OpenRouter, Kimi &amp; xAI</dd>
+          <dd>Anthropic, OpenAI, Google Gemini, Mistral, OpenRouter, Kimi &amp; xAI, plus local models with a built-in engine or Ollama</dd>
         </div>
         <div class="fact-card">
           <dt>Claake ecosystem</dt>
@@ -623,11 +624,11 @@
         </details>
         <details class="faq-item">
           <summary>Which AI models and providers does Claake Code support?</summary>
-          <div class="faq-body">Claake Code supports 7 BYOK model providers: Anthropic (Claude), OpenAI (GPT/Codex), Google Gemini, Mistral, OpenRouter, Kimi, and xAI (Grok). RLM supports Anthropic, OpenAI, OpenRouter, Mistral, and Google Gemini via API key.</div>
+          <div class="faq-body">Claake Code supports 7 BYOK model providers: Anthropic (Claude), OpenAI (GPT/Codex), Google Gemini, Mistral, OpenRouter, Kimi, and xAI (Grok). It also works with models that run on your computer, with the engine that ships with Claake Code or with Ollama. RLM supports Anthropic, OpenAI, OpenRouter, Mistral, Google Gemini via API key, and local models that hold 128,000 tokens.</div>
         </details>
         <details class="faq-item">
           <summary>Do the models work offline?</summary>
-          <div class="faq-body">Prompts and relevant code context are sent directly to the model providers you configure. The integrated terminal and MCP servers can also access the network when enabled.</div>
+          <div class="faq-body">With a local model, yes: once it is downloaded, it runs on your computer, and your prompts are not sent to an AI provider. With the other providers, prompts and relevant code context are sent directly to them. The integrated terminal and MCP servers can also access the network when enabled.</div>
         </details>
         <details class="faq-item">
           <summary>Does RLM work on Windows, macOS, and Linux?</summary>
@@ -680,7 +681,7 @@
       <a href="/confidentialite">Privacy</a>
     </nav>
 
-    <p class="footer-meta">MIT license, forked from Sinew, zero cookies and zero telemetry, release 0.8.2</p>
+    <p class="footer-meta">MIT license, forked from Sinew, zero cookies and zero telemetry, release 0.9.0</p>
   </div>
 </footer>
 
