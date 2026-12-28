@@ -701,7 +701,7 @@ pub(super) fn clipboard_text_command() -> Option<Command> {
     #[cfg(target_os = "windows")]
     {
         let mut command = Command::new("powershell");
-        command.args(["-NoProfile", "-Command", "Get-Clipboard"]);
+        claakecode_core::computer::clean(&mut command).args(["-NoProfile", "-Command", "Get-Clipboard"]);
         return Some(command);
     }
     #[cfg(all(unix, not(target_os = "macos")))]

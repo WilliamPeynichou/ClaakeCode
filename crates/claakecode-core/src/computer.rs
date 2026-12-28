@@ -2,6 +2,7 @@
 //!
 //! An AppImage puts its own libraries, Python and theme in the environment of Claake. With them, a
 //! program of the computer may stop at once: `python3` always does, `git` and `curl` on a recent Linux.
+//! On Windows, Claake has no console: each program of the terminal would open a window of its own.
 
 use std::{
     ffi::{OsStr, OsString},
@@ -21,6 +22,11 @@ pub fn environment() -> &'static [(OsString, Option<OsString>)] {
 
 /// Before the variables that the program needs, which stay.
 pub fn clean(command: &mut Command) -> &mut Command {
+    #[cfg(windows)]
+    {
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        std::os::windows::process::CommandExt::creation_flags(command, CREATE_NO_WINDOW);
+    }
     for (name, value) in environment() {
         match value {
             Some(value) => command.env(name, value),
