@@ -84,9 +84,10 @@ export async function openApp(application, shots) {
     },
     count: (css) => run("return document.querySelectorAll(arguments[0]).length", css),
     sees: (words, ms) => until(words, async () => (await text()).includes(words), ms),
+    /** A message appears little by little: its buttons are not displayed at once. */
     tap: async (xpath) => {
-      const element = await visible("xpath", xpath);
-      if (!element) await fail(`nothing to press: ${xpath}`);
+      let element;
+      await until(`something to press: ${xpath}`, async () => (element = await visible("xpath", xpath)), 10_000);
       await session("POST", `/element/${element}/click`, {});
       await wait(500);
     },
