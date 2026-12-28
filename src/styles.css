@@ -1037,6 +1037,11 @@ textarea {
 .titlebar[data-platform="windows"] .titlebar__end {
   right: 150px;
 }
+@media (max-width: 1200px) {
+  .titlebar[data-platform="windows"] .titlebar__brand {
+    display: none;
+  }
+}
 
 /* ── Auto-updater badge ─────────────────────────────────────────────── */
 /* Mirrors the design system: no borders, bg-3/bg-4/bg-5 layering,        */
@@ -9555,7 +9560,7 @@ button.settings-pane__about-link:disabled {
   flex-direction: column;
   gap: 1px;
   padding: 4px 11px 7px;
-  background: #0d0e11;
+  background: var(--bg-0);
 }
 .todo-strip[data-open="true"] .todo-strip__list {
   flex: 1 1 auto;
@@ -9624,14 +9629,14 @@ button.settings-pane__about-link:disabled {
   width: 8px;
   height: 8px;
   border-radius: 2px;
-  background: rgba(232, 233, 236, 0.14);
+  background: var(--bg-5);
 }
 
 .todo-strip__loader {
   width: 10px;
   height: 10px;
   border-radius: 50%;
-  border: 1.5px solid rgba(232, 233, 236, 0.14);
+  border: 1.5px solid var(--line-strong);
   border-top-color: var(--text-1);
   animation: todo-strip-spin 720ms linear infinite;
 }
@@ -9712,7 +9717,7 @@ button.settings-pane__about-link:disabled {
   flex-direction: column;
   gap: 3px;
   padding: 6px 9px 8px;
-  background: #0d0e11;
+  background: var(--bg-0);
   scrollbar-width: none;
 }
 
