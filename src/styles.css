@@ -9144,6 +9144,17 @@ button.settings-pane__about-link:disabled {
   }
 }
 
+.composer__picker-btn[data-mode="relay"] > svg:first-child {
+  color: var(--accent);
+}
+
+/* A long name: in a narrow chat, its icon leaves the place to the model. */
+@container (max-width: 480px) {
+  .composer__picker-btn[data-mode="relay"] .composer__picker-label {
+    display: none;
+  }
+}
+
 /* The sub-agents button takes the place of the arrows, not of the model name. */
 @container (max-width: 420px) {
   .composer__actions:has(.rlm-agents) .composer__picker[data-kind="model"] .composer__picker-btn svg,

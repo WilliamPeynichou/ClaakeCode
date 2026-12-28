@@ -64,6 +64,15 @@ try {
   await app.sees("Retester", 300_000);
   await app.shot("local-2-tested");
   console.log((await app.text()).split("\n").filter((line) => /Go|attente|tokens|Rapide|Lent|lent/.test(line)).join("\n"));
+  // The boxes of the requests, on a screen that Rust draws.
+  await app.tap(`//*[contains(@class, "settings-pane__nav-item")][contains(., "Orchestrateur")]`);
+  await app.tap(button("Ouvrir le schéma"));
+  await app.sees("Hors de sa portée ?");
+  console.log("a gesture is drawn in", await app.pace(".relay-board", ".relay-board__plane"));
+  await app.enter(".relay-dialog__trial textarea", "Traduis « bonjour » en anglais");
+  await app.until("the end of the trial", async () => /Cette réponse suffit|Laisse la demande/.test(await app.text()), 300_000);
+  await app.shot("local-2-boxes");
+  await app.tap('//button[@aria-label="Fermer"]');
   await ask("Say hello in one word.", "local-3-chat");
   await app.tap('//*[contains(@class, "chat-surface-tab")][@data-surface="rlm"]');
   await app.tap('//button[contains(@class, "rlm-empty__cta")]');

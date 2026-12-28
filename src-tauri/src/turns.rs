@@ -99,8 +99,8 @@ pub(super) async fn send_message(
             return Err("rewrite index must point to a rewritable user message".into());
         }
         state.store.mark_model_turns_rewritten(&conversation.id, index).map_err(error_to_string)?;
-        if input.relay == Some(false) {
-            RelayResult::not_enough(&state.store, &conversation.id, index).map_err(error_to_string)?;
+        if input.mode != Some(AgentModeInput::Relay) {
+            RelayResult::asked_again(&state.store, &conversation.id, index, message, text).map_err(error_to_string)?;
         }
         if input.revert_workspace_changes {
             restore_workspace_for_rewrite(
@@ -147,7 +147,7 @@ pub(super) async fn send_message(
         input.voice.then(|| crate::voice::turn_note(&workspace_root)),
         party_digest.as_deref(),
     );
-    let plain = relay::is_plain(&input);
+    let for_boxes = relay::is_for_boxes(&input);
     let mut mode_model_settings = conversation.mode_model_settings.clone();
     let selected_model = model_with_optional_selection(
         mode_model_settings.get(policy.mode),
@@ -162,7 +162,7 @@ pub(super) async fn send_message(
     provider
         .capabilities(&conversation.model)
         .ok_or_else(|| format!("model `{}` is not supported", conversation.model.name))?;
-    let relay = plain.then(|| relay::for_turn(&state, &workspace_root, policy.mode, &conversation.model, text)).flatten();
+    let way = (for_boxes && policy.mode == AgentMode::Act).then(|| relay::way_of(&state, &workspace_root, text)).flatten();
     let mcp_settings = crate::taff::apps::mcp_settings_for(&state, &workspace_root).map_err(error_to_string)?;
     let sub_agent_settings = state
         .store
@@ -331,6 +331,7 @@ pub(super) async fn send_message(
     let conversation_title = conversation.title.clone();
     let conversation_mode_model_settings = conversation.mode_model_settings.clone();
     let conversation_system_prompt = conversation.system_prompt.clone();
+    let conversation_relay = conversation.relay;
     let workspace_root_for_output = workspace_root.clone();
     let workspace_root_for_wake = workspace_root.clone();
     let plan_requested = policy.attach_plan;
@@ -340,8 +341,12 @@ pub(super) async fn send_message(
 
     tauri::async_runtime::spawn(async move {
         let mut engine = Box::pin(tauri::async_runtime::spawn(async move {
-            let result = match relay {
-                Some(relay) => relay.run(context).await,
+            let result = match way {
+                Some(way) => {
+                    let result = way.run(context).await;
+                    relay::refresh();
+                    result
+                }
                 None => run_turn(context).await,
             };
             crate::taff::versions::keep(&workspace_root).await;
@@ -478,6 +483,7 @@ pub(super) async fn send_message(
                                 todo_list: output.todo_list,
                                 plan_workflow,
                                 goal_workflow,
+                                relay: conversation_relay,
                                 history,
                             };
                             let saved_ok = match store.save_conversation(&saved) {

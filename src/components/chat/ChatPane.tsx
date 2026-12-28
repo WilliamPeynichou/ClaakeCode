@@ -70,6 +70,7 @@ import { localTroubleOf } from "../../lib/localAi";
 import { OpenOllamaButton } from "../OpenOllamaButton";
 import type {
   AgentMode,
+  ModelMode,
   AttachmentInput,
   ChatMessage,
   ContextEstimate,
@@ -153,6 +154,7 @@ const MODES: {
   { value: "ask", icon: "solar:chat-round-dots-linear" },
   { value: "plan", icon: "solar:clipboard-list-linear" },
   { value: "goal", icon: "solar:flag-2-linear" },
+  { value: "relay", icon: "solar:routing-2-linear" },
 ];
 
 function modeLabel(t: Messages, mode: AgentMode): string {
@@ -184,6 +186,8 @@ type Props = {
   streamingModel: ModelRef | null;
   planWorkflow: PlanWorkflowState;
   goalWorkflow: GoalWorkflowState;
+  /** The conversation is in the `relay` mode. */
+  relay?: boolean;
   isStreaming: boolean;
   history: ChatMessage[];
   subscribeEvents: (
@@ -201,7 +205,6 @@ type Props = {
     messageVisibility?: MessageVisibility,
     revertWorkspaceChanges?: boolean,
     voice?: boolean,
-    relay?: boolean,
   ) => Promise<void>;
   /** Handles a composer command (e.g. /factory) without sending it to the model; true when handled. */
   onSlashCommand?: (text: string) => Promise<boolean>;
@@ -213,7 +216,7 @@ type Props = {
   ) => Promise<void>;
   onModeChange: (mode: AgentMode) => Promise<void>;
   onModelPreferenceChange: (
-    mode: AgentMode,
+    mode: ModelMode,
     model: ModelRef,
     thinking: ThinkingLevel,
   ) => Promise<void>;
@@ -223,7 +226,7 @@ type Props = {
   ) => Promise<void>;
   onStop: () => Promise<void>;
   onOpenFile: (path: string) => void;
-  onOpenSettings: (section?: "providers" | "localAi") => void;
+  onOpenSettings: (section?: "providers" | "localAi" | "relay") => void;
   externalDrops: ExternalDropFeed;
   dropZoneRef: RefObject<HTMLDivElement>;
   /** Replaces the "Chat" title (Chat / RLM surface tabs). Hidden while viewing a sub-agent. */
@@ -386,7 +389,7 @@ type TeamAgentRosterItem = SubAgentViewRecord & {
   task?: string;
 };
 
-type PartialModeModelSelections = Partial<Record<AgentMode, ModeModelSelection>>;
+type PartialModeModelSelections = Partial<ModeModelSelections>;
 
 const MENTION_MAX_RESULTS = 10;
 const EMPTY_ACTIVE_TEAM_NAMES: ReadonlySet<string> = new Set();
@@ -491,6 +494,7 @@ export function ChatPane({
   streamingModel,
   planWorkflow,
   goalWorkflow,
+  relay = false,
   isStreaming,
   history,
   subscribeEvents,
@@ -559,7 +563,9 @@ export function ChatPane({
       ? "plan"
       : goalWorkflow.status === "active"
         ? "goal"
-        : "act",
+        : relay
+          ? "relay"
+          : "act",
   );
   const [rewriteState, setRewriteState] = useState<RewriteState | null>(null);
   const [rewriteRestoreCheck, setRewriteRestoreCheck] =
@@ -802,10 +808,11 @@ export function ChatPane({
     : goalWorkflowActive
       ? "goal"
       : baseMode;
+  const modelMode: ModelMode = effectiveMode === "relay" ? "act" : effectiveMode;
   const selectorLocked = isStreaming || view.status === "streaming";
   const rawCurrentSelection = selectorLocked
     ? selectionFromRef(streamingModel ?? activeModel)
-    : modeSelections[effectiveMode] ?? selectionFromRef(activeModel);
+    : modeSelections[modelMode] ?? selectionFromRef(activeModel);
   const currentSelection = selectorLocked
     ? rawCurrentSelection
     : selectionForAvailableModels(rawCurrentSelection, availableModels);
@@ -956,7 +963,9 @@ export function ChatPane({
         ? "plan"
         : goalWorkflow.status === "active"
           ? "goal"
-          : "act",
+          : relay
+            ? "relay"
+            : "act",
     );
     // Re-init only when switching conversations; within the same
     // conversation the streaming reducer is authoritative (history reloads
@@ -1018,7 +1027,7 @@ export function ChatPane({
 
       let changed = false;
       const nextOverride: PartialModeModelSelections = { ...override };
-      for (const targetMode of MODES.map((entry) => entry.value)) {
+      for (const targetMode of Object.keys(override) as ModelMode[]) {
         if (sameModeSelection(nextOverride[targetMode], baseModeSelections[targetMode])) {
           delete nextOverride[targetMode];
           changed = true;
@@ -2392,7 +2401,7 @@ export function ChatPane({
   );
 
   const persistModeSelection = useCallback(
-    async (targetMode: AgentMode, next: ModeModelSelection) => {
+    async (targetMode: ModelMode, next: ModeModelSelection) => {
       const targetConversationId = conversationId;
       const previous = modeSelections[targetMode];
       setOptimisticModeSelectionsByConversation((current) => {
@@ -2443,7 +2452,7 @@ export function ChatPane({
       const nextEntry = fallbackModelEntry(availableModels, nextModel);
       if (!nextEntry) return;
       setModelOpen(false);
-      void persistModeSelection(effectiveMode, {
+      void persistModeSelection(modelMode, {
         model: nextModel,
         thinking: thinkingAfter(model, thinking, nextEntry),
         use1mContext: modelSupports1mContextBeta(nextModel) ? use1mContext : false,
@@ -2451,7 +2460,7 @@ export function ChatPane({
     },
     [
       availableModels,
-      effectiveMode,
+      modelMode,
       model,
       persistModeSelection,
       selectorLocked,
@@ -2464,27 +2473,27 @@ export function ChatPane({
     (nextThinking: ThinkingLevel) => {
       if (selectorLocked) return;
       setThinkingOpen(false);
-      void persistModeSelection(effectiveMode, {
+      void persistModeSelection(modelMode, {
         model,
         thinking: nextThinking,
         use1mContext,
       });
     },
-    [effectiveMode, model, persistModeSelection, selectorLocked, use1mContext],
+    [modelMode, model, persistModeSelection, selectorLocked, use1mContext],
   );
 
   const handle1mContextToggle = useCallback(
     (enabled: boolean) => {
       if (selectorLocked) return;
       if (!supports1mContext) return;
-      void persistModeSelection(effectiveMode, {
+      void persistModeSelection(modelMode, {
         model,
         thinking,
         use1mContext: enabled,
       });
     },
     [
-      effectiveMode,
+      modelMode,
       model,
       persistModeSelection,
       selectorLocked,
@@ -2505,6 +2514,11 @@ export function ChatPane({
   const handleModeSelect = useCallback(
     async (nextMode: AgentMode) => {
       if (selectorLocked) return;
+      if (nextMode === "relay" && !availableModels.some((entry) => runsHere(entry.provider))) {
+        // The settings say what is missing.
+        setModeOpen(false);
+        return onOpenSettings("relay");
+      }
       const previousMode = effectiveMode;
       if (nextMode !== "plan") {
         pendingPlanWriteModeRef.current = null;
@@ -2524,11 +2538,11 @@ export function ChatPane({
         }));
       }
     },
-    [effectiveMode, onModeChange, selectorLocked],
+    [availableModels, effectiveMode, onModeChange, onOpenSettings, selectorLocked],
   );
 
   const commandSelectionForMode = useCallback(
-    (targetMode: AgentMode): ModeModelSelection => {
+    (targetMode: ModelMode): ModeModelSelection => {
       const rawSelection =
         modeSelections[targetMode] ??
         selectionFromRef(modeModelSettings[targetMode] ?? activeModel);
@@ -2541,7 +2555,7 @@ export function ChatPane({
     async (
       plan: PlanArtifact,
       value: string,
-      nextMode: AgentMode,
+      nextMode: ModelMode,
       planControl: PlanControl,
       messageVisibility: MessageVisibility = "normal",
     ) => {
@@ -2730,11 +2744,11 @@ export function ChatPane({
     ({ text, historyIndex }: Extract<ChatBlock, { kind: "user-text" }>) => {
       setView(beginTurn(appendUserMessage(initialStateFromHistory(history.slice(0, historyIndex)), text, historyIndex)));
       setSendTick((t) => t + 1);
-      onSend(text, [], currentModelRef, thinking, effectiveMode, serviceTier, historyIndex, undefined, undefined, false, false, false).catch((err) =>
+      onSend(text, [], currentModelRef, thinking, modelMode, serviceTier, historyIndex).catch((err) =>
         setView((prev) => ({ ...prev, status: "stopped", streamPhase: "idle", lastError: String(err), turnStartedAtMs: null })),
       );
     },
-    [currentModelRef, effectiveMode, history, onSend, serviceTier, thinking],
+    [currentModelRef, modelMode, history, onSend, serviceTier, thinking],
   );
 
   const handleKeyDown = (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -4039,8 +4053,10 @@ export function ChatPane({
                     setModelOpen(false);
                     setThinkingOpen(false);
                   }}
-                  title={selectorLocked ? t.chat.composer.modeLocked : t.chat.composer.mode}
+                  aria-label={modeLabel(t, modeEntry.value)}
+                  title={selectorLocked ? t.chat.composer.modeLocked : effectiveMode === "relay" ? modeLabel(t, "relay") : t.chat.composer.mode}
                 >
+                  {effectiveMode === "relay" && <Icon icon={modeEntry.icon} width={14} height={14} />}
                   <span className="composer__picker-label">{modeLabel(t, modeEntry.value)}</span>
                   <Icon
                     icon="solar:alt-arrow-down-linear"

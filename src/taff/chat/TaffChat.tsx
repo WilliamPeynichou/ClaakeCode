@@ -29,7 +29,7 @@ export function TaffChat({ welcome, spacePath, projectId, chat, onOpenSettings, 
   spacePath: string;
   projectId: string | null;
   chat: SpaceChat;
-  onOpenSettings: (section?: "providers" | "localAi") => void;
+  onOpenSettings: (section?: "providers" | "localAi" | "relay") => void;
   onOpenMemory: () => void;
   /** Offers to keep a way of working after a turn. Off where the conversation is not about one task. */
   methods: boolean;

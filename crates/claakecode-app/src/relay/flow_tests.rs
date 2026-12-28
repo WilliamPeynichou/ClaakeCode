@@ -18,7 +18,7 @@ fn words(words: &[&str]) -> Test {
 /// request → sort → one model per case; the rest goes to the chat.
 fn flow(cases: Vec<(&str, Test, Option<usize>)>) -> Flow {
     let place = |id: &str, work| FlowBox { id: id.into(), name: id.into(), x: 0, y: 0, work };
-    let wire = |from: &str, case: Option<&str>, to: &str| Wire { from: from.into(), case: case.map(Into::into), to: to.into() };
+    let wire = |from: &str, case: Option<&str>, to: &str| Wire { way: WayOut::new(from, case), to: to.into() };
     let model = |name: &str| Work::Model(Harness { model: small(name), instructions: String::new(), earlier: 0, patience_seconds: 5 });
     let mut boxes = vec![place("request", Work::Request), place("chat", Work::Chat)];
     let mut wires = vec![wire("request", None, "sort"), wire("sort", None, "chat")];
@@ -28,7 +28,7 @@ fn flow(cases: Vec<(&str, Test, Option<usize>)>) -> Flow {
     }
     let cases = cases.into_iter().map(|(id, test, max_words)| Case { id: id.into(), name: id.to_uppercase(), test, max_words }).collect();
     boxes.push(place("sort", Work::Sort { cases }));
-    Flow { on: true, boxes, wires }
+    Flow { boxes, wires }
 }
 
 #[test]
@@ -84,7 +84,7 @@ fn the_text_that_a_request_is_about_does_not_choose_its_way() {
 #[test]
 fn a_model_that_leaves_a_request_gives_it_to_the_next_box() {
     let mut flow = flow(vec![("translate", words(&["tradui"]), None), ("short", Test::Any, Some(6))]);
-    flow.wires.push(Wire { from: "translate model".into(), case: None, to: "short model".into() });
+    flow.connect(WayOut::new("translate model", None), Some("short model"));
     let mut walk = flow.walk(None, "Traduis");
     let first = walk.next_model().unwrap();
     assert_eq!((first.0.id.as_str(), first.1.model.name.as_str(), walk.rule), ("translate model", "translate", "TRANSLATE"));
@@ -98,7 +98,7 @@ fn a_model_that_leaves_a_request_gives_it_to_the_next_box() {
 #[test]
 fn a_request_never_turns_in_circles() {
     let mut flow = flow(vec![("translate", words(&["tradui"]), None)]);
-    flow.wires.push(Wire { from: "translate model".into(), case: None, to: "sort".into() });
+    flow.connect(WayOut::new("translate model", None), Some("sort"));
     let mut walk = flow.walk(None, "Traduis");
     assert!(walk.next_model().is_some());
     assert!(walk.next_model().is_none());
@@ -108,7 +108,7 @@ fn a_request_never_turns_in_circles() {
 #[test]
 fn a_wire_that_is_missing_leads_to_the_model_of_the_chat() {
     let mut flow = flow(vec![("translate", words(&["tradui"]), None)]);
-    flow.wires.retain(|wire| wire.case.is_none());
+    flow.wires.retain(|wire| wire.way.case.is_none());
     assert_eq!(way(&flow, "Traduis").1, None);
     assert_eq!(flow.problems(&[]), [("translate model", Problem::NoModel), ("translate model", Problem::Alone)]);
     flow.boxes.clear();
@@ -123,7 +123,6 @@ fn the_suggested_one_works_in_both_languages() {
     ] {
         let flow = Flow::suggested(small("tiny"), french);
         assert_eq!(flow.problems(&[small("tiny")]), []);
-        assert!(!flow.on);
         for request in simple {
             assert_eq!(way(&flow, request).1.as_deref(), Some("small"), "{request}");
         }
@@ -133,4 +132,18 @@ fn the_suggested_one_works_in_both_languages() {
         let kept: Flow = serde_json::from_value(serde_json::to_value(&flow).unwrap()).unwrap();
         assert_eq!(kept, flow);
     }
+}
+
+#[test]
+fn a_way_out_has_one_wire_that_goes_with_its_case_or_its_box() {
+    let mut flow = flow(vec![("file", Test::File, None), ("short", Test::Any, Some(6))]);
+    let wires = |flow: &Flow| flow.wires.iter().map(|wire| format!("{} {}", wire.way.case.as_deref().unwrap_or(&wire.way.from), wire.to)).collect::<Vec<_>>();
+    flow.connect(WayOut::new("sort", Some("file")), Some("chat"));
+    assert_eq!(wires(&flow), ["request sort", "sort chat", "short short model", "file chat"]);
+    flow.connect(WayOut::new("request", None), None);
+    let Work::Sort { cases } = &mut flow.boxes.last_mut().unwrap().work else { panic!() };
+    cases.remove(0);
+    flow.boxes.retain(|here| here.id != "short model");
+    flow.drop_loose_wires();
+    assert_eq!(wires(&flow), ["sort chat"]);
 }

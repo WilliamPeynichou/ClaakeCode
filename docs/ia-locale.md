@@ -45,7 +45,9 @@ Des modèles qui tournent sur l'ordinateur de l'utilisateur, avec le moteur livr
 
 ## L'orchestrateur, un bac à sable
 
-Réglages › Orchestrateur, éteint au départ. La personne dessine le chemin des demandes du chat : des boîtes reliées par des fils, comme dans n8n. Les demandes simples passent par un petit modèle de l'ordinateur ; les autres vont au modèle choisi dans le chat. Le but est d'essayer : quelles tâches un petit modèle fait-il assez bien, et avec quel harness ?
+Réglages › Orchestrateur. La personne dessine le chemin des demandes : des boîtes reliées par des fils, comme dans n8n. Les demandes simples passent par un petit modèle de l'ordinateur ; les autres vont au modèle choisi dans le chat. Le but est d'essayer : quelles tâches un petit modèle fait-il assez bien, et avec quel harness ?
+
+**L'utiliser** : dans le chat ou le RLM, bouton « Agir », puis « Orchestrateur ». Chaque conversation garde son choix, et une nouvelle commence avec « Agir ». Tant que personne ne le choisit, rien ne change. Sans modèle local, ce choix ouvre les réglages, qui disent ce qui manque.
 
 | Boîte | Ce qu'elle fait | Ses sorties |
 |---|---|---|
@@ -56,26 +58,30 @@ Réglages › Orchestrateur, éteint au départ. La personne dessine le chemin d
 
 Une sortie sans fil mène au modèle du chat. Une demande ne passe jamais deux fois par la même boîte : une boucle mène aussi au modèle du chat.
 
-**Tout ce qui décide est en Rust** ; l'écran dessine et envoie le schéma. Il n'y a pas de bibliothèque de schémas : les boîtes sont du HTML, les fils un seul SVG.
+**Tout est en Rust**, l'écran compris : voir `docs/ecrans-rust.md`. Il n'y a pas de bibliothèque de schémas : les boîtes sont du HTML, les fils un seul SVG.
 
 | Fichier | Rôle |
 |---|---|
 | `crates/claakecode-app/src/relay/flow.rs` | les boîtes, les fils, le chemin d'une demande, ce qui cloche, le schéma de départ dans les deux langues |
-| `crates/claakecode-app/src/relay.rs` | la question au petit modèle, l'essai, le tour du chat, les résultats |
-| `src-tauri/src/relay.rs` | les commandes de l'écran, et le choix fait à chaque message |
-| `src/components/relay/RelayBoard.tsx` | les boîtes et les fils, à la souris et au clavier |
-| `src/components/relay/RelayInspector.tsx`, `RelayTrial.tsx`, `RelayDialog.tsx` | les réglages d'une boîte, l'essai, la fenêtre |
-| `src/lib/relay.ts` | les types, la place des sorties, le tracé des fils |
+| `crates/claakecode-app/src/relay.rs` | la question au petit modèle, l'essai, le tour du chat, ce que le moteur RLM n'a pas lu, les résultats |
+| `crates/claakecode-app/src/relay/screen.rs` | l'écran : son état, ce que fait chaque action, la page des réglages |
+| `crates/claakecode-app/src/relay/screen/board.rs`, `panel.rs` | les boîtes et les fils ; les réglages d'une boîte et les essais |
+| `src-tauri/src/relay.rs` | les deux commandes de l'écran, et le mode « Orchestrateur » du chat et du RLM |
+| `src/components/RelaySettingsSection.tsx` | montre l'écran dans les réglages |
 | `src/components/chat/RelayNoteBlock.tsx` | la mention dans le chat |
-| `tests/app/relay.mjs` | la vraie app, avec les deux modèles joués |
+| `tests/app/relay.mjs` | la vraie app, chat et RLM, avec les deux modèles joués |
 
 **Le chemin d'un message.** Le petit modèle reçoit ses consignes, quelques messages, la demande, et rien d'autre. S'il écrit `[PASS]`, s'il explique qu'il ne peut pas, se trompe de chemin ou tarde trop, la demande suit la sortie « S'il laisse la demande ». Le modèle du chat reçoit alors exactement ce qu'il aurait reçu : son cache reste bon. La boucle de l'agent ne change pas : `Relay::run` passe avant `run_turn`.
+
+**Dans le RLM**, les petits modèles passent avant le moteur, qui n'est même pas démarré quand l'un d'eux répond. Ce moteur garde sa propre conversation : à la demande suivante qui lui arrive, il reçoit d'abord les échanges qu'il n'a pas lus (`unread_by_the_engine`). « Refaire avec… » enlève la réponse locale et donne la même demande au moteur.
 
 **Ce qui est décidé.**
 - **Jamais dans l'autre sens.** Une conversation avec un modèle local n'est jamais envoyée en ligne.
 - **Ni outils, ni réflexion.** Lire les outils du chat coûte des minutes sans carte graphique, et les petits modèles s'y perdent. Réfléchir avant de répondre dure plus longtemps que la demande n'en vaut la peine.
 - **Un tri lit les 20 premiers mots, hors guillemets.** « Traduis « le projet avance » » parle de traduire, pas du projet.
-- **Pas dans Taff, ni dans le chat RLM, ni en mode Plan ou Goal, ni à la voix, ni avec une pièce jointe.**
+- **Un mode, pas un réglage caché.** La personne choisit « Orchestrateur » là où elle choisit déjà « Agir » ou « Demander ». Le modèle du chat, quand une demande lui arrive, agit comme avec « Agir ».
+- **Pas dans Taff, ni à la voix, ni avec une pièce jointe** : ces demandes vont droit au modèle du chat.
+- **Une réponse locale fait partie de la conversation.** Le modèle du chat la lit avec la demande suivante qui lui arrive, en ligne s'il est en ligne.
 - **Tout est dit.** La réponse locale est signalée, le passage de main aussi. « Refaire avec… » compte comme une réponse insuffisante.
 - **Un essai n'appelle pas le modèle du chat.** La comparaison, elle, l'appelle, quand la personne le demande.
 - **Les résultats restent sur l'ordinateur** (300 derniers) et ne gardent pas le texte des chats, seulement celui des essais.

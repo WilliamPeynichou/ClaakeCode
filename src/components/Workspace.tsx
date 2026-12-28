@@ -76,6 +76,7 @@ import type {
   ActiveTurnsChangedPayload,
   AgentEvent,
   AgentMode,
+  ModelMode,
   ConversationEventPayload,
   ConversationEventBatchPayload,
   ConversationSummary,
@@ -615,7 +616,7 @@ export function Workspace({
     setPartyActive(false);
   }, []);
 
-  const openSettings = useCallback((section?: "providers" | "localAi" | "account" | "modelStats" | "usage" | "party") => {
+  const openSettings = useCallback((section?: "providers" | "localAi" | "relay" | "account" | "modelStats" | "usage" | "party") => {
     setTicketsActive(false);
     setPartyActive(false);
     setSettingsOpen(true);
@@ -1666,7 +1667,6 @@ export function Workspace({
       messageVisibility?: MessageVisibility,
       revertWorkspaceChanges?: boolean,
       voice?: boolean,
-      relay?: boolean,
     ) => {
       const conversationId = activeConv.id;
       const workspaceAtRequest = workspacePath;
@@ -1689,7 +1689,7 @@ export function Workspace({
           conversations.find((c) => c.id === conversationId)?.harness === "rlm"
         ) {
           // RLM turns go to the Prime sidecar; the backend refuses other harnesses.
-          await api.sendRlmMessage(workspaceAtRequest, conversationId, text, model, thinking, mode, voice);
+          await api.sendRlmMessage(workspaceAtRequest, conversationId, text, model, thinking, mode, voice, rewriteFromHistoryIndex);
           return;
         }
         await sendMessageWithBusyRetry(
@@ -1707,7 +1707,6 @@ export function Workspace({
           revertWorkspaceChanges,
           undefined,
           voice,
-          relay,
         );
       } catch (err) {
         markConversationStreaming(conversationId, false);
@@ -1888,7 +1887,7 @@ export function Workspace({
 
   const changeConversationModelPreference = useCallback(
     async (
-      mode: AgentMode,
+      mode: ModelMode,
       model: SavedConversation["model"],
       thinking: ThinkingLevel,
     ) => {
@@ -3004,6 +3003,7 @@ export function Workspace({
             streamingModel={activeStreamingModel}
             planWorkflow={activeConv.planWorkflow}
             goalWorkflow={activeConv.goalWorkflow}
+            relay={activeConv.relay}
             isStreaming={activeConversationIsStreaming}
             history={activeConv.history}
             subscribeEvents={subscribeEvents}

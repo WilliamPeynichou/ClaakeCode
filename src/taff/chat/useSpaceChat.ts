@@ -9,6 +9,7 @@ import type {
   ActiveTurnSummary,
   AgentEvent,
   AgentMode,
+  ModelMode,
   ConversationEventBatchPayload,
   ConversationEventPayload,
   ModelRef,
@@ -202,7 +203,7 @@ export function useSpaceChat(spacePath: string) {
     patchActive(activeId, () => updated);
   }, [activeId, patchActive, spacePath]);
 
-  const setModel = useCallback(async (mode: AgentMode, model: ModelRef, thinking: ThinkingLevel) => {
+  const setModel = useCallback(async (mode: ModelMode, model: ModelRef, thinking: ThinkingLevel) => {
     if (!activeId) return;
     const modeModelSettings = await api.setConversationModelPreference(spacePath, activeId, mode, model, thinking);
     patchActive(activeId, (current) => ({ ...current, model: modelRefWithThinking(model, thinking), modeModelSettings }));

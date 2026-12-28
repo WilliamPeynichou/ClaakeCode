@@ -63,7 +63,6 @@ pub(super) async fn ask(app: &AppHandle, alone: Alone<'_>) -> (Option<String>, O
             rewrite_from_history_index: None,
             revert_workspace_changes: false,
             voice: false,
-            relay: None,
             unattended: alone.refuse_actions,
         },
     )

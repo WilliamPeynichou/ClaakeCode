@@ -6,7 +6,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { openApp } from "./app.mjs";
-import { startModel } from "./model.mjs";
+import { signIn, startModel } from "./model.mjs";
 
 const REST_MS = 120_000;
 /** Longer than what the engine keeps word for word. */
@@ -27,23 +27,7 @@ fs.writeFileSync(path.join(project, "lisezmoi.txt"), "Un projet.\n");
 git("add", ".");
 git("commit", "-qm", "début");
 
-const data = path.join(os.homedir(), ".local/share/claakecode");
-const agent = path.join(data, "prime/agent");
-fs.mkdirSync(agent, { recursive: true });
-fs.writeFileSync(path.join(data, "anthropic-auth.json"), JSON.stringify({
-  provider: "anthropic", authMode: "oauth", tokens: { accessToken: "test", refreshToken: "test", expiresAtMs: Date.parse("2100-01-01") },
-}));
-const known = JSON.parse(fs.readFileSync(new URL("../../models.json", import.meta.url), "utf8"));
-fs.writeFileSync(path.join(agent, "models.json"), JSON.stringify({ providers: { anthropic: {
-  api: "anthropic-messages", baseUrl: "http://127.0.0.1:4010",
-  models: [...new Set(claudeModels(known))].map((id) => ({ id, name: id, input: ["text"], contextWindow: 1_000_000, maxTokens: 32_000 })),
-} } }));
-
-function claudeModels(value) {
-  if (Array.isArray(value)) return value.flatMap(claudeModels);
-  if (typeof value === "string") return /^claude-/.test(value) ? [value] : [];
-  return value && typeof value === "object" ? Object.entries(value).flatMap(([key, item]) => [...claudeModels(key), ...claudeModels(item)]) : [];
-}
+signIn(path.join(os.homedir(), ".local/share/claakecode"), 4010);
 
 const app = await openApp(path.resolve("target/debug/claakecode"), "shots");
 try {

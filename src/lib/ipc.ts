@@ -1,7 +1,7 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
 import type { CatalogModel } from "./models";
 import type { LocalAiState, LocalAiSuggestion, LocalAiUsed, LocalEngine } from "./localAi";
-import type { RelayFlow, RelayHarness, RelayModel, RelayPlan, RelayProblem, RelayReply, RelayResults, RelayStep, RelayTrialEvent, RelayVerdict } from "./relay";
+import type { Drawing, ScreenEvent } from "../components/RustScreen";
 import type { GradeCounts } from "./turnGrade";
 import type { ReasoningSetting } from "./autoTune";
 import type {
@@ -737,6 +737,8 @@ export const api = {
     thinking?: ThinkingLevel,
     mode?: AgentMode,
     voice?: boolean,
+    /** Place of a request that a small model answered, to give it to the engine. */
+    rewriteFromHistoryIndex?: number,
   ) {
     return invoke<void>("send_rlm_message", {
       input: {
@@ -747,6 +749,7 @@ export const api = {
         thinking: thinking ?? null,
         mode: mode ?? null,
         voice,
+        rewriteFromHistoryIndex,
       },
     });
   },
@@ -1073,38 +1076,14 @@ export const api = {
       input: { id },
     });
   },
-  /** Nothing without a model of this computer. */
-  relayPlan(french: boolean) {
-    return invoke<RelayPlan | null>("relay_plan", { french });
+  /** `show`: for the drawings that do not come from an action of the user. */
+  relayOpen(workspacePath: string, french: boolean, show: (drawing: Drawing) => void) {
+    const channel = new Channel<Drawing>();
+    channel.onmessage = show;
+    return invoke<Drawing>("relay_open", { workspacePath, french, show: channel });
   },
-  saveRelayFlow(flow: RelayFlow) {
-    return invoke<[string, RelayProblem][]>("save_relay_flow", { flow });
-  },
-  /** Tokens read before the request: with these instructions, then by the model of the chat. */
-  relayWeights(instructions: string, workspacePath: string) {
-    return invoke<[number, number]>("relay_weights", { instructions, workspacePath });
-  },
-  /** Follows a request from the first box, or from `start`. Nothing when the user stops it. */
-  relayTry(flow: RelayFlow, start: string | null, prompt: string, tell: (event: RelayTrialEvent) => void) {
-    const onEvent = new Channel<RelayTrialEvent>();
-    onEvent.onmessage = tell;
-    return invoke<RelayStep[] | null>("relay_try", { flow, start, prompt, onEvent });
-  },
-  /** The answer of another model that is told the same. */
-  relayCompare(harness: RelayHarness, model: RelayModel, prompt: string) {
-    return invoke<RelayReply | null>("relay_compare", { harness, model, prompt });
-  },
-  relayStop() {
-    return invoke<void>("relay_stop");
-  },
-  relayResults() {
-    return invoke<RelayResults>("relay_results");
-  },
-  relayJudge(result: RelayVerdict) {
-    return invoke<void>("relay_judge", { result });
-  },
-  relayForget() {
-    return invoke<void>("relay_forget");
+  relayEvent(event: ScreenEvent) {
+    return invoke<Drawing>("relay_event", { event });
   },
   localAi() {
     return invoke<LocalAiState>("local_ai");
@@ -1193,8 +1172,6 @@ export const api = {
     revertWorkspaceChanges?: boolean,
     use1mContext?: boolean,
     voice?: boolean,
-    /** `false`: the model of the chat must answer, even a request for the small one. */
-    relay?: boolean,
   ) {
     return invoke<void>("send_message", {
       input: {
@@ -1212,7 +1189,6 @@ export const api = {
         messageVisibility,
         revertWorkspaceChanges,
         voice,
-        relay,
         // Lot C5: only a new Goal carries its verification command.
         verifyCommand:
           mode === "goal" && messageVisibility !== "systemReminder"

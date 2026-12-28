@@ -135,10 +135,12 @@ pub(super) async fn set_conversation_mode(
         }
     };
     conversation.model = conversation.mode_model_settings.get(mode).clone();
+    conversation.relay = input.mode == AgentModeInput::Relay;
 
     state
         .store
-        .save_conversation(&conversation)
+        .set_conversation_relay(&conversation.id, conversation.relay)
+        .and_then(|()| state.store.save_conversation(&conversation))
         .map_err(error_to_string)?;
     Ok(conversation)
 }

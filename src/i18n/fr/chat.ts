@@ -342,6 +342,7 @@ export const chat: typeof en = {
     mode_ask: "Demander",
     mode_plan: "Plan",
     mode_goal: "Goal",
+    mode_relay: "Orchestrateur",
     approvalRequest: (agent: string, tool: string, summary?: string) => `${agent} demande à exécuter ${tool}${summary ? ` : ${summary}` : ""}`,
     agentTeamsDisabled: "Activez les équipes d'agents dans les réglages.",
     updatingPlan: "Mise à jour du plan",

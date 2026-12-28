@@ -1,5 +1,7 @@
 // A service with the interface of the Anthropic API, that plays answers written in advance.
+import fs from "node:fs";
 import http from "node:http";
+import path from "node:path";
 
 const partsOf = (message) => (Array.isArray(message.content) ? message.content : [{ type: "text", text: message.content }]);
 const usage = { input_tokens: 1200, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, output_tokens: 40 };
@@ -7,11 +9,13 @@ const usage = { input_tokens: 1200, cache_creation_input_tokens: 0, cache_read_i
 /**
  * `plans`: `{ when, steps }`. The steps answer the last message of the user that contains `when`, one after the other. A step
  * is `{ tool, input }` or `{ text }`; `context` is the size of the conversation that the service then declares, in tokens.
- * `offered` collects the names of the tools that the app gives to the model, `sizes` the length of the requests that have some.
+ * `offered` collects the names of the tools that the app gives to the model. For the requests that have some: `sizes`, their
+ * length, and `heard`, their last message.
  */
 export function startModel(port, plans) {
   const offered = new Set();
   const sizes = [];
+  const heard = [];
   const log = [];
 
   const answerTo = (body) => {
@@ -44,7 +48,10 @@ export function startModel(port, plans) {
       for (const part of partsOf(body.messages.at(-1))) {
         if (part.type === "tool_result") log.push(`   result${part.is_error ? " (error)" : ""}: ${JSON.stringify(part.content).slice(0, 400)}`);
       }
-      if (body.tools?.length) sizes.push(raw.length);
+      if (body.tools?.length) {
+        sizes.push(raw.length);
+        heard.push(partsOf(body.messages.at(-1)).map((part) => part.text ?? "").join("\n"));
+      }
       const answer = answerTo(body);
       log.push(`${body.model}, ${body.tools?.length ?? 0} tools -> ${answer.tool ?? "text"}`);
       const block = answer.tool
@@ -70,5 +77,25 @@ export function startModel(port, plans) {
     });
   });
   server.listen(port);
-  return { offered, sizes, log, stop: () => server.close() };
+  return { offered, sizes, heard, log, stop: () => server.close() };
+}
+
+/** Signs in to the played service, in the chat and in the engine of the RLM chat. `data`: the folder of the app. */
+export function signIn(data, port) {
+  const engine = path.join(data, "prime/agent");
+  fs.mkdirSync(engine, { recursive: true });
+  fs.writeFileSync(path.join(data, "anthropic-auth.json"), JSON.stringify({
+    provider: "anthropic", authMode: "oauth", tokens: { accessToken: "test", refreshToken: "test", expiresAtMs: Date.parse("2100-01-01") },
+  }));
+  const known = JSON.parse(fs.readFileSync(new URL("../../models.json", import.meta.url), "utf8"));
+  fs.writeFileSync(path.join(engine, "models.json"), JSON.stringify({ providers: { anthropic: {
+    api: "anthropic-messages", baseUrl: `http://127.0.0.1:${port}`,
+    models: [...new Set(claudeModels(known))].map((id) => ({ id, name: id, input: ["text"], contextWindow: 1_000_000, maxTokens: 32_000 })),
+  } } }));
+}
+
+function claudeModels(value) {
+  if (Array.isArray(value)) return value.flatMap(claudeModels);
+  if (typeof value === "string") return /^claude-/.test(value) ? [value] : [];
+  return value && typeof value === "object" ? Object.entries(value).flatMap(([key, item]) => [...claudeModels(key), ...claudeModels(item)]) : [];
 }

@@ -831,6 +831,15 @@ struct OpenSession {
     worktree: std::path::PathBuf,
 }
 
+/// Never run RLM against a conversation of another harness.
+fn require_rlm(state: &DesktopState, root: &std::path::Path, conversation_id: &str) -> std::result::Result<(), String> {
+    crate::taff::safety::refuse_rlm(root)?;
+    match state.store.conversation_harness(conversation_id).map_err(error_to_string)?.as_deref() {
+        Some("rlm") => Ok(()),
+        _ => Err("conversation is not an RLM conversation".into()),
+    }
+}
+
 /// Starts the daemon if needed, opens or reopens the conversation's session, selects its model and
 /// relays its events to the chat.
 async fn open_session(
@@ -842,12 +851,7 @@ async fn open_session(
     thinking: Option<ThinkingLevelInput>,
 ) -> std::result::Result<OpenSession, String> {
     let workspace_id = root.display().to_string();
-    crate::taff::safety::refuse_rlm(root)?;
-    // Never run RLM against a conversation of another harness.
-    match state.store.conversation_harness(conversation_id).map_err(error_to_string)?.as_deref() {
-        Some("rlm") => {}
-        _ => return Err("conversation is not an RLM conversation".into()),
-    }
+    require_rlm(state, root, conversation_id)?;
     // Prime only ever runs inside the conversation's worktree, never the user's checkout.
     let binding = state
         .store
@@ -1063,6 +1067,9 @@ pub(super) fn set_compacts_at_rest(state: State<'_, DesktopState>, enabled: bool
     state.store.set_compacts_at_rest(enabled).map_err(error_to_string)
 }
 
+/// Enough for a small model, and to find what the engine has not read.
+const RECENT_MESSAGES: usize = 40;
+
 #[tauri::command]
 pub(super) async fn send_rlm_message(
     app: AppHandle,
@@ -1073,11 +1080,25 @@ pub(super) async fn send_rlm_message(
     if text.is_empty() {
         return Err("message cannot be empty".into());
     }
+    let root = normalize_workspace_root(&input.workspace_path).map_err(error_to_string)?;
+    let workspace_id = root.display().to_string();
+    require_rlm(&state, &root, &input.conversation_id)?;
+    if let Some(index) = input.rewrite_from_history_index {
+        relay::take_back(&state, &workspace_id, &input.conversation_id, index, &text)?;
+    }
+    let (count, recent) = state.store.recent_messages(&input.conversation_id, RECENT_MESSAGES).map_err(error_to_string)?;
+    let for_boxes = input.mode == Some(AgentModeInput::Relay) && !input.voice;
+    let mut kept = false;
+    if let Some(way) = for_boxes.then(|| relay::way_of(&state, &root, &text)).flatten() {
+        match relay::before_the_engine(&app, &state, &workspace_id, &input.conversation_id, way, &text, (count, &recent)).await? {
+            relay::BeforeEngine::Answered => return Ok(()),
+            relay::BeforeEngine::Left => kept = true,
+            relay::BeforeEngine::Busy => {}
+        }
+    }
     if let Some(session) = state.rlm.lock().await.sessions.get_mut(&input.conversation_id) {
         session.sent_at = Some(tokio::time::Instant::now());
     }
-    let root = normalize_workspace_root(&input.workspace_path).map_err(error_to_string)?;
-    let workspace_id = root.display().to_string();
     let OpenSession { socket, session_id, worktree } =
         open_session(&app, &state, &root, &input.conversation_id, input.model.as_ref(), input.thinking).await?;
     let verifications = state.rlm.lock().await.verifications.clone();
@@ -1095,7 +1116,10 @@ pub(super) async fn send_rlm_message(
     let bridge_file = prime::party_bridge_file(&state.store.path().parent().ok_or("no data dir")?.join("prime"));
     let party_bridge_note = crate::party::rlm_party_bridge_note(&app, &state, &root, &bridge_file).await;
     let party_block = party_turn_block(party_bridge_note, party_digest);
-    let prompt = turn_prompt_with_party(&text_for_mode, learning, &lessons_update, party_block.as_deref());
+    let mut prompt = turn_prompt_with_party(&text_for_mode, learning, &lessons_update, party_block.as_deref());
+    if let Some(unread) = claakecode_app::relay::unread_by_the_engine(&recent) {
+        prompt = format!("{unread}\n\n{prompt}");
+    }
     let prompt = prime::mark_user_words(&prompt, &text);
     prime::send_message(&socket, &session_id, &prompt).await.map_err(error_to_string)?;
     if learning {
@@ -1112,8 +1136,10 @@ pub(super) async fn send_rlm_message(
         let objective = text.chars().take(3_900).collect::<String>().replace('\n', " ");
         prime::send_message(&socket, &session_id, &format!("/goal --budget 200000 {objective}")).await.map_err(error_to_string)?;
     }
-    state.store.append_conversation_message(&workspace_id, &input.conversation_id,
-        &claakecode_core::ChatMessage::user_text(text)).map_err(error_to_string)?;
+    if !kept {
+        state.store.append_conversation_message(&workspace_id, &input.conversation_id,
+            &claakecode_core::ChatMessage::user_text(text)).map_err(error_to_string)?;
+    }
     Ok(())
 }
 
@@ -1309,7 +1335,7 @@ async fn publish_agents(
     }
 }
 
-async fn clear_rlm_active(app: &AppHandle, state: &DesktopState, conversation_id: &str) {
+pub(super) async fn clear_rlm_active(app: &AppHandle, state: &DesktopState, conversation_id: &str) {
     state.active_turns.lock().await.remove(conversation_id);
     if let Ok(mut active) = state.active_turn_details.lock() { active.remove(conversation_id); }
     emit_active_turns_changed(app, &state.active_turn_details).await;
@@ -1321,6 +1347,11 @@ pub(super) async fn stop_rlm_turn(
     state: State<'_, DesktopState>,
     input: ConversationInput,
 ) -> std::result::Result<(), String> {
+    // A small model at work before the engine.
+    let turn = state.active_turns.lock().await.get(&input.conversation_id).cloned();
+    if turn.is_some_and(|turn| turn.cancel_all()) {
+        return Ok(());
+    }
     let (socket, session_id, verifications) = {
         let runtime = state.rlm.lock().await;
         let socket = runtime.sidecar.as_ref().map(|s| s.socket.clone());

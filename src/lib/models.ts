@@ -2,7 +2,7 @@ import { useSyncExternalStore } from "react";
 import { parseModelAnnouncements, updateModelAnnouncements } from "./modelAnnouncements";
 import type { LocalAiUsed, LocalEngine } from "./localAi";
 import type {
-  AgentMode,
+  ModelMode,
   MistralModel,
   ModeModelSettings,
   ModelRef,
@@ -18,7 +18,7 @@ export type ModeModelSelection = {
   thinking: ThinkingLevel;
   use1mContext: boolean;
 };
-export type ModeModelSelections = Record<AgentMode, ModeModelSelection>;
+export type ModeModelSelections = Record<ModelMode, ModeModelSelection>;
 
 const BUILTIN_1M_CONTEXT_BETA = ["anthropic:claude-opus-5-5"];
 let models1mContextBeta = new Set<ModelId>(BUILTIN_1M_CONTEXT_BETA);

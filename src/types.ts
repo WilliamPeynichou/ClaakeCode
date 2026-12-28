@@ -125,6 +125,8 @@ export type SavedConversation = {
   todoList?: TodoListState;
   planWorkflow: PlanWorkflowState;
   goalWorkflow: GoalWorkflowState;
+  /** In the `relay` mode. */
+  relay: boolean;
   history: ChatMessage[];
 };
 
@@ -149,11 +151,15 @@ export type ModelRef = {
   use1mContext?: boolean | null;
 };
 
-export type AgentMode = "act" | "ask" | "plan" | "goal";
+/** `relay`: the boxes of Settings › Model routing choose who answers. */
+export type AgentMode = "act" | "ask" | "plan" | "goal" | "relay";
+
+/** The modes with a model of their own: `relay` has the one of `act`. */
+export type ModelMode = Exclude<AgentMode, "relay">;
 
 export type ServiceTier = "fast";
 
-export type ModeModelSettings = Record<AgentMode, ModelRef>;
+export type ModeModelSettings = Record<ModelMode, ModelRef>;
 
 export type SubAgentConfig = {
   id: string;

@@ -12,14 +12,13 @@ fn harness(name: &str, patience_seconds: u64) -> Harness {
 
 /// The suggested boxes, with these small models one after the other.
 fn flow(models: &[&str], patience_seconds: u64) -> Flow {
-    let mut flow = Flow { on: true, ..Flow::suggested(ModelRef::new("local", models[0]), true) };
+    let mut flow = Flow::suggested(ModelRef::new("local", models[0]), true);
     flow.boxes.retain(|here| here.id != "small");
-    flow.wires.retain(|wire| wire.from != "small");
     for (index, name) in models.iter().enumerate() {
         let id = |index| if index == 0 { "small".to_string() } else { format!("small {index}") };
         flow.boxes.push(FlowBox { id: id(index), name: id(index), x: 0, y: 0, work: Work::Model(harness(name, patience_seconds)) });
         let to = if index + 1 < models.len() { id(index + 1) } else { "chat".into() };
-        flow.wires.push(Wire { from: id(index), case: None, to });
+        flow.connect(WayOut::new(&id(index), None), Some(&to));
     }
     flow
 }
@@ -182,23 +181,39 @@ async fn a_stop_does_not_wake_the_model_of_the_chat() {
     assert!(RelayResult::all(&store).unwrap().is_empty());
 }
 
+/// What a trial tells, in one word each.
+async fn told(relay: &Relay, store: &AppStore, start: Option<&str>, text: &str) -> Vec<&'static str> {
+    let mut told = Vec::new();
+    relay
+        .trial(store, start, text, |event| {
+            told.push(match event {
+                TrialEvent::Asking { .. } => "asking",
+                TrialEvent::Text { .. } => "text",
+                TrialEvent::Step { step } => match step {
+                    Step::Sorted(_) => "sorted",
+                    Step::Replied { .. } => "replied",
+                    Step::Absent { .. } => "absent",
+                    Step::Failed { .. } => "failed",
+                    Step::Chat { .. } => "chat",
+                },
+            });
+        })
+        .await;
+    told
+}
+
 #[tokio::test]
 async fn a_trial_tells_each_box_and_does_not_ask_the_model_of_the_chat() {
     let store = AppStore::in_memory().unwrap();
     let models = vec![on_this_computer(SMALL, writes("[PASS]")), on_this_computer("bigger", writes("Hello"))];
     let relay = Relay { flow: flow(&[SMALL, "gone", "bigger"], 5), models };
-    let mut told = Vec::new();
-    let steps = relay.trial(&store, None, "Traduis « bonjour »", |event| told.push(serde_json::to_value(event).unwrap())).await;
-    let kinds = |steps: &[Step]| steps.iter().map(|step| serde_json::to_value(step).unwrap()["kind"].as_str().unwrap().to_string()).collect::<Vec<_>>();
-    assert_eq!(kinds(&steps), ["sorted", "sorted", "replied", "absent", "replied"]);
-    let types: Vec<_> = told.iter().map(|event| event["type"].as_str().unwrap()).collect();
-    assert_eq!(types, ["step", "step", "asking", "step", "step", "asking", "text", "step"]);
+    assert_eq!(told(&relay, &store, None, "Traduis « bonjour »").await, ["sorted", "sorted", "asking", "replied", "absent", "asking", "text", "replied"]);
     let results = Results::load(&store).unwrap();
     assert_eq!((results.rows[0].model.as_str(), results.rows[0].passed, results.trials.as_slice()), ("TINY", 1, ["Traduis « bonjour »".to_string()].as_slice()));
 
-    assert_eq!(kinds(&relay.trial(&store, None, "Range mes idées", |_| {}).await), ["sorted", "sorted", "chat"]);
+    assert_eq!(told(&relay, &store, None, "Range mes idées").await, ["sorted", "sorted", "chat"]);
     // From one box only: its provider has nothing left to say.
-    assert_eq!(kinds(&relay.trial(&store, Some("small 2"), "Range mes idées", |_| {}).await), ["failed", "chat"]);
+    assert_eq!(told(&relay, &store, Some("small 2"), "Range mes idées").await, ["asking", "failed", "chat"]);
 }
 
 #[test]
@@ -211,8 +226,10 @@ fn an_answer_asked_again_was_not_enough() {
     for index in 0..KEPT_RESULTS + 5 {
         result(index).record(&store).unwrap();
     }
-    RelayResult::not_enough(&store, "chat", 7).unwrap();
-    RelayResult::not_enough(&store, "another", 8).unwrap();
+    let said = ChatMessage::user_text("Traduis « oui »");
+    for (chat, index, text) in [("chat", 7, "Traduis « oui » "), ("chat", 9, "Traduis « non »"), ("another", 8, "Traduis « oui »")] {
+        RelayResult::asked_again(&store, chat, index, &said, text).unwrap();
+    }
     let results = RelayResult::all(&store).unwrap();
     assert_eq!(results.len(), KEPT_RESULTS);
     let refused: Vec<_> = results.iter().filter(|result| result.enough == Some(false)).map(|result| result.conversation.clone().unwrap().1).collect();
@@ -234,4 +251,28 @@ fn the_results_are_counted_for_each_rule_and_model() {
     let rows: Vec<_> = results.rows.iter().map(|row| (row.rule.as_str(), row.asked, row.enough, row.judged, row.passed, row.failed, row.median_ms)).collect();
     assert_eq!(rows, [("Traduire", 4, 1, 2, 1, 0, 2_000), ("Résumer", 1, 0, 0, 0, 1, 30_000)]);
     assert_eq!(results.trials, ["un", "deux"]);
+}
+
+#[test]
+fn the_engine_of_the_rlm_chat_learns_what_small_models_answered_since_its_last_turn() {
+    let user = |text: &str| ChatMessage::user_text(text);
+    let note = |state| RelayNote { state, model: "TINY".into(), rule: "Traduire".into(), duration_ms: 5 };
+    let local = |state, text: Option<&str>| {
+        Tried { notes: vec![note(state)], answer: text.map(|text| Answer { text: text.into(), interrupted: false }) }.message().unwrap()
+    };
+    let engine = ChatMessage { role: Role::Assistant, parts: vec![Part::Text { text: "Fait.".into(), meta: None }] };
+    let marker = ChatMessage { role: Role::User, parts: vec![Part::Text { text: String::new(), meta: Some(json!({ "ui_only": true })) }] };
+    let mut history = vec![user("Traduis « oui »"), local(RelayState::Answered, Some("Yes")), user("Range"), local(RelayState::Passed, None), engine];
+    assert_eq!(unread_by_the_engine(&history), None);
+    history.extend([user("Traduis « non »"), local(RelayState::Answered, Some("No")), marker, user("Et « si »"), local(RelayState::Answered, Some("If"))]);
+    let told = unread_by_the_engine(&history).unwrap();
+    assert_eq!(told.lines().skip(1).collect::<Vec<_>>(), ["User: Traduis « non »", "Small model: No", "User: Et « si »", "Small model: If"]);
+}
+
+#[test]
+fn an_answer_stopped_before_its_first_word_leaves_nothing() {
+    let note = RelayNote { state: RelayState::Answered, model: "TINY".into(), rule: String::new(), duration_ms: 5 };
+    let tried = |text: &str| Tried { notes: vec![note.clone()], answer: Some(Answer { text: text.into(), interrupted: true }) };
+    assert!(tried(" ").message().is_none());
+    assert_eq!(tried("Hel").message().unwrap().parts.len(), 2);
 }

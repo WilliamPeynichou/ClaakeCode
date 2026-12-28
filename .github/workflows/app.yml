@@ -105,7 +105,7 @@ jobs:
 
       - name: The simple requests of the chat, to a small model
         if: always()
-        timeout-minutes: 8
+        timeout-minutes: 15
         run: |
           export HOME="$RUNNER_TEMP/relay" LANG=fr_FR.UTF-8 LC_ALL=fr_FR.UTF-8 LANGUAGE=fr
           mkdir -p "$HOME"

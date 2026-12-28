@@ -109,6 +109,7 @@ export function installTauriMock(options: MockOptions) {
       systemPrompt: "",
       planWorkflow: { status: "idle" },
       goalWorkflow: { status: "idle" },
+      relay: false,
       history: [] as Array<{ role: string; parts: Array<{ type: string; text: string; meta?: Record<string, unknown> }> }>,
     },
   });
@@ -283,9 +284,6 @@ export function installTauriMock(options: MockOptions) {
   const agentEvent = (conversationId: string, event: Record<string, unknown>) =>
     emit("agent-event", { workspaceId: WS, conversationId, sequence: ++sequence, event });
 
-  let relayFlow: unknown = null;
-  const relayResults: any[] = [];
-
   const GIB = 2 ** 30;
   type Engine = "local" | "ollama";
   let download: { engine: Engine; name: string; received: number; total: number } | null = null;
@@ -350,63 +348,13 @@ export function installTauriMock(options: MockOptions) {
       localModel(engine, name).measure = { readPerSecond, writePerSecond, usesTools: true, memoryBytes: 1e10, onGraphics: 0 };
       localAiChanged();
     },
-    // The way of a request is tested in Rust: here, only « traduis » is for the small model.
-    relay_plan: () => {
+    // Drawn by Rust itself: see `rustScreen.ts`.
+    relay_open: ({ french, show }) => {
+      (window as any).__mock.show = (drawing: unknown) => show.onmessage(drawing);
       const models = (["local", "ollama"] as const).flatMap((engine) => engines[engine].models.filter((model: any) => model.contextWindow).map((model: any) => [{ provider: engine, name: model.name }, model.label]));
-      if (!models.length) return null;
-      const model = models[0][0];
-      const words = (id: string, name: string, words: string[]) => ({ id, name, test: "words", words, maxWords: 300 });
-      const suggested = {
-        on: false,
-        boxes: [
-          { id: "request", name: "Demande", x: 0, y: 60, kind: "request" },
-          { id: "task", name: "Quelle tâche ?", x: 260, y: 0, kind: "sort", cases: [words("translate", "Traduire", ["tradui"]), words("summarize", "Résumer", ["résum"])] },
-          { id: "small", name: "Petit modèle", x: 540, y: 120, kind: "model", model, instructions: "Réponds court.", earlier: 4, patienceSeconds: 30 },
-          { id: "chat", name: "Modèle du chat", x: 820, y: 0, kind: "chat" },
-        ],
-        wires: [
-          { from: "request", case: null, to: "task" },
-          { from: "task", case: "translate", to: "small" },
-          { from: "task", case: "summarize", to: "small" },
-          { from: "task", case: null, to: "chat" },
-          { from: "small", case: null, to: "chat" },
-        ],
-      };
-      return structuredClone({ saved: relayFlow, suggested, models, problems: [] });
+      return (window as any).rustScreen({ open: { french, models } });
     },
-    // As in Rust, a box without a wire is alone.
-    save_relay_flow: ({ flow }) => {
-      relayFlow = structuredClone(flow);
-      return flow.boxes.filter((box: any) => ["sort", "model"].includes(box.kind) && !flow.wires.some((wire: any) => wire.to === box.id)).map((box: any) => [box.id, "alone"]);
-    },
-    relay_weights: () => [95, 7_400],
-    relay_try: async ({ flow, start, prompt, onEvent }) => {
-      const small = flow.boxes.find((box: any) => box.kind === "model");
-      const steps: any[] = [];
-      const step = (step: any) => {
-        steps.push(step);
-        onEvent.onmessage({ type: "step", step });
-      };
-      const local = /traduis/i.test(prompt);
-      if (!start) step({ kind: "sorted", id: "task", ...(local ? { case: "translate", why: { kind: "word", word: "tradui" } } : { case: null, why: { kind: "noCase" } }) });
-      if (local || start) {
-        onEvent.onmessage({ type: "asking", id: small.id });
-        for (const delta of ["Hasta ", "pronto"]) {
-          await new Promise((resolve) => setTimeout(resolve, 150));
-          onEvent.onmessage({ type: "text", delta });
-        }
-        step({ kind: "replied", id: small.id, rule: start ? "" : "Traduire", model: "Qwen 3.5 4B", reply: { text: "Hasta pronto", passed: false, firstWordMs: 1_200, durationMs: 2_100, readTokens: 120, writtenTokens: 4 } });
-      } else step({ kind: "chat" });
-      return steps;
-    },
-    relay_compare: () => ({ text: "Hasta luego", passed: false, firstWordMs: 700, durationMs: 900, readTokens: 130, writtenTokens: 5 }),
-    relay_stop: () => null,
-    relay_results: () => ({
-      rows: relayResults.length ? [{ rule: "Traduire", model: "Qwen 3.5 4B", asked: relayResults.length, enough: relayResults.filter((one) => one.enough).length, judged: relayResults.length, passed: 0, failed: 0, medianMs: 2_100 }] : [],
-      trials: relayResults.map((one) => one.prompt),
-    }),
-    relay_judge: ({ result }) => { relayResults.push(result); },
-    relay_forget: () => { relayResults.length = 0; },
+    relay_event: ({ event }) => (window as any).rustScreen({ event }),
     system_language: () => "fr-FR",
     set_ui_language: () => null,
     check_for_update: () => ({ available: false }),
@@ -524,6 +472,11 @@ export function installTauriMock(options: MockOptions) {
         c.saved.title = input.title;
       }
       return conversations.map((x) => x.summary);
+    },
+    set_conversation_mode: ({ input }) => {
+      const { saved } = conversations.find((x) => x.summary.id === input.conversationId)!;
+      saved.relay = input.mode === "relay";
+      return structuredClone(saved);
     },
     set_conversation_model_preference: ({ input }) => {
       const c = conversations.find((x) => x.summary.id === input.conversationId);

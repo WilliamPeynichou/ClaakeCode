@@ -421,6 +421,7 @@ pub(super) async fn wake_main_agent_for_swarm_notice(
     let conversation_model = conversation.model.clone();
     let conversation_mode_model_settings = conversation.mode_model_settings.clone();
     let conversation_system_prompt = conversation.system_prompt.clone();
+    let conversation_relay = conversation.relay;
     let plan_workflow = conversation.plan_workflow.clone();
     let conversation_id_for_events = conversation_id.clone();
     let workspace_root_for_checkpoint = workspace_root.clone();
@@ -484,6 +485,7 @@ pub(super) async fn wake_main_agent_for_swarm_notice(
                                 todo_list: output.todo_list,
                                 plan_workflow: plan_workflow.clone(),
                                 goal_workflow: output.goal_workflow,
+                                relay: conversation_relay,
                                 history: output.history,
                             };
                             let saved_ok = match store.save_conversation(&saved) {

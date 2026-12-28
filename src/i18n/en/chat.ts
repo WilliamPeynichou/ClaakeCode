@@ -341,6 +341,7 @@ export const chat = {
     mode_ask: "Ask",
     mode_plan: "Plan",
     mode_goal: "Goal",
+    mode_relay: "Model routing",
     approvalRequest: (agent: string, tool: string, summary?: string) => `${agent} asks to run ${tool}${summary ? `: ${summary}` : ""}`,
     agentTeamsDisabled: "Please activate Agent teams in settings.",
     updatingPlan: "Updating the plan",

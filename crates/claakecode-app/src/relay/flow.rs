@@ -15,8 +15,6 @@ const ASKING_WORDS: usize = 20;
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Flow {
-    /// In the chat. The trials of the settings work without it.
-    pub on: bool,
     pub boxes: Vec<FlowBox>,
     pub wires: Vec<Wire>,
 }
@@ -79,19 +77,25 @@ pub struct Harness {
     pub patience_seconds: u64,
 }
 
-/// From a way out to a box. A way out without a wire leads to the model of the chat.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+/// A way out of a box. Without a wire, it leads to the model of the chat.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct Wire {
+pub struct WayOut {
     pub from: String,
     /// The case of a sort. Nothing for the requests that fit none, and for the other boxes.
     pub case: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Wire {
+    #[serde(flatten)]
+    pub way: WayOut,
     pub to: String,
 }
 
 /// Why a sort chose a way out.
-#[derive(Debug, Clone, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase", tag = "kind")]
+#[derive(Debug, Clone, PartialEq)]
 pub enum Why {
     Word { word: String },
     File { name: String },
@@ -102,16 +106,14 @@ pub enum Why {
 }
 
 /// What a sort did with a request.
-#[derive(Debug, Clone, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Sorted {
     pub id: String,
     pub case: Option<String>,
     pub why: Why,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Problem {
     /// Its model is not on this computer.
     NoModel,
@@ -119,6 +121,24 @@ pub enum Problem {
     Alone,
     /// A request could come back here. It goes to the model of the chat instead.
     Circle,
+}
+
+impl WayOut {
+    pub fn new(from: &str, case: Option<&str>) -> Self {
+        Self { from: from.into(), case: case.map(Into::into) }
+    }
+}
+
+impl FlowBox {
+    /// Its cases in order, then what is left. Nothing goes out of the model of the chat.
+    pub fn ways_out(&self) -> Vec<WayOut> {
+        let cases = match &self.work {
+            Work::Chat => return Vec::new(),
+            Work::Sort { cases } => cases.as_slice(),
+            Work::Request | Work::Model(_) => &[],
+        };
+        cases.iter().map(|case| Some(case.id.as_str())).chain([None]).map(|case| WayOut::new(&self.id, case)).collect()
+    }
 }
 
 impl Flow {
@@ -136,7 +156,7 @@ impl Flow {
         let starts = |fr: &[&str], en: &[&str]| Test::Words { words: (if french { fr } else { en }).iter().map(|word| word.to_string()).collect() };
         let case = |id: &str, name, test, max_words| Case { id: id.into(), name, test, max_words };
         let place = |id: &str, name, x, y, work| FlowBox { id: id.into(), name, x, y, work };
-        let wire = |from: &str, case: Option<&str>, to: &str| Wire { from: from.into(), case: case.map(Into::into), to: to.into() };
+        let wire = |from: &str, case: Option<&str>, to: &str| Wire { way: WayOut::new(from, case), to: to.into() };
         let reach = vec![
             case("file", say("Un fichier ou une adresse", "A file or an address"), Test::File, None),
             case(
@@ -191,7 +211,6 @@ impl Flow {
         wires.extend(tasks.iter().map(|task| wire("task", Some(&task.id), "small")));
         wires.extend([wire("task", None, "chat"), wire("small", None, "chat")]);
         Self {
-            on: false,
             boxes: vec![
                 place("request", say("Demande", "Request"), 0, 0, Work::Request),
                 place("reach", say("Hors de sa portée ?", "Out of its reach?"), 260, 0, Work::Sort { cases: reach }),
@@ -203,6 +222,28 @@ impl Flow {
         }
     }
 
+    pub fn find(&self, id: &str) -> Option<&FlowBox> {
+        self.boxes.iter().find(|here| here.id == id)
+    }
+
+    /// The box at the end of the wire.
+    pub fn after(&self, way: &WayOut) -> Option<&FlowBox> {
+        self.find(&self.wires.iter().find(|wire| wire.way == *way)?.to)
+    }
+
+    /// One wire for each way out: a new one takes the place of the old one.
+    pub fn connect(&mut self, way: WayOut, to: Option<&str>) {
+        self.wires.retain(|wire| wire.way != way);
+        self.wires.extend(to.map(|to| Wire { way, to: to.into() }));
+    }
+
+    /// A box, or a case, that is gone takes its wires away.
+    pub fn drop_loose_wires(&mut self) {
+        let ways: HashSet<WayOut> = self.boxes.iter().flat_map(FlowBox::ways_out).collect();
+        let boxes: HashSet<&str> = self.boxes.iter().map(|here| here.id.as_str()).collect();
+        self.wires.retain(|wire| ways.contains(&wire.way) && boxes.contains(wire.to.as_str()));
+    }
+
     /// A request on its way, from the box where it comes in or from another.
     pub fn walk<'a>(&'a self, start: Option<&str>, text: &'a str) -> Walk<'a> {
         let first = self.boxes.iter().find(|here| match start {
@@ -212,17 +253,12 @@ impl Flow {
         Walk { flow: self, text, next: first, crossed: first.iter().map(|here| here.id.as_str()).collect(), rule: "", sorted: Vec::new() }
     }
 
-    fn after(&self, from: &str, case: Option<&str>) -> Option<&FlowBox> {
-        let wire = self.wires.iter().find(|wire| wire.from == from && wire.case.as_deref() == case)?;
-        self.boxes.iter().find(|here| here.id == wire.to)
-    }
-
     /// The boxes that the wires reach from this one.
     fn reached<'a>(&'a self, from: &'a str) -> HashSet<&'a str> {
         let mut reached = HashSet::new();
         let mut left = vec![from];
         while let Some(from) = left.pop() {
-            for wire in self.wires.iter().filter(|wire| wire.from == from) {
+            for wire in self.wires.iter().filter(|wire| wire.way.from == from) {
                 if reached.insert(wire.to.as_str()) {
                     left.push(&wire.to);
                 }
@@ -275,7 +311,7 @@ impl<'a> Walk<'a> {
                 self.rule = chosen.map_or(self.rule, |case| &case.name);
                 self.sorted.push(Sorted { id: here.id.clone(), case: case.map(Into::into), why });
             }
-            self.next = self.flow.after(&here.id, case).filter(|next| self.crossed.insert(&next.id));
+            self.next = self.flow.after(&WayOut::new(&here.id, case)).filter(|next| self.crossed.insert(&next.id));
             if let Work::Model(harness) = &here.work {
                 return Some((here, harness));
             }

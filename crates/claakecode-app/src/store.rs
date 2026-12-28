@@ -106,6 +106,8 @@ pub struct SavedConversation {
     pub todo_list: TodoListState,
     pub plan_workflow: PlanWorkflowState,
     pub goal_workflow: GoalWorkflowState,
+    /// The boxes of Settings › Model routing choose who answers. Saved apart, by `set_conversation_relay`.
+    pub relay: bool,
     pub history: Vec<ChatMessage>,
 }
 
@@ -864,6 +866,7 @@ impl AppStore {
             todo_list,
             plan_workflow,
             goal_workflow,
+            relay: false,
             history: Vec::new(),
         })
     }
@@ -1065,8 +1068,29 @@ impl AppStore {
             todo_list,
             plan_workflow,
             goal_workflow,
+            relay: self.relay_conversations().iter().any(|relayed| relayed == id),
             history,
         }))
+    }
+
+    /// The last messages of a conversation, the oldest first, and how many it has in all.
+    pub fn recent_messages(&self, conversation_id: &str, most: usize) -> Result<(usize, Vec<ChatMessage>)> {
+        let conn = self.connection()?;
+        let count: i64 = conn
+            .query_row("select count(*) from messages where conversation_id = ?1", params![conversation_id], |row| row.get(0))
+            .context("unable to count the messages")?;
+        let mut statement = conn
+            .prepare("select message_json from messages where conversation_id = ?1 order by ordinal desc limit ?2")
+            .context("unable to prepare message query")?;
+        let rows = statement
+            .query_map(params![conversation_id, most as i64], |row| row.get::<_, String>(0))
+            .context("unable to read stored messages")?;
+        let mut messages = Vec::new();
+        for row in rows {
+            messages.push(serde_json::from_str(&row?).context("bad stored message")?);
+        }
+        messages.reverse();
+        Ok((count as usize, messages))
     }
 
     pub fn save_conversation(&self, conversation: &SavedConversation) -> Result<()> {
@@ -1992,6 +2016,23 @@ impl AppStore {
         self.save_json_setting("learning_disabled_conversations", &ids)
     }
 
+    fn relay_conversations(&self) -> Vec<String> {
+        self.load_json_setting("relay_conversations").ok().flatten().unwrap_or_default()
+    }
+
+    /// Whether the boxes of Settings › Model routing choose who answers in this conversation.
+    pub fn set_conversation_relay(&self, conversation_id: &str, relay: bool) -> Result<()> {
+        let mut ids = self.relay_conversations();
+        if ids.iter().any(|id| id == conversation_id) == relay {
+            return Ok(());
+        }
+        ids.retain(|id| id != conversation_id);
+        if relay {
+            ids.push(conversation_id.to_string());
+        }
+        self.save_json_setting("relay_conversations", &ids)
+    }
+
     /// Model usage stats (benchmark B1). Messages carry no timestamp, so the period keeps
     /// conversations active since `since_ms` (`updated_at_ms`): an approximation, shown as such.
     pub fn model_stats(
@@ -2913,6 +2954,28 @@ mod tests {
         })();
         let _ = fs::remove_file(path);
         result
+    }
+
+    #[test]
+    fn a_conversation_keeps_its_relay_mode_and_gives_its_last_messages() -> Result<()> {
+        let store = AppStore::in_memory()?;
+        let model = ModelRef::new("test", "model");
+        let [first, second] = [store.create_rlm_conversation("w", &model, "")?, store.create_conversation("w", &model, "")?];
+        store.set_conversation_relay(&first.id, true)?;
+        let relay = |id: &str| store.load_conversation("w", id).unwrap().unwrap().relay;
+        assert_eq!((relay(&first.id), relay(&second.id)), (true, false));
+        for text in ["un", "deux", "trois"] {
+            store.append_conversation_message("w", &first.id, &ChatMessage::user_text(text))?;
+        }
+        let (count, last) = store.recent_messages(&first.id, 2)?;
+        let last: Vec<_> = last.iter().filter_map(crate::compact::visible_text).collect();
+        assert_eq!((count, last), (3, vec!["deux".to_string(), "trois".to_string()]));
+        // A turn that ends saves the conversation without touching its mode.
+        store.save_conversation(&store.load_conversation("w", &first.id)?.unwrap())?;
+        assert!(relay(&first.id));
+        store.set_conversation_relay(&first.id, false)?;
+        assert!(!relay(&first.id));
+        Ok(())
     }
 
     #[test]

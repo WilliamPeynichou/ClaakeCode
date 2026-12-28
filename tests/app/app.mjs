@@ -61,6 +61,21 @@ export async function openApp(application, shots) {
       const actions = [await middle(from), { type: "pointerDown", button: 0 }, await middle(to), { type: "pause", duration: 100 }, { type: "pointerUp", button: 0 }];
       await session("POST", "/actions", { actions: [{ type: "pointer", id: "mouse", parameters: { pointerType: "mouse" }, actions }] });
     },
+    /** Turns the wheel on a board drawn by Rust: time until its plane moves, for the middle gesture and the slowest ones. */
+    pace: (board, plane) => run(`
+      const [board, plane] = [...arguments].map((css) => document.querySelector(css));
+      const gesture = (deltaX) => new Promise((resolve) => {
+        const start = performance.now();
+        const moved = new MutationObserver(() => { moved.disconnect(); resolve(performance.now() - start); });
+        moved.observe(plane, { attributes: true, attributeFilter: ["style"] });
+        board.dispatchEvent(new WheelEvent("wheel", { deltaX, bubbles: true, cancelable: true }));
+      });
+      return (async () => {
+        const times = [];
+        for (let turn = 0; turn < 100; turn++) times.push(await gesture(turn % 2 ? 4 : -4));
+        times.sort((a, b) => a - b);
+        return [times[50], times[94]].map((time) => time.toFixed(1) + " ms").join(", ");
+      })()`, board, plane),
     /** Starts again with these values in the memory of the window. */
     startWith: async (values) => {
       await run("for (const [key, value] of Object.entries(arguments[0])) localStorage.setItem(key, value)", values);

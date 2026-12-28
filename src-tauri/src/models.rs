@@ -359,9 +359,6 @@ pub(super) struct SendMessageInput {
     pub(super) revert_workspace_changes: bool,
     #[serde(default)]
     pub(super) voice: bool,
-    /// `false`: the model of the chat must answer, even a request for the small model.
-    #[serde(default)]
-    pub(super) relay: Option<bool>,
     /// Nobody is in front of the screen: only reading is allowed. Never set from a window or a phone.
     #[serde(skip)]
     pub(super) unattended: bool,
@@ -808,12 +805,14 @@ pub(super) enum AgentModeInput {
     Ask,
     Plan,
     Goal,
+    /// The boxes of Settings › Model routing choose who answers. The model of the chat acts, as in `Act`.
+    Relay,
 }
 
 impl From<AgentModeInput> for AgentMode {
     fn from(value: AgentModeInput) -> Self {
         match value {
-            AgentModeInput::Act => AgentMode::Act,
+            AgentModeInput::Act | AgentModeInput::Relay => AgentMode::Act,
             AgentModeInput::Ask => AgentMode::Ask,
             AgentModeInput::Plan => AgentMode::Plan,
             AgentModeInput::Goal => AgentMode::Goal,
@@ -885,9 +884,13 @@ pub(super) struct RlmMessageInput {
     pub(super) model: Option<ModelInput>,
     /// Thinking level of the picker; `None` keeps Prime's session level.
     #[serde(default)]
-    pub(super) thinking: Option<ThinkingLevelInput>,    /// Goal is a native Prime objective, not the classic engine's continuation loop.
+    pub(super) thinking: Option<ThinkingLevelInput>,
+    /// Goal is a native Prime objective, not the classic engine's continuation loop.
     #[serde(default)]
     pub(super) mode: Option<AgentModeInput>,
     #[serde(default)]
     pub(super) voice: bool,
+    /// Place of a request that a small model answered, to give it to the engine.
+    #[serde(default)]
+    pub(super) rewrite_from_history_index: Option<usize>,
 }

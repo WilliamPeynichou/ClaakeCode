@@ -1054,6 +1054,7 @@ impl RemoteRuntime {
                             thinking,
                             mode,
                             voice,
+                            rewrite_from_history_index: None,
                         },
                     )
                     .await
@@ -1080,7 +1081,6 @@ impl RemoteRuntime {
                         revert_workspace_changes: false,
                         use_1m_context: None,
                         voice,
-                        relay: None,
                         unattended: false,
                     },
                 )
