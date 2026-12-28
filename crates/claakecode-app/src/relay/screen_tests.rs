@@ -254,9 +254,11 @@ async fn a_trial_shows_its_way_then_its_answer_is_judged_and_compared() {
     shown.act("[role=group] button", "");
     assert_eq!(shown.attribute("[role=group] button", "aria-pressed"), "true");
 
-    // It leaves the next one: there is nothing to judge.
+    // It leaves the next one: there is nothing to judge. The whole way is in sight again.
+    shown.send(json!({ "kind": "scroll", "by": { "x": 9_000.0, "y": 0.0 } }));
     shown.act("textarea[data-live]", "Résume mes mails");
     shown.act(".relay-dialog__trial button", "");
+    assert!(shown.view().x > 0.0);
     shown.until("the model of the chat", |shown| shown.count("#relay-box-chat[data-state]") == 1).await;
     assert_eq!((shown.attribute("#relay-box-small", "data-state"), shown.count("[role=group]")), ("left".into(), 0));
     shown.act("dialog", "");

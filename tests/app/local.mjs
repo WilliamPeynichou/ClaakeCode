@@ -73,6 +73,7 @@ try {
   await app.until("the end of the trial", async () => /Cette réponse suffit|Laisse la demande/.test(await app.text()), 300_000);
   await app.shot("local-2-boxes");
   await app.tap('//button[@aria-label="Fermer"]');
+  await app.tap(`//*[contains(@class, "settings-pane__nav-item")][contains(., "IA locale")]`);
   await ask("Say hello in one word.", "local-3-chat");
   await app.tap('//*[contains(@class, "chat-surface-tab")][@data-surface="rlm"]');
   await app.tap('//button[contains(@class, "rlm-empty__cta")]');

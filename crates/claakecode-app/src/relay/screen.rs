@@ -441,6 +441,8 @@ impl Editor {
             return None;
         }
         window.selected = None;
+        // The whole way is in sight.
+        window.follows = true;
         window.trial = Some(Trial::new(&text, start.clone()));
         let relay = Relay { flow: self.flow.clone(), models: self.needs.models.clone() };
         Some(Job::Try { relay, store: self.needs.store.clone(), start, text })

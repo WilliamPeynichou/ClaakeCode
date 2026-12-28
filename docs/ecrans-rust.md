@@ -19,6 +19,10 @@ Le dessin donne à chaque élément la valeur Rust qui reviendra quand on s'en s
 
 L'action est une valeur d'un `enum` : le dessin et la réponse ne peuvent pas se désaccorder. Un champ où l'on écrit garde ses mots pendant qu'on redessine, un élément présent dans les deux dessins reste le même (`src/lib/drawing.ts`) : le curseur, le défilement et les animations continuent. Il est reconnu à sa balise, son `id` et sa classe : ce qui change se dit dans les autres attributs.
 
+**Assez vite pour la main.** Chaque geste fait un aller-retour : du geste à la page changée, 7 ms sous Linux comme sous Windows (médiane de 100 gestes, le 28 décembre 2026, sur les machines de GitHub, avec une app de test ; 8 à 12 ms pour les plus lents). Dans une app publiée, la part de Rust est cinq fois plus courte : 1 ms au lieu de 5. Une image d'écran dure 16 ms. `tests/app/relay.mjs` et `local.mjs` écrivent cette mesure. Pas mesuré sur un Mac.
+
+**Plus léger.** Le code web de l'app a perdu 30 Ko avec le premier écran.
+
 ## En faire un
 
 1. Un état et ses actions, dans le module de la nouveauté : `on(event)` change l'état, `draw()` rend un dessin numéroté. `crates/claakecode-app/src/screen.rs` a les événements, les icônes, les durées et les nombres.

@@ -56,10 +56,7 @@ export function LocalAiSettingsSection({ simple = false }: { simple?: boolean })
       if (event.payload) setDownload(event.payload);
       else void refresh();
     });
-    const changed = listen("local-ai-changed", () => {
-      window.dispatchEvent(new CustomEvent("claakecode:providers-changed"));
-      void refresh();
-    });
+    const changed = listen("local-ai-changed", () => void refresh());
     return () => {
       window.removeEventListener("focus", onFocus);
       void progress.then((stop) => stop());

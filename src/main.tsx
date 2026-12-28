@@ -93,7 +93,10 @@ void followBackend<{ models: CatalogModel[] }>(
 void followBackend<LocalAiUsed[]>(
   () => api.localAiModels(),
   (onUpdate) => listen<LocalAiUsed[]>("local-ai-changed", (event) => onUpdate(event.payload)),
-  applyLocalModels,
+  (models) => {
+    applyLocalModels(models);
+    window.dispatchEvent(new CustomEvent("claakecode:providers-changed"));
+  },
 );
 
 void bootstrapLanguage().finally(() => {
