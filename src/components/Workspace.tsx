@@ -50,6 +50,7 @@ import { SearchPane } from "./SearchPane";
 import { ChatPane, type ExternalDropFeed } from "./chat/ChatPane";
 import { RlmBanner } from "./chat/RlmBanner";
 import { sendMessageWithBusyRetry, titleFromOutgoingUserText } from "../lib/sendMessage";
+import { turnEvents } from "../lib/turnEvents";
 import { AppModeSwitch } from "../taff/AppModeSwitch";
 import { FactoryRuns } from "./chat/FactoryRuns";
 import { handleFactoryText, publishFactoryRun } from "../lib/factory";
@@ -144,12 +145,12 @@ export function Workspace({
   >(() => new Set());
   const [streamingModelsByConversation, setStreamingModelsByConversation] =
     useState<Map<string, SavedConversation["model"]>>(() => new Map());
-  const lastAgentEventSequenceByConversationRef = useRef<Map<string, number>>(
-    new Map(),
+  const agentSubsRef = useRef<
+    Set<(conversationId: string, event: AgentEvent, sequence?: number) => void>
+  >(new Set());
+  const [turns] = useState(() =>
+    turnEvents((id, event, sequence) => agentSubsRef.current.forEach((handler) => handler(id, event, sequence))),
   );
-  const replayActiveTurnEventsRef = useRef<
-    (conversationId: string, afterSequence?: number) => Promise<void>
-  >(async () => {});
   const activeConvIdRef = useRef(bootstrap.activeConversation.id);
   const workspacePathRef = useRef(workspacePath);
   const navigationSeqRef = useRef(0);
@@ -181,8 +182,8 @@ export function Workspace({
     navigationSeqRef.current += 1;
     setStreamingConversationIds(new Set());
     setStreamingModelsByConversation(new Map());
-    lastAgentEventSequenceByConversationRef.current.clear();
-  }, [workspacePath]);
+    turns.forget();
+  }, [turns, workspacePath]);
 
   const markConversationStreaming = useCallback((id: string, active: boolean) => {
     if (!id) return;
@@ -205,6 +206,20 @@ export function Workspace({
       });
     }
   }, []);
+
+  const catchUp = useCallback(
+    (conversationId: string, latestSequence: number) => {
+      const workspace = workspacePathRef.current;
+      turns
+        .catchUp(conversationId, latestSequence, async (after) => {
+          const replay = await api.replayActiveTurnEvents(workspace, conversationId, after);
+          if (!replay.active && workspacePathRef.current === workspace) markConversationStreaming(conversationId, false);
+          return replay;
+        })
+        .catch(console.error);
+    },
+    [markConversationStreaming, turns],
+  );
 
   const markConversationStreamingModel = useCallback(
     (id: string, model: SavedConversation["model"], thinking: ThinkingLevel) => {
@@ -240,17 +255,12 @@ export function Workspace({
         if (loaded.id !== id || loaded.workspaceId !== workspacePath) return;
         activeConvIdRef.current = loaded.id;
         setActiveConv(loaded);
-        const last = lastAgentEventSequenceByConversationRef.current.get(id) ?? 0;
-        if (streamingConversationIds.has(id)) {
-          void replayActiveTurnEventsRef.current(id, last).catch((err) =>
-            console.error(err),
-          );
-        }
+        if (streamingConversationIds.has(id)) catchUp(id, Infinity);
       } catch (err) {
         console.error(err);
       }
     },
-    [workspacePath, activeConv.id, streamingConversationIds],
+    [workspacePath, activeConv.id, catchUp, streamingConversationIds],
   );
 
   const createConversation = useCallback(async () => {
@@ -1045,41 +1055,13 @@ export function Workspace({
 
   // ---------------- Event subscriptions ----------------
 
-  const agentSubsRef = useRef<
-    Set<(conversationId: string, event: AgentEvent, sequence?: number) => void>
-  >(new Set());
-
   useEffect(() => {
     let cancelled = false;
     let unlisten: UnlistenFn | null = null;
     let unlistenBatch: UnlistenFn | null = null;
     const dispatch = (payload: ConversationEventPayload) => {
-          if (
-            payload.workspaceId &&
-            payload.workspaceId !== workspacePathRef.current
-          ) {
-            return;
-          }
-          if (typeof payload.sequence === "number") {
-            const last =
-              lastAgentEventSequenceByConversationRef.current.get(
-                payload.conversationId,
-              ) ?? 0;
-            // The backend's per-turn sequence resets to 1 when a new turn
-            // registers. A strictly *lower* sequence than what we cached
-            // therefore means a brand-new turn started for this
-            // conversation — accept the event and forget the stale "last"
-            // from the previous turn. Equal sequences are real duplicates
-            // (typically a replay/live overlap) and stay filtered.
-            if (payload.sequence === last && last !== 0) return;
-            lastAgentEventSequenceByConversationRef.current.set(
-              payload.conversationId,
-              payload.sequence,
-            );
-          }
-          for (const handler of agentSubsRef.current) {
-            handler(payload.conversationId, payload.event, payload.sequence);
-          }
+      if (payload.workspaceId && payload.workspaceId !== workspacePathRef.current) return;
+      turns.receive(payload.conversationId, payload);
     };
     (async () => {
       const u = await listen<ConversationEventPayload>("agent-event", (event) =>
@@ -1179,65 +1161,6 @@ export function Workspace({
     [],
   );
 
-  const replayActiveTurnEvents = useCallback(
-    async (conversationId: string, afterSequence = 0) => {
-      const workspaceAtRequest = workspacePathRef.current;
-      let replay = await api.replayActiveTurnEvents(
-        workspaceAtRequest,
-        conversationId,
-        afterSequence,
-      );
-      if (workspacePathRef.current !== workspaceAtRequest) return;
-      if (!replay.active) {
-        markConversationStreaming(conversationId, false);
-        return;
-      }
-      // The backend resets per-turn sequences to 1 on each register_active_turn.
-      // If the server's latest sequence is *below* our cached afterSequence, the
-      // turn we knew about has ended and a fresh one started — our cached
-      // "last" would otherwise filter out every event of the new turn. Drop it
-      // and refetch the active turn's buffer from scratch.
-      if (replay.latestSequence < afterSequence) {
-        lastAgentEventSequenceByConversationRef.current.delete(conversationId);
-        replay = await api.replayActiveTurnEvents(
-          workspaceAtRequest,
-          conversationId,
-          0,
-        );
-        if (workspacePathRef.current !== workspaceAtRequest) return;
-        if (!replay.active) {
-          markConversationStreaming(conversationId, false);
-          return;
-        }
-      }
-      markConversationStreaming(conversationId, true);
-      const sortedEvents = [...replay.events].sort(
-        (a, b) => a.sequence - b.sequence,
-      );
-      for (const entry of sortedEvents) {
-        const last =
-          lastAgentEventSequenceByConversationRef.current.get(conversationId) ?? 0;
-        // Same logic as the live `agent-event` handler: only filter true
-        // duplicates. A strictly *lower* sequence is impossible inside a
-        // single replay batch (events are sorted), but be defensive in case
-        // the backend ever interleaves turns.
-        if (entry.sequence === last && last !== 0) continue;
-        lastAgentEventSequenceByConversationRef.current.set(
-          conversationId,
-          entry.sequence,
-        );
-        for (const handler of agentSubsRef.current) {
-          handler(conversationId, entry.event, entry.sequence);
-        }
-      }
-    },
-    [markConversationStreaming],
-  );
-
-  useEffect(() => {
-    replayActiveTurnEventsRef.current = replayActiveTurnEvents;
-  }, [replayActiveTurnEvents]);
-
   const syncActiveTurns = useCallback(
     (activeTurns: ActiveTurnSummary[]) => {
       const workspaceTurns = activeTurns.filter(
@@ -1273,29 +1196,9 @@ export function Workspace({
         }
         return changed ? next : prev;
       });
-      for (const turn of workspaceTurns) {
-        let last =
-          lastAgentEventSequenceByConversationRef.current.get(turn.conversationId) ?? 0;
-        // A freshly-registered turn always starts at latestSequence = 0
-        // (next_sequence = 1 on the backend). If our cached "last" from a
-        // prior turn is higher, the per-turn counter has rolled over and
-        // the cached value would otherwise filter out every live event of
-        // the new turn. Drop it so the upcoming sequence=1 event is
-        // accepted.
-        if (turn.latestSequence < last) {
-          lastAgentEventSequenceByConversationRef.current.delete(
-            turn.conversationId,
-          );
-          last = 0;
-        }
-        if (turn.latestSequence > last) {
-          void replayActiveTurnEvents(turn.conversationId, last).catch((err) => {
-            console.error(err);
-          });
-        }
-      }
+      for (const turn of workspaceTurns) catchUp(turn.conversationId, turn.latestSequence);
     },
-    [replayActiveTurnEvents],
+    [catchUp],
   );
 
   useEffect(() => {

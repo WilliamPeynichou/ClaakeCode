@@ -1,5 +1,6 @@
 use crate::*;
 use claakecode_app::{read::detect_image_media_type, relay::RelayResult};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 #[tauri::command]
 pub(super) async fn check_rewrite_workspace_restore(
@@ -962,7 +963,6 @@ pub(super) async fn replay_active_turn_events(
     let workspace_root =
         normalize_workspace_root(&input.workspace_path).map_err(error_to_string)?;
     let workspace_id = workspace_root.display().to_string();
-    let after_sequence = input.after_sequence.unwrap_or(0);
     let active = state
         .active_turn_details
         .lock()
@@ -994,17 +994,8 @@ pub(super) async fn replay_active_turn_events(
         workspace_id: record.workspace_id.clone(),
         conversation_id: record.conversation_id.clone(),
         started_at_ms: Some(record.started_at_ms),
-        latest_sequence: record.latest_sequence(),
-        events: if after_sequence == 0 {
-            record.replay_events.clone()
-        } else {
-            record
-                .events
-                .iter()
-                .filter(|entry| entry.sequence > after_sequence)
-                .cloned()
-                .collect()
-        },
+        latest_sequence: record.latest_sequence,
+        events: record.events_after(input.after_sequence.unwrap_or(0)),
     })
 }
 
@@ -1071,14 +1062,7 @@ pub(super) async fn register_active_turn(
         };
         active.insert(
             conversation_id.to_string(),
-            ActiveTurnRecord {
-                workspace_id: workspace_id.to_string(),
-                conversation_id: conversation_id.to_string(),
-                started_at_ms: now_ms(),
-                events: Vec::new(),
-                replay_events: Vec::new(),
-                next_sequence: 1,
-            },
+            ActiveTurnRecord::new(workspace_id, conversation_id),
         );
     }
     emit_active_turns_changed(app, &state.active_turn_details).await;
@@ -1131,7 +1115,7 @@ pub(super) fn active_turn_summaries_from_map(
             workspace_id: record.workspace_id.clone(),
             conversation_id: record.conversation_id.clone(),
             started_at_ms: record.started_at_ms,
-            latest_sequence: record.latest_sequence(),
+            latest_sequence: record.latest_sequence,
         })
         .collect::<Vec<_>>();
     summaries.sort_by(|a, b| {
@@ -1149,42 +1133,51 @@ pub(super) fn remember_active_turn_event(
     event: AgentEvent,
 ) -> Option<u64> {
     let state = app.try_state::<DesktopState>()?;
-    let active_turn_details = state.active_turn_details.clone();
-    {
-        let mut active = active_turn_details.lock().ok()?;
-        let record = active.get_mut(conversation_id)?;
-        let sequence = record.next_sequence;
-        record.next_sequence = record.next_sequence.saturating_add(1);
-        record.events.push(SequencedAgentEvent {
-            sequence,
-            event: event.clone(),
-        });
-        remember_active_turn_replay_event(record, sequence, event);
-        let overflow = record
-            .events
-            .len()
-            .saturating_sub(ACTIVE_TURN_EVENT_BUFFER_MAX);
-        if overflow > 0 {
-            record.events.drain(0..overflow);
-        }
-        Some(sequence)
-    }
+    let mut active = state.active_turn_details.lock().ok()?;
+    Some(active.get_mut(conversation_id)?.remember(event))
 }
 
-fn remember_active_turn_replay_event(
-    record: &mut ActiveTurnRecord,
-    sequence: u64,
-    event: AgentEvent,
-) {
-    if let Some(previous) = record.replay_events.last_mut() {
-        if merge_replay_event(&mut previous.event, &event) {
-            previous.sequence = sequence;
-            return;
+/// Events are numbered from one turn to the next, without starting again: a window that receives one twice, live and in the
+/// answer to its question about the past of a turn, recognizes it.
+static LAST_SEQUENCE: AtomicU64 = AtomicU64::new(0);
+
+impl ActiveTurnRecord {
+    fn new(workspace_id: &str, conversation_id: &str) -> Self {
+        Self {
+            workspace_id: workspace_id.to_string(),
+            conversation_id: conversation_id.to_string(),
+            started_at_ms: now_ms(),
+            events: Vec::new(),
+            replay_events: Vec::new(),
+            starts_after: LAST_SEQUENCE.load(Ordering::Relaxed),
+            latest_sequence: 0,
         }
     }
-    record
-        .replay_events
-        .push(SequencedAgentEvent { sequence, event });
+
+    /// Gives its number to the event.
+    fn remember(&mut self, event: AgentEvent) -> u64 {
+        let sequence = LAST_SEQUENCE.fetch_add(1, Ordering::Relaxed) + 1;
+        self.latest_sequence = sequence;
+        self.events.push(SequencedAgentEvent { sequence, event: event.clone() });
+        let overflow = self.events.len().saturating_sub(ACTIVE_TURN_EVENT_BUFFER_MAX);
+        self.events.drain(..overflow);
+        if let Some(previous) = self.replay_events.last_mut() {
+            if merge_replay_event(&mut previous.event, &event) {
+                previous.sequence = sequence;
+                return sequence;
+            }
+        }
+        self.replay_events.push(SequencedAgentEvent { sequence, event });
+        sequence
+    }
+
+    /// The whole turn, for a window that has seen nothing of it.
+    fn events_after(&self, sequence: u64) -> Vec<SequencedAgentEvent> {
+        if sequence <= self.starts_after {
+            return self.replay_events.clone();
+        }
+        self.events.iter().filter(|entry| entry.sequence > sequence).cloned().collect()
+    }
 }
 
 fn merge_replay_event(existing: &mut AgentEvent, incoming: &AgentEvent) -> bool {
@@ -2039,5 +2032,36 @@ mod goal_run_tests {
         assert_eq!(run.status, RunStatus::Active);
         assert!(matches!(&run.graph.guards["verify"], Guard::Command { run, timeout_secs: 600 } if run == "cargo test"));
         std::fs::remove_dir_all(root).ok();
+    }
+}
+
+#[cfg(test)]
+mod replay_tests {
+    use super::*;
+
+    fn asked(record: &ActiveTurnRecord, after: u64) -> Vec<(u64, String)> {
+        let text = |event: &AgentEvent| match event {
+            AgentEvent::TextChunk { delta } => delta.clone(),
+            _ => "started".to_string(),
+        };
+        record.events_after(after).iter().map(|entry| (entry.sequence, text(&entry.event))).collect()
+    }
+
+    #[test]
+    fn a_window_is_given_what_it_has_not_seen() {
+        let chunk = |delta: &str| AgentEvent::TextChunk { delta: delta.to_string() };
+        let mut before = ActiveTurnRecord::new("w", "c");
+        let end_of_before = before.remember(chunk("avant"));
+
+        let mut turn = ActiveTurnRecord::new("w", "c");
+        assert_eq!((turn.latest_sequence, turn.events_after(0).len()), (0, 0));
+        let numbers = [AgentEvent::TurnStarted, chunk("Bon"), chunk("jour")].map(|event| turn.remember(event));
+        assert!(end_of_before < numbers[0] && numbers.is_sorted());
+        // The whole turn, its text in one piece, for a window that knows nothing or only the turn before.
+        let whole = [(numbers[0], "started".to_string()), (numbers[2], "Bonjour".to_string())];
+        assert_eq!(asked(&turn, 0), whole);
+        assert_eq!(asked(&turn, end_of_before), whole);
+        assert_eq!(asked(&turn, numbers[1]), [(numbers[2], "jour".to_string())]);
+        assert_eq!(asked(&turn, turn.latest_sequence), []);
     }
 }

@@ -69,13 +69,10 @@ pub(super) struct ActiveTurnRecord {
     pub(super) started_at_ms: i64,
     pub(super) events: Vec<SequencedAgentEvent>,
     pub(super) replay_events: Vec<SequencedAgentEvent>,
-    pub(super) next_sequence: u64,
-}
-
-impl ActiveTurnRecord {
-    pub(super) fn latest_sequence(&self) -> u64 {
-        self.next_sequence.saturating_sub(1)
-    }
+    /// The last number given before this turn.
+    pub(super) starts_after: u64,
+    /// Zero until its first event.
+    pub(super) latest_sequence: u64,
 }
 
 #[derive(Debug, Clone, Serialize)]

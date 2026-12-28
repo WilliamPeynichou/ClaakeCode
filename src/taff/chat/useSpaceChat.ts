@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useRef, useState, type ComponentProps } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps } from "react";
 import { listen } from "@tauri-apps/api/event";
 import type { ChatPane } from "../../components/chat/ChatPane";
 import { api } from "../../lib/ipc";
 import { modelRefWithThinking } from "../../lib/models";
 import { sendMessageWithBusyRetry, titleFromOutgoingUserText } from "../../lib/sendMessage";
+import { turnEvents } from "../../lib/turnEvents";
 import type {
   ActiveTurnsChangedPayload,
   ActiveTurnSummary,
@@ -28,7 +29,6 @@ export function useSpaceChat(spacePath: string) {
   const [error, setError] = useState<string | null>(null);
   const [running, setRunning] = useState<ReadonlySet<string>>(new Set());
   const subscribers = useRef(new Set<Subscriber>());
-  const lastSequence = useRef(new Map<string, number>());
   const workspaceId = useRef<string | null>(null);
   const activeId = boot?.activeConversation.id;
 
@@ -75,30 +75,21 @@ export function useSpaceChat(spacePath: string) {
   }, [open, spacePath]);
   useEffect(load, [load]);
 
-  const dispatch = useCallback((id: string, event: AgentEvent, sequence?: number) => {
-    if (sequence) {
-      // A lower number is a new turn; the same number is a replayed duplicate.
-      if (lastSequence.current.get(id) === sequence) return;
-      lastSequence.current.set(id, sequence);
-    }
+  const turns = useMemo(() => turnEvents((id, event, sequence) => {
     if (event.type === "turn_started") mark(id, true);
     subscribers.current.forEach((notify) => notify(id, event, sequence));
     if (event.type === "turn_finished") {
       mark(id, false);
       refresh(id).catch(console.error);
     }
-  }, [mark, refresh]);
+  }), [mark, refresh]);
 
-  const syncTurns = useCallback(async (turns: ActiveTurnSummary[]) => {
-    const mine = turns.filter((turn) => turn.workspaceId === workspaceId.current);
+  const syncTurns = useCallback(async (active: ActiveTurnSummary[]) => {
+    const mine = active.filter((turn) => turn.workspaceId === workspaceId.current);
     setRunning(new Set(mine.map((turn) => turn.conversationId)));
-    for (const { conversationId, latestSequence } of mine) {
-      const known = lastSequence.current.get(conversationId) ?? 0;
-      if (latestSequence === known) continue;
-      const replay = await api.replayActiveTurnEvents(spacePath, conversationId, latestSequence < known ? 0 : known);
-      replay.events.forEach(({ event, sequence }) => dispatch(conversationId, event, sequence));
-    }
-  }, [dispatch, spacePath]);
+    await Promise.all(mine.map(({ conversationId: id, latestSequence }) =>
+      turns.catchUp(id, latestSequence, (after) => api.replayActiveTurnEvents(spacePath, id, after))));
+  }, [spacePath, turns]);
 
   const ready = boot !== null;
   useEffect(() => {
@@ -106,11 +97,11 @@ export function useSpaceChat(spacePath: string) {
     const mine = (id?: string) => id === undefined || id === workspaceId.current;
     const stops = [
       listen<ConversationEventPayload>("agent-event", ({ payload }) => {
-        if (mine(payload.workspaceId)) dispatch(payload.conversationId, payload.event, payload.sequence);
+        if (mine(payload.workspaceId)) turns.receive(payload.conversationId, payload);
       }),
       listen<ConversationEventBatchPayload>("agent-event-batch", ({ payload }) => {
         if (!mine(payload.workspaceId)) return;
-        payload.events.forEach(({ event, sequence }) => dispatch(payload.conversationId, event, sequence));
+        payload.events.forEach((told) => turns.receive(payload.conversationId, told));
       }),
       listen<ActiveTurnsChangedPayload>("active-turns-changed", ({ payload }) => {
         syncTurns(payload.activeTurns).catch(console.error);
@@ -125,7 +116,7 @@ export function useSpaceChat(spacePath: string) {
     ];
     api.listActiveTurns().then(syncTurns).catch(console.error);
     return () => stops.forEach((stop) => void stop.then((off) => off()));
-  }, [dispatch, ready, spacePath, syncTurns]);
+  }, [ready, spacePath, syncTurns, turns]);
 
   const subscribeEvents = useCallback((notify: Subscriber) => {
     subscribers.current.add(notify);
