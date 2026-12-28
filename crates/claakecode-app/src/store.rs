@@ -1278,6 +1278,7 @@ impl AppStore {
             params![workspace_id, conversation_id, now],
         )
         .context("unable to update conversation timestamp")?;
+        name_after_first_request(&tx, workspace_id, conversation_id)?;
         tx.commit()
             .context("unable to commit append message transaction")?;
         Ok(())
@@ -2856,6 +2857,23 @@ fn resolve_title_for_save(
     }
 }
 
+/// For a conversation that is saved message by message, and has no name yet.
+fn name_after_first_request(conn: &Connection, workspace_id: &str, id: &str) -> Result<()> {
+    let state = load_conversation_title_state(conn, workspace_id, id)?;
+    let named = |state: ConversationTitleState| state.initialized && state.title.trim() != DEFAULT_CONVERSATION_TITLE;
+    if state.map_or(true, named) {
+        return Ok(());
+    }
+    let mut statement = conn.prepare("select message_json from messages where conversation_id = ?1 order by ordinal limit 5")?;
+    let first = statement.query_map(params![id], |row| row.get::<_, String>(0))?.collect::<std::result::Result<Vec<_>, _>>()?;
+    let first: Vec<ChatMessage> = first.iter().filter_map(|json| serde_json::from_str(json).ok()).collect();
+    if let Some(title) = title_from_history(&first) {
+        conn.execute("update conversations set title = ?2, title_initialized = 1 where id = ?1", params![id, title])
+            .context("unable to name the conversation")?;
+    }
+    Ok(())
+}
+
 fn title_from_history(history: &[ChatMessage]) -> Option<String> {
     history
         .iter()
@@ -2957,7 +2975,7 @@ mod tests {
     }
 
     #[test]
-    fn a_conversation_keeps_its_relay_mode_and_gives_its_last_messages() -> Result<()> {
+    fn a_conversation_saved_message_by_message_has_a_name_a_mode_and_last_messages() -> Result<()> {
         let store = AppStore::in_memory()?;
         let model = ModelRef::new("test", "model");
         let [first, second] = [store.create_rlm_conversation("w", &model, "")?, store.create_conversation("w", &model, "")?];
@@ -2967,6 +2985,7 @@ mod tests {
         for text in ["un", "deux", "trois"] {
             store.append_conversation_message("w", &first.id, &ChatMessage::user_text(text))?;
         }
+        assert_eq!(store.list_conversations("w")?.iter().map(|one| one.title.as_str()).collect::<Vec<_>>(), ["un", DEFAULT_CONVERSATION_TITLE]);
         let (count, last) = store.recent_messages(&first.id, 2)?;
         let last: Vec<_> = last.iter().filter_map(crate::compact::visible_text).collect();
         assert_eq!((count, last), (3, vec!["deux".to_string(), "trois".to_string()]));
