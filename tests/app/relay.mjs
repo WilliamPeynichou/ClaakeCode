@@ -57,6 +57,7 @@ const choices = { "claakecode.language": "fr", "claake.mode": "code", "claakecod
 const REQUEST = "Traduis « à bientôt » en espagnol";
 let app = await openApp(program, "shots");
 const choose = async (mode) => {
+  await app.until("the end of the turn", () => app.count('.composer__picker[data-kind="mode"] > button:enabled'));
   await app.tap('//*[contains(@class, "composer__picker")][@data-kind="mode"]/button');
   await app.tap(`//*[contains(@class, "composer__popover-row")][contains(., "${mode}")]`);
 };
@@ -94,14 +95,14 @@ try {
   online.sizes.length = 0;
   await choose("Orchestrateur");
 
-  // The small model answers alone. It reads neither the tools nor the project.
+  // The small model answers alone. It reads the last messages, but neither the tools nor the project.
   await app.say(REQUEST);
   await app.sees(`${SMALL}, sur cet ordinateur`, 60_000);
   await app.sees("Hasta pronto");
   await app.shot("relay-2-answered");
   assert.deepEqual(online.sizes, []);
   assert.equal(asked.at(-1).tools, undefined);
-  assert.deepEqual(asked.at(-1).messages.map((message) => message.role), ["system", "user"]);
+  assert.deepEqual(asked.at(-1).messages.map((message) => message.role), ["system", "user", "assistant", "user"]);
 
   // Not enough: the same request, to the model of the chat.
   await app.tap('//button[contains(., "Refaire avec")]');
